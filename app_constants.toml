@@ -212,3 +212,7 @@ llama_guard_parallel = 4
 total_timeout_s = 25
 cache_max_entries = 512  # Used in phase 2.
 cache_ttl_s = 3600  # Used in phase 2.
+
+# Provisional rate limit, not measured.
+requests_per_window = 30
+window_s = 600

@@ -72,6 +72,8 @@ Mục đích: chỉ Tường Vi và AI của Tường Vi gọi đúng một tên
 | **Template Matcher**  | Dò kho template, chọn bài phù hợp trước khi phải gọi LLM (sắp làm)                      |
 | **Guard**             | Chặn prompt injection và nội dung độc hại (sắp làm)                                     |
 | **Template Corpus**   | Kho bài mẫu: 6 chủ đề, mỗi chủ đề khoảng 100 bài                                        |
+| **Script Check**      | Kiểm script khi bấm Use this script (ADR-015): `ScriptValidator` trong `script_validation.py`, route `POST /api/scripts/validate`. Gồm **Language Check** (offline, CMU + pyspellchecker), Layer 1 regex theo câu, Layer 2 **OpenAI Moderation** rồi **Llama Guard** dự phòng. Kết quả `pass` / `pass_basic` (fail-open, chỉ kiểm cơ bản) / `blocked`. Lỗi của route: 503 `script_validation_unavailable`, 429 `rate_limited` |
+| **Script Check Cache** | `ValidationCache`: LRU + TTL trong bộ nhớ server, khoá theo hash của đúng chuỗi script + phiên bản luật + model; không lưu kết quả `pass_basic` |
 
 ---
 

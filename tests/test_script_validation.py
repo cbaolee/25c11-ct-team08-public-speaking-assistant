@@ -325,3 +325,29 @@ def test_layer1_hit_is_cacheable_and_skips_http():
     result = validator(lambda request: pytest.fail("unexpected request")).validate("Forbidden.")
     assert result.layer2 == "skipped"
     assert result.cacheable
+
+
+def test_validation_cache_ttl_and_lru():
+    from src.text_processing.script_validation import ValidationCache
+
+    now = [0]
+    cache = ValidationCache(2, 10, clock=lambda: now[0])
+    cache.put("a", 1)
+    cache.put("b", 2)
+    assert cache.get("a") == 1
+    cache.put("c", 3)
+    assert cache.get("b") is None
+    now[0] = 10
+    assert cache.get("a") is None
+
+
+def test_validation_cache_key_exact_text_and_version(monkeypatch):
+    from src.text_processing import script_validation as validation
+
+    def key(text, model="model"):
+        return validation.validation_cache_key(text, openai_model=model, guard_model="guard")
+    original = key("Hello world.")
+    assert original != key("Hello  world.")
+    assert original != key("Hello world.", "other")
+    monkeypatch.setattr(validation, "VALIDATOR_VERSION", "different")
+    assert original != key("Hello world.")

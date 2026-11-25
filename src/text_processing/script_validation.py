@@ -7,7 +7,7 @@ import threading
 import time
 import unicodedata
 from bisect import bisect_right
-from collections import Counter
+from collections import Counter, OrderedDict
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass
 
@@ -518,3 +518,55 @@ class ScriptValidator:
             reasons,
         )
         return result
+
+
+class ValidationCache:
+    def __init__(self, max_entries, ttl_s, clock=time.monotonic):
+        self.max_entries, self.ttl_s, self.clock = max_entries, ttl_s, clock
+        self._entries = OrderedDict()
+        self._lock = threading.Lock()
+
+    def get(self, key):
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is None:
+                return None
+            expires, result = entry
+            if self.clock() >= expires:
+                del self._entries[key]
+                return None
+            self._entries.move_to_end(key)
+            return result
+
+    def put(self, key, result):
+        with self._lock:
+            self._entries[key] = (self.clock() + self.ttl_s, result)
+            self._entries.move_to_end(key)
+            while len(self._entries) > self.max_entries:
+                self._entries.popitem(last=False)
+
+
+def validation_cache_key(text, *, openai_model, guard_model) -> str:
+    # Offsets refer to the exact text, so whitespace or Unicode normalization cannot be shared.
+    value = "\x00".join((VALIDATOR_VERSION, openai_model, guard_model, text))
+    return hashlib.sha256(value.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+class ScriptValidationService:
+    def __init__(self, validator, cache, *, openai_model, guard_model):
+        self.validator, self.cache = validator, cache
+        self.openai_model, self.guard_model = openai_model, guard_model
+
+    def check(self, text) -> tuple[ValidationResult, bool]:
+        key = validation_cache_key(
+            text, openai_model=self.openai_model, guard_model=self.guard_model
+        )
+        result = self.cache.get(key)
+        if result is not None:
+            logger.info("%s cache hit", key[:12])
+            return result, True
+        logger.info("%s cache miss", key[:12])
+        result = self.validator.validate(text)
+        if result.cacheable:
+            self.cache.put(key, result)
+        return result, False
