@@ -61,6 +61,11 @@ class KeyPool:
                 if i not in self._rejected and self._locked_until.get((i, scope), 0.0) <= now
             ]
 
+    def all_rejected(self) -> bool:
+        """True when there is no key, or every key was refused (401/403) until restart."""
+        with self._lock:
+            return len(self._rejected) >= len(self.keys)
+
     def current(self, scope: str = "") -> str:
         """The key to use now. Raises KeysExhaustedError when none is usable."""
         keys = self.available(scope)

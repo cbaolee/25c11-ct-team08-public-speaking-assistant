@@ -138,6 +138,9 @@ class _Layer2UnavailableError(Exception):
     """Layer 2 could not give a verdict; the message is a fixed code, never content."""
 
 
+Layer2UnavailableError = _Layer2UnavailableError
+
+
 def _fold(text: str, max_chars: int | None = None) -> str:
     """NFKC (sliced, see `_NFKC_SLICE`) then casefold.
 
@@ -419,6 +422,17 @@ class ContentModerator:
             return parse_llama_guard_output(content)
         except ValueError as exc:
             raise _Layer2UnavailableError("unparsable_output") from exc
+
+    def classify_layer2_chunk(self, text: str) -> tuple[bool, list[str]]:
+        """Classify one normalized chunk, raising Layer2UnavailableError on failure."""
+        if not self.enable_llama_guard:
+            raise Layer2UnavailableError("not_configured")
+        try:
+            return self._post_chunk(normalize_for_moderation(text))
+        except Layer2UnavailableError as exc:
+            if isinstance(exc.__cause__, httpx.TimeoutException):
+                raise Layer2UnavailableError("timeout") from exc
+            raise
 
     def _classify_layer2(self, normalized: str) -> tuple[bool, list[str]]:
         """Chunk `normalized`, stop at the first unsafe chunk; too many chunks = unavailable."""

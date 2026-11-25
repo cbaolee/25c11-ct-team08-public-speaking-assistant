@@ -195,3 +195,20 @@ save = 5
 
 [retention]
 insufficient_days = 7
+
+[script_validation]
+# Provisional values, not measured (issue #123, ADR-015). Calibrate in M7.
+non_english_ratio = 0.5
+non_english_min_tokens = 4
+acronym_max_len = 6
+max_suggestions = 3
+spell_distance = 1
+openai_timeout_s = 7
+openai_batch_max_items = 40
+openai_batch_max_chars = 4000
+openai_rate_limited_cooldown_s = 60
+llama_guard_timeout_s = 10
+llama_guard_parallel = 4
+total_timeout_s = 25
+cache_max_entries = 512  # Used in phase 2.
+cache_ttl_s = 3600  # Used in phase 2.
