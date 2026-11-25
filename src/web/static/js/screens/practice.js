@@ -7,7 +7,8 @@ import { go } from '../nav.js';
 import { requireConsent, startRecorder } from '../recorder.js';
 import { loadSavedScripts, patchSavedScript, renderSavedLists, saveScriptAs } from '../screens/saved_scripts.js';
 import { CONFIG, RENDER, S } from '../state.js';
-import { caretToStart, closeModal, editedText, fillParagraphs, guardTitle, openModal, popIn, popOut, setEditable, showSavedTick, toast, withBusy } from '../ui.js';
+import { bindTooltips, hideBanner, hideBasicNotice, jumpToFinding, renderMarkedText, showBanner, showBasicNotice } from './script_check_view.js';
+import { busy, caretToStart, closeModal, editedText, fillParagraphs, guardTitle, openModal, popIn, popOut, setEditable, showSavedTick, toast, withBusy } from '../ui.js';
 import { $, $$, clearErr, esc, fmtClock, fmtTime, showErr, wordsOf } from '../utils.js';
 
 /* ---------- Practice ---------- */
@@ -21,8 +22,76 @@ export function togglePause() {
   renderPractice();
   $('#recNote').textContent = T(S.rec && S.rec.paused ? 'practice.pausedNote' : 'practice.recordingFollow');
 }
+let checking = false;
+function checkSource() {
+  if (S.pickerTab === 'sample') return 'sample';
+  if (S.pickerTab === 'own') return 'write_own';
+  return S.texts.mine?.id ? 'my_script' : 'generated';
+}
+function clearMarks() {
+  const own = $('#ownCheckView'); own.hidden = true; own.replaceChildren();
+  if ($('#minePreview').querySelector('.sc-mark')) { hideBanner(); shownMine = null; paintMinePreview(); }
+  $('#scTip').hidden = true;
+  hideBasicNotice();   // the notice belongs to the text checked last; applyCheck shows it again after onPass
+}
+function applyCheck(action, body, text, onPass) {
+  if (action === 'record' || action === 'record_basic') {
+    hideBanner(); clearMarks();
+    if (action === 'record') hideBasicNotice();
+    onPass();
+    if (action === 'record_basic') showBasicNotice();
+  } else if (action === 'blocked') {
+    const container = S.pickerTab === 'mine' ? $('#minePreview') : $('#ownCheckView');
+    container.hidden = false; renderMarkedText(container, text, body.findings); bindTooltips(container, body.findings);
+    showBanner('blocked', { findings: body.findings, onJump: i => jumpToFinding(container, i), onEdit: () => {
+      if (S.pickerTab === 'mine') {
+        if (S.texts.mine.id) startMineEdit(S.texts.mine.id); else $('#minePreview').focus();
+      } else { $('#ownCheckView').hidden = true; $('#ownText').focus(); }
+    } });
+  } else if (action === 'invalid') showBanner('invalid', { message: body && body.message });
+  else showBanner('error', { onRetry: () => checkScriptThen(onPass) });
+}
+export async function checkScriptThen(onPass) {
+  if (checking) return;
+  if (S.pickerTab === 'sample') {
+    // ADR-015 D2: Sample texts are written by the team and cannot be edited here
+    onPass(); return;
+  }
+  const text = S.texts[S.pickerTab]?.text, source = checkSource();
+  if (!text) return;
+  const key = window.ScriptCheck.checkKey(text, source);
+  S.scriptCheck ??= null;
+  if (S.scriptCheck?.key === key && ['record', 'record_basic'].includes(S.scriptCheck.action)) {
+    applyCheck(S.scriptCheck.action, S.scriptCheck.body, text, onPass); return;
+  }
+  checking = true; $('#useScript').disabled = true;
+  const done = busy(T('check.checkLanguage'), 0);
+  const timer = setTimeout(() => { if (checking) $('#busyText').textContent = T('check.checkSafety'); }, 600);
+  let res;
+  try {
+    const r = await api('/api/scripts/validate', { method: 'POST', json: { text, source } });
+    const body = await r.json().catch(() => null);
+    res = { ok: r.ok, status: r.status, body };
+  } catch (_) { res = { ok: false, status: 0, body: null }; }
+  finally { clearTimeout(timer); done(); checking = false; $('#useScript').disabled = !!S.rec || !(S.pickerTab === 'own' ? $('#ownText').value.trim() : S.texts[S.pickerTab]); }
+  if (S.pickerTab !== (source === 'write_own' ? 'own' : 'mine') || S.texts[S.pickerTab]?.text !== text || (source === 'write_own' && $('#ownText').value.trim() !== text)) return;
+  const action = window.ScriptCheck.nextAction(res);
+  if (['record', 'record_basic', 'blocked'].includes(action)) S.scriptCheck = { key, action, body: res.body };
+  applyCheck(action, res.body, text, onPass);
+}
+export function practiceAfterCheck() { checkScriptThen(() => goStep(2)); }
 export function goStep(i) {
   if (S.rec || i >= 3) return;
+  if (i === 1) hideBasicNotice();
+  if (i === 2 && S.choosing && S.pickerTab !== 'sample') {
+    if (S.pickerTab === 'own' && (!S.texts.own || S.texts.own.text !== $('#ownText').value.trim())) { useScript(); return; }
+    const text = S.texts[S.pickerTab]?.text;
+    if (!text) return;
+    const check = S.scriptCheck;
+    if (!check || check.key !== window.ScriptCheck.checkKey(text, checkSource()) || !['record', 'record_basic'].includes(check.action)) {
+      checkScriptThen(() => goStep(2)); return;
+    }
+  }
   const go = () => {
     S.choosing = i === 1; S.audio = null; renderPractice();
     const f = i === 1 ? $('[data-src=' + S.pickerTab + ']') : (S.voiceTab === 'rec' ? $('#recBtn') : $('#dropBtn'));
@@ -30,8 +99,9 @@ export function goStep(i) {
   };
   if (S.audio) openConfirmDialog(T('practice.stepBackT'), T('practice.stepBackD'), T('practice.discardOk'), go); else go();
 }
-export function selectPickerTab(k) { S.pickerTab = k; S.choosing = true; renderPractice(); }
+export function selectPickerTab(k) { clearMarks(); hideBanner(); S.pickerTab = k; S.choosing = true; renderPractice(); }
 export function pickSample() {
+  clearMarks(); hideBanner();
   const n = S.sampleN % SAMPLE_TEXTS.length, text = SAMPLE_TEXTS[n], label = 'Text ' + (n + 1);
   S.sampleN++; S.choosing = true;
   S.texts.sample = { title: T('practice.sampleTitle', { title: label }), short: label, text, topic: null };
@@ -43,6 +113,7 @@ export function pickSavedScript(id, byUser) {   // byUser: clicked in the list (
   const req = api('/api/scripts/' + encodeURIComponent(id));
   return (byUser ? withBusy(req, T('busy.loading')) : req).then(r => (r.ok ? r.json() : null)).then(s => {
     if (!s) return;
+    clearMarks(); hideBanner();
     if (mineEditId && mineEditId !== s.id) cancelMineEdit();   // another script picked: the open edit is dropped
     S.texts.mine = { id: s.id, title: s.title, short: s.title, text: s.body, topic: null };
     renderSavedLists();
@@ -61,7 +132,7 @@ function ownTextOrError() {
    With an unsaved edit on My script, the last saved version is used (after a notice). */
 export function useScript() {
   if (S.pickerTab === 'mine' && mineHasUnsavedEdit()) {
-    openConfirmDialog(T('reader.unsavedTitle'), T('reader.unsavedMsg'), T('reader.useLast'), () => { cancelMineEdit(); goStep(2); });
+    openConfirmDialog(T('reader.unsavedTitle'), T('reader.unsavedMsg'), T('reader.useLast'), () => { cancelMineEdit(); checkScriptThen(() => goStep(2)); });
     return;
   }
   if (S.pickerTab === 'mine' && mineEditId) cancelMineEdit();   // nothing changed: leave edit mode quietly
@@ -71,7 +142,7 @@ export function useScript() {
     const name = saved ? saved.title : T('practice.ownTitle');
     S.texts.own = { id: saved ? saved.id : null, title: name, short: name, text: v, topic: null };
   }
-  goStep(2);
+  checkScriptThen(() => goStep(2));
 }
 /* Save script (Own tab): asks for a name, then saves; the text stays in the box. */
 export function saveOwn() {
@@ -94,7 +165,7 @@ export function renderPractice() {
   // from step 2: script on the left (the page scrolls it), Voice Input + speed pinned on the right
   $('#practiceWork').classList.toggle('split', cur !== 1);
   const own = S.pickerTab === 'own', ready = own ? !!$('#ownText').value.trim() : !!txt;
-  $('#useScript').disabled = !ready || !!S.rec;
+  $('#useScript').disabled = !ready || !!S.rec || checking;
   // step 1: Mine shows its text beside the list and Own is its own text box, so only Sample uses the big sheet
   $('#practiceWork').hidden = cur === 1 && S.pickerTab !== 'sample';
   if (S.pickerTab === 'mine') paintMinePreview();
@@ -180,6 +251,7 @@ let shownMine = null;     // script shown on the right last, so a new pick can a
 function paintMinePreview() {
   const mine = S.texts.mine, box = $('#minePreview');
   if (mineEditId) return;                           // the text being edited stays as it is
+  if (mine && S.scriptCheck?.action === 'blocked' && S.scriptCheck.key === window.ScriptCheck.checkKey(mine.text, mine.id ? 'my_script' : 'generated') && !$('#scriptCheckBanner').hidden) return;
   const key = mine ? (mine.id || '') + mine.title + mine.text.length : '';
   if (key !== shownMine) { shownMine = key; popIn($('.mine-view')); }
   if (!mine) {
@@ -212,6 +284,7 @@ function setMineEditing(on, after) {
   if (on) { tools.hidden = false; popIn(tools, { y: 4, duration: 220 }); } else popOut(tools, after);
 }
 export function startMineEdit(id) {
+  hideBanner(); clearMarks();
   const begin = () => {
     const mine = S.texts.mine;
     if (!mine || mine.id !== id) return;
@@ -230,12 +303,14 @@ function mineHasUnsavedEdit() {
   return $('#mineTitle').innerText.replace(/\n/g, ' ').trim() !== mine.title || editedText($('#minePreview')) !== mine.text.trim();
 }
 export function cancelMineEdit() {
+  hideBanner(); clearMarks();
   if (!mineEditId) return;
   mineEditId = null; shownMine = null;
   paintMinePreview();
   setMineEditing(false);
 }
 export function saveMineEdit() {
+  hideBanner(); clearMarks();
   const mine = S.texts.mine; if (!mineEditId || !mine) return;
   const title = $('#mineTitle').innerText.replace(/\n/g, ' ').trim(), text = editedText($('#minePreview')), err = $('#mineEditError');
   if (!title) { showErr(err, T('saved.errNameEmpty')); $('#mineTitle').focus(); return; }
@@ -255,7 +330,11 @@ RENDER.practice = function () {
   renderSavedLists(); paintFollowWpm(); renderPractice();
   loadSavedScripts().then(() => { if (S.screen === 'practice' && S.pickerTab === 'mine' && !S.texts.mine) paintMinePreview(); });   // the empty-state text depends on the list
 };
+let lastOwnValue;
 export function updateOwnCount() {
+  const value = $('#ownText').value;
+  if (lastOwnValue !== undefined && lastOwnValue !== value) { hideBanner(); clearMarks(); hideBasicNotice(); }
+  lastOwnValue = value;
   const n = wordsOf($('#ownText').value);
   $('#ownCnt').textContent = T('practice.ownCounter', { n, max: CONFIG.OWN_MAX_WORDS });
 }

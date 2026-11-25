@@ -1,7 +1,7 @@
 import { T, TOPICS } from '../i18n.js';
 import { openConfirmDialog } from '../modals/confirm.js';
 import { go } from '../nav.js';
-import { practiceLocked } from '../screens/practice.js';
+import { practiceAfterCheck, practiceLocked } from '../screens/practice.js';
 import { patchSavedScript } from '../screens/saved_scripts.js';
 import { refreshChatScript, saveChatScript } from '../screens/script_studio.js';
 import { CONFIG, S } from '../state.js';
@@ -158,9 +158,11 @@ export function runScriptAction(sc, action) {
        (sessions.script_snapshot). A script the user saved before still links its session by id. */
     const lbl = sc.cardName || sc.title || TOPICS[sc.topic] || sc.topic;
     S.texts.mine = { id: sc.savedId || null, title: lbl, short: lbl, text: sc.text, topic: sc.topic, duration_min: sc.duration_min || null };
-    S.pickerTab = 'mine'; S.choosing = false;
+    // ADR-015: scripts sent from Script Studio pass the same check as My script; unsaved ones are sent as source "generated"
+    S.pickerTab = 'mine'; S.choosing = true;
     if (isOpen()) closeModal('scriptReader', false);
     go('practice');
+    practiceAfterCheck();
   } else if (action === 'save') {
     saveChatScript(sc);
   } else if (action === 'copy') {
