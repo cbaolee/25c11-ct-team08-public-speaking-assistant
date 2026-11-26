@@ -351,3 +351,72 @@ def test_validation_cache_key_exact_text_and_version(monkeypatch):
     assert original != key("Hello world.", "other")
     monkeypatch.setattr(validation, "VALIDATOR_VERSION", "different")
     assert original != key("Hello world.")
+
+
+@pytest.mark.parametrize("text", [
+    "La vie est belle.",
+    "Je pense que c'est une bonne id\u00e9e.",
+    "El perro es muy grande y bonito.",
+    "Der Hund ist sehr gro\u00df und nicht klein.",
+])
+def test_foreign_function_words_flag_sentence(text):
+    result = ScriptValidator(ContentModerator(), None, None).validate(text)
+    assert len(result.findings) == 1
+    finding = result.findings[0]
+    assert (finding.kind, finding.scope, finding.start, finding.end, finding.text) == (
+        "non_english_passage", "sentence", 0, len(text), text
+    )
+
+
+@pytest.mark.parametrize("text", [
+    "We ordered the soup \u00e0 la carte at the restaurant.",
+    "Lana Del Rey sings La Vie en Rose tonight.",
+])
+def test_english_with_loanwords_is_not_foreign_passage(text):
+    result = ScriptValidator(ContentModerator(), None, None).validate(text)
+    assert all(f.kind != "non_english_passage" for f in result.findings)
+
+
+def test_mixed_language_sentence_offsets():
+    text = "This is fine. La vie est belle."
+    result = ScriptValidator(ContentModerator(), None, None).validate(text)
+    assert len(result.findings) == 1
+    finding = result.findings[0]
+    assert finding.kind == "non_english_passage"
+    assert finding.start == text.index("La")
+    assert finding.end == len(text)
+    assert text[finding.start:finding.end] == "La vie est belle."
+
+
+def test_derived_words_and_misspellings():
+    v = ScriptValidator(ContentModerator(), None, None)
+    assert not v.validate(
+        "The relationalities, heteronormativity, relationality and normativities matter."
+    ).findings
+    findings = v.validate("I recieve the letter.").findings
+    assert any(f.kind == "misspelled" and f.text == "recieve" and "receive" in f.suggestions
+               for f in findings)
+    assert any(f.text == "xqzt" for f in v.validate("The xqzt is here.").findings)
+
+def test_morphology_does_not_hide_common_misspellings():
+    # A word one edit away from a dictionary word stays a spelling finding even when a
+    # stem + suffix split would make it look like a derived word (review of 26/11).
+    v = ScriptValidator(ContentModerator(), None, None)
+    for word, expected in [
+        ("runing", "running"),
+        ("buyed", "buyer"),
+        ("comming", "coming"),
+        ("begining", "beginning"),
+        ("overed", "covered"),
+    ]:
+        result = v.validate(f"We talk about {word} today.")
+        finding = next(f for f in result.findings if f.text == word)
+        assert finding.kind == "misspelled"
+        assert expected in finding.suggestions
+
+
+def test_morphology_accepts_rare_derived_words():
+    v = ScriptValidator(ContentModerator(), None, None)
+    for word in ["intersectionality", "cisnormativity", "normativities", "decolonization"]:
+        result = v.validate(f"We talk about {word} today.")
+        assert not [f for f in result.findings if f.text == word]

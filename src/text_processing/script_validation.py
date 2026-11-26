@@ -10,6 +10,7 @@ from bisect import bisect_right
 from collections import Counter, OrderedDict
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 
 import cmudict
 import httpx
@@ -19,7 +20,7 @@ from src.app.constants import CONSTANTS
 from src.app.key_pool import KeyPool
 from src.text_processing.moderation import ContentModerator, Layer2UnavailableError
 
-VALIDATOR_VERSION = "1"
+VALIDATOR_VERSION = "2"
 logger = logging.getLogger(__name__)
 CATEGORY_LABELS = {
     "harassment": "Harassment",
@@ -154,6 +155,71 @@ def _dictionary(distance):
         return _words, _spellers[distance]
 
 
+# Deterministic heuristics can accept some misspellings, such as "runned".
+_SUFFIX_RULES = (
+    ("ies", "y"), ("es", ""), ("s", ""), ("ity", ""), ("ity", "e"),
+    ("ality", "al"), ("ness", ""), ("ism", ""), ("ist", ""), ("ists", ""),
+    ("ize", ""), ("ise", ""), ("ization", "ize"), ("isation", "ise"),
+    ("ation", "e"), ("ation", ""), ("ally", "al"), ("ly", ""), ("al", ""),
+    ("ed", ""), ("ed", "e"), ("ing", ""), ("ing", "e"), ("er", ""),
+    ("ers", ""), ("ment", ""), ("ments", ""), ("ful", ""), ("less", ""),
+    ("able", ""), ("ible", ""), ("ive", ""), ("ivity", "ive"),
+)
+_PREFIXES = (
+    "hetero", "homo", "cis", "trans", "non", "un", "re", "inter", "intra",
+    "multi", "post", "pre", "neo", "anti", "counter", "dis", "over", "under",
+    "sub", "super", "hyper", "micro", "macro", "mis", "pseudo", "co", "bi",
+    "poly", "mono", "auto", "meta", "cyber",
+)
+_ENGLISH_FUNCTION_WORDS = frozenset(
+    "the a an is are was were be been and or but of to in on for with that this these "
+    "those it its by as at from not we you i they he she them our my your their have "
+    "has had will would can could should do does did there here what which who how why "
+    "when so if than then also about into".split()
+)
+_FOREIGN_EXCLUDED = _ENGLISH_FUNCTION_WORDS | frozenset(
+    "die a an in do no son per con as on me so be he us".split()
+) | frozenset("abcdefghijklmnopqrstuvwxyz")
+_FOREIGN_FUNCTION_WORDS = {
+    language: frozenset(words.split()) - _FOREIGN_EXCLUDED
+    for language, words in {
+        "fr": "le la les une des du et est sont je tu il elle nous vous ils elles ne pas "
+              "que qui pour dans sur avec tr\u00e8s mais ou au aux ce cette ces mon ma mes ton "
+              "ta notre votre leur \u00eatre avoir c'est n'est qu'il j'ai d'un d'une l'",
+        "es": "el los las una unos unas y es del que en por para con muy pero yo t\u00fa \u00e9l "
+              "ella nosotros ellos est\u00e1 est\u00e1n mi su sus como m\u00e1s tambi\u00e9n",
+        "de": "der das und ist sind ich du er sie wir ihr nicht ein eine einen mit auf "
+              "f\u00fcr zu von dem den des auch aber sehr ja nein wie was",
+        "it": "il lo gli \u00e8 sono di che non per una io noi voi loro ma molto della delle "
+              "dei nel con",
+        "pt": "os um uma \u00e9 s\u00e3o do da dos das que n\u00e3o em com para "
+              "eu n\u00f3s mas muito tamb\u00e9m voc\u00ea",
+    }.items()
+}
+
+
+@lru_cache(maxsize=16384)
+def _known_by_morphology(word):
+    # Dictionary membership is independent of the spellchecker's suggestion distance.
+    words, spell = _words, next(iter(_spellers.values()))
+    seen = {word}
+    current = {word}
+    for _ in range(3):
+        stems = set()
+        for value in current:
+            for suffix, replacement in _SUFFIX_RULES:
+                if value.endswith(suffix) and len(value) - len(suffix) >= 3:
+                    stems.add(value[:-len(suffix)] + replacement)
+            for prefix in _PREFIXES:
+                if value.startswith(prefix) and len(value) - len(prefix) >= 4:
+                    stems.add(value[len(prefix):])
+        current = stems - seen
+        if any(stem in words or stem in spell for stem in current):
+            return True
+        seen.update(current)
+    return False
+
+
 _TOKEN = re.compile(r"[^\W_]+(?:['’\-–][^\W_]+)*['’]?", re.UNICODE)
 _URL = re.compile(r"https?://\S+|www\.\S+|[\w.+-]+@[\w.-]+\.[\w-]+", re.I)
 
@@ -181,13 +247,18 @@ def check_language(text: str, sentences: list[Span], constants: dict) -> list[Fi
                 word[: -len(suffix)] in words or word[: -len(suffix)] in spell
             ):
                 return True
-        return False
+        # A word one edit away from a dictionary word is treated as a misspelling ("runing",
+        # "goverment"); only words with no such neighbour may be accepted by morphology.
+        if any(c != word for c in spell.candidates(word) or ()):
+            return False
+        return _known_by_morphology(word)
 
     findings = []
     excluded_index = 0
     for sentence, sentence_tokens in zip(sentences, grouped, strict=True):
         found = []
         checked = bad = 0
+        tokens_all = []
         for match in sentence_tokens:
             token = match.group()
             while excluded_index < len(excluded) and excluded[excluded_index][1] <= match.start():
@@ -198,6 +269,7 @@ def check_language(text: str, sentences: list[Span], constants: dict) -> list[Fi
             )
             if in_url or any(c.isdigit() for c in token):
                 continue
+            tokens_all.append(unicodedata.normalize("NFKC", token).lower().replace("\u2019", "'"))
             letters = "".join(c for c in token if c.isalpha())
             if (
                 letters.isascii()
@@ -256,7 +328,26 @@ def check_language(text: str, sentences: list[Span], constants: dict) -> list[Fi
                 found.append(finding)
                 token_bad = True
             bad += token_bad
-        if (
+        en = sum(token in _ENGLISH_FUNCTION_WORDS for token in tokens_all)
+        foreign_best = max(
+            sum(
+                token in foreign_words
+                or (
+                    language == "fr"
+                    and token.startswith(("l'", "d'", "j'", "qu'", "c'", "n'", "s'"))
+                    and not known(token)
+                )
+                for token in tokens_all
+            )
+            for language, foreign_words in _FOREIGN_FUNCTION_WORDS.items()
+        )
+        foreign_passage = (
+            len(tokens_all) >= constants["foreign_min_tokens"]
+            and foreign_best >= constants["foreign_function_min_hits"]
+            and foreign_best > en
+            and foreign_best / len(tokens_all) >= constants["foreign_function_min_ratio"]
+        )
+        if foreign_passage or (
             checked >= constants["non_english_min_tokens"]
             and bad / checked >= constants["non_english_ratio"]
         ):
