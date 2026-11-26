@@ -102,6 +102,8 @@ from src.text_processing.script_validation import (
     ScriptValidationService,
     ScriptValidator,
     ValidationCache,
+    finding_dict,
+    layer1_findings,
 )
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
@@ -1240,6 +1242,28 @@ async def validate_script_endpoint(
     return {**result.to_dict(), "cached": cached}
 
 
+def _script_rejected(
+    err: ScriptGenerationError, title: str | None, body: str | None
+) -> JSONResponse:
+    """422 `content_rejected` for a save or edit, with where Layer 1 blocked it (ADR-015 D7).
+
+    `findings` are per-sentence Layer 1 hits in the sanitized `body` (code point offsets, the
+    same shape as `/api/scripts/validate`). They are empty when only Llama Guard rejected the
+    text, because Layer 2 judges the whole text and cannot point at a sentence.
+    """
+    moderator = get_script_pipeline().moderator
+    findings = layer1_findings(body, moderator) if body else []
+    title_flagged = bool(title) and not moderator.check_text(title, use_layer2=False).allowed
+    return JSONResponse(
+        status_code=err.status_code,
+        content={
+            **err.to_dict(),
+            "findings": [finding_dict(f) for f in findings],
+            "title_flagged": title_flagged,
+        },
+    )
+
+
 @app.post("/api/scripts", status_code=201)
 async def create_saved_script_endpoint(
     payload: SaveScriptPayload,
@@ -1254,11 +1278,16 @@ async def create_saved_script_endpoint(
     if body_error is not None:
         return body_error
     # Only Layer 1 runs here; this is the explicit saved-script moderation contract.
-    get_script_pipeline().moderator.assert_safe(
-        f"{clean_title}\n{clean_body}",
-        user_id=str(user.id),
-        use_layer2=False,
-    )
+    try:
+        get_script_pipeline().moderator.assert_safe(
+            f"{clean_title}\n{clean_body}",
+            user_id=str(user.id),
+            use_layer2=False,
+        )
+    except ScriptGenerationError as err:
+        if err.error_code != "content_rejected":
+            raise
+        return _script_rejected(err, clean_title, clean_body)
     data = NewScript(
         title=clean_title,
         body=clean_body,
@@ -1367,7 +1396,12 @@ async def edit_saved_script_endpoint(
         logger.exception("Could not check script before edit")
         return _script_storage_unavailable()
     if checked:
-        get_script_pipeline().moderator.assert_safe("\n".join(checked), user_id=str(user.id))
+        try:
+            get_script_pipeline().moderator.assert_safe("\n".join(checked), user_id=str(user.id))
+        except ScriptGenerationError as err:
+            if err.error_code != "content_rejected":
+                raise
+            return _script_rejected(err, patch.title, patch.body)
     try:
         row = await run_in_threadpool(repos.scripts.update_script, user.id, script_id, patch)
     except ScriptDuplicateBodyError as err:

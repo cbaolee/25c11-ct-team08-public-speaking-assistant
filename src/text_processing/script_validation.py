@@ -456,6 +456,35 @@ def _unsafe(text, unit, scope, codes):
     )
 
 
+def layer1_findings(text: str, layer1: ContentModerator, sentences=None) -> list[Finding]:
+    """Layer 1 (blocklist) findings per sentence, code point offsets in `text`.
+
+    Also used by the save-script routes to show where a rejected script was blocked.
+    """
+    if sentences is None:
+        sentences = [s for p in split_paragraphs(text) for s in split_sentences(text, p)]
+    return [
+        Finding(
+            "unsafe",
+            s.start,
+            s.end,
+            text[s.start : s.end],
+            "sentence",
+            "blocklist",
+            "Offensive or manipulative wording",
+            "This sentence contains words that are not allowed.",
+        )
+        for s in sentences
+        if not layer1.check_text(text[s.start : s.end], use_layer2=False).allowed
+    ]
+
+
+def finding_dict(finding: Finding) -> dict:
+    data = asdict(finding)
+    data["suggestions"] = list(data["suggestions"])
+    return data
+
+
 class ScriptValidator:
     def __init__(
         self,
@@ -481,20 +510,7 @@ class ScriptValidator:
         sentences = [s for p in paragraphs for s in split_sentences(text, p)]
         findings = check_language(text, sentences, self.constants)
         language = "flagged" if findings else "ok"
-        for s in sentences:
-            if not self.layer1.check_text(text[s.start : s.end], use_layer2=False).allowed:
-                findings.append(
-                    Finding(
-                        "unsafe",
-                        s.start,
-                        s.end,
-                        text[s.start : s.end],
-                        "sentence",
-                        "blocklist",
-                        "Offensive or manipulative wording",
-                        "This sentence contains words that are not allowed.",
-                    )
-                )
+        findings.extend(layer1_findings(text, self.layer1, sentences))
         layer1 = "flagged" if any(f.category == "blocklist" for f in findings) else "ok"
         reasons = {"openai": None, "llama_guard": None}
         providers = set()
