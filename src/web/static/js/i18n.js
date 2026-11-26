@@ -104,7 +104,7 @@ export const TEXT = {
     regenHint: 'Attach a file to add material. To change the topic, start a New chat.',
     tryAgain: 'Try again'
   },
-  safety: { title: 'This material cannot be used', msg: 'It contains inappropriate or restricted language. Edit your text and try again.', ack: 'Edit my text' },
+  safety: { titleFlagged: 'the script name', more: 'and {n} more', marksHint: 'The blocked sentences are underlined in your text. Edit them and save again.', title: 'This material cannot be used', msg: 'It contains inappropriate or restricted language. Edit your text and try again.', ack: 'Edit my text' },
 
   check: {
     checkLanguage: 'Checking language…', checkSafety: 'Checking content safety…',

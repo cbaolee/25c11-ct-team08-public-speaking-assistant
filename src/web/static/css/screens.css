@@ -909,6 +909,7 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 .sc-g-spell { text-decoration-color: var(--chk-spell); text-decoration-style: wavy; }
 .sc-g-lang { text-decoration-color: var(--chk-lang); text-decoration-style: dotted; }
 
+::highlight(scr-unsafe) { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--chk-unsafe); text-decoration-style: solid; }
 ::highlight(sc-unsafe) { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--chk-unsafe); text-decoration-style: solid; }
 ::highlight(sc-spell) { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--chk-spell); text-decoration-style: wavy; }
 ::highlight(sc-lang) { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--chk-lang); text-decoration-style: dotted; }

@@ -5,6 +5,24 @@
     for (const ch of text) { index += ch.length; offsets.push(index); }
     return offset => offsets[offset];
   }
+  function locateFindings(text, findings) {
+    const chars = Array.from(text), located = []; let previousEnd = 0;
+    for (const finding of findings || []) {
+      const needle = Array.from(finding.text || '');
+      if (!needle.length) continue;
+      let start = finding.start, end = finding.end;
+      if (!Number.isInteger(start) || !Number.isInteger(end) || chars.slice(start, end).join('') !== finding.text) {
+        start = -1;
+        for (let i = previousEnd; i <= chars.length - needle.length; i++) {
+          if (chars.slice(i, i + needle.length).join('') === finding.text) { start = i; break; }
+        }
+        if (start < 0) continue;
+        end = start + needle.length;
+      }
+      located.push({ ...finding, start, end }); previousEnd = end;
+    }
+    return located;
+  }
   function buildSegments(text, findings) {
     const map = cpToUtf16Index(text), length = Array.from(text).length;
     const valid = (findings || []).map((f, i) => ({ f, i })).filter(({ f }) => Number.isInteger(f.start) && Number.isInteger(f.end) && f.start >= 0 && f.end <= length && f.start < f.end);
@@ -87,7 +105,7 @@
     });
     return { text, entries };
   }
-  const api = { cpToUtf16Index, buildSegments, summarize, nextAction, checkKey, kindGroup, visibleRows, trackEdit, groupFindings, nextIssue, matchCase, replacementPlan, flatOffsets, flatParts };
+  const api = { locateFindings, cpToUtf16Index, buildSegments, summarize, nextAction, checkKey, kindGroup, visibleRows, trackEdit, groupFindings, nextIssue, matchCase, replacementPlan, flatOffsets, flatParts };
   root.ScriptCheck = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

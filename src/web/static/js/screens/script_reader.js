@@ -1,7 +1,7 @@
 import { T, TOPICS } from '../i18n.js';
 import { openConfirmDialog } from '../modals/confirm.js';
 import { go } from '../nav.js';
-import { practiceAfterCheck, practiceLocked } from '../screens/practice.js';
+import { flatModel, paintFlatMarks, practiceAfterCheck, practiceLocked } from '../screens/practice.js';
 import { patchSavedScript } from '../screens/saved_scripts.js';
 import { refreshChatScript, saveChatScript } from '../screens/script_studio.js';
 import { CONFIG, S } from '../state.js';
@@ -12,6 +12,18 @@ import { $, $$, clearErr, esc, showErr } from '../utils.js';
    and offers Save / Copy / Download / Practice in a menu that slides out from the right. ----------
    A chat script is edited only in this browser (the chat copy in localStorage); a saved script is edited in the database. */
 
+let readerTrack = null;
+function clearReaderMarks() {
+  readerTrack = null;
+  if (window.CSS && CSS.highlights) ['unsafe', 'spell', 'lang'].forEach(group => CSS.highlights.delete('scr-' + group));
+}
+export function markReaderRejected(sc, text, findings) {
+  if (!isOpen() || S.readerScript !== sc || (draft ? editedText($('#mrBody')) : sc.text) !== text) return false;
+  clearReaderMarks();
+  const items = window.ScriptCheck.flatOffsets(text, findings), model = flatModel($('#mrBody'));
+  readerTrack = { items, lastText: model.text };
+  return paintFlatMarks($('#mrBody'), 'scr-', items);
+}
 let draft = null;   // { title, text } while editing; null when not editing
 
 /* Paragraphs with their citation / uncited badge, then the warnings and the citation note. */
@@ -37,6 +49,7 @@ function paintBody(sc) {
 /* opts.edit: start in edit mode (the pencil in Saved Scripts). */
 export function openReader(sc, opts) {
   opts = opts || {};
+  clearReaderMarks();
   S.readerScript = sc;
   draft = null;                                     // an edit left open last time is dropped
   setEditing(false, false);
@@ -98,7 +111,7 @@ export function startEdit() {
   caretToStart($('#mrBody'));
 }
 export function toggleEdit() {
-  if (draft) { draft = null; paintBody(S.readerScript); setEditing(false, true); } else startEdit();
+  if (draft) { clearReaderMarks(); draft = null; paintBody(S.readerScript); setEditing(false, true); } else startEdit();
 }
 function readTitle() { return $('#mrTitle').innerText.replace(/\n/g, ' ').trim(); }
 function hasUnsavedEdit() {
@@ -112,13 +125,13 @@ export function saveEdit() {
   if (!title) { showErr(err, T('saved.errNameEmpty')); $('#mrTitle').focus(); return; }
   if (!text) { showErr(err, T('saved.errBodyEmpty')); $('#mrBody').focus(); return; }
   const titleChanged = title !== (sc.cardName || sc.title), textChanged = text !== sc.text.trim();
-  const done = () => { draft = null; paintBody(sc); setEditing(false, true, () => showSavedTick($('#mrSavedTick'))); };
+  const done = () => { clearReaderMarks(); draft = null; paintBody(sc); setEditing(false, true, () => showSavedTick($('#mrSavedTick'))); };
   if (!titleChanged && !textChanged) { done(); return; }
   if (sc.fromList) {                                   // a saved script: the database copy changes
     const patch = {};
     if (titleChanged) patch.title = title;
     if (textChanged) patch.body = text;
-    patchSavedScript(sc.savedId, patch, err).then(row => { if (row) done(); });
+    patchSavedScript(sc.savedId, patch, err, { onRejected: findings => draft && markReaderRejected(sc, text, findings) }).then(row => { if (row) done(); });
     return;
   }
   // a chat script: only the copy in this browser changes (the chat bubble and localStorage)
@@ -128,6 +141,13 @@ export function saveEdit() {
   done();
 }
 export function setupReaderTitle() {
+  $('#mrBody').addEventListener('input', () => {
+    if (!readerTrack) return;
+    const model = flatModel($('#mrBody'));
+    readerTrack.items = window.ScriptCheck.trackEdit(readerTrack.lastText, model.text, readerTrack.items).items;
+    readerTrack.lastText = model.text; paintFlatMarks($('#mrBody'), 'scr-', readerTrack.items);
+  });
+  new MutationObserver(() => { if (!isOpen()) clearReaderMarks(); }).observe($('#scriptReader'), { attributes: true, attributeFilter: ['class'] });
   guardTitle($('#mrTitle'), () => CONFIG.SCRIPT_TITLE_MAX_CHARS, () => caretToStart($('#mrBody')));
 }
 

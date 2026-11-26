@@ -104,3 +104,12 @@ test('replacement plan uses each occurrence case and descending offsets', () => 
  for (const plan of replacementPlan(row, 'good')) { const next = text.slice(0, plan.start) + plan.text + text.slice(plan.end); items = trackEdit(text, next, items).items; text = next; }
  assert.equal(text, 'Good good'); assert.equal(items.length, 0);
 });
+
+test('locates rejected sentences by code point in order', () => {
+ const { locateFindings } = require('../../src/web/static/js/script_check.js');
+ const f = (text, start, end) => ({ text, start, end });
+ assert.deepEqual(locateFindings('\ud83d\ude00 bad', [f('bad', 2, 5)]), [f('bad', 2, 5)]);
+ assert.deepEqual(locateFindings('  bad', [f('bad', 0, 3)]), [f('bad', 2, 5)]);
+ assert.deepEqual(locateFindings('safe', [f('bad', 0, 3)]), []);
+ assert.deepEqual(locateFindings('bad bad', [f('bad', 0, 3), f('bad', 1, 4)]), [f('bad', 0, 3), f('bad', 4, 7)]);
+});

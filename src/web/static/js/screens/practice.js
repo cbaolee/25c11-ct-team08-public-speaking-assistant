@@ -23,8 +23,9 @@ export function togglePause() {
   $('#recNote').textContent = T(S.rec && S.rec.paused ? 'practice.pausedNote' : 'practice.recordingFollow');
 }
 let checking = false, ownTrack = null, ownObserver = null, mineTrack = null, ownSpellcheck = null;
-function flatModel(container) {
-  const nodes = [...container.children].map(p => {
+export function flatModel(container) {
+  const paragraphs = container.id === 'mrBody' && !container.classList.contains('reader-editing') ? [...container.querySelectorAll('.para .ptxt')] : [...container.children];
+  const nodes = paragraphs.map(p => {
     const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), list = [];
     while (walker.nextNode()) list.push(walker.currentNode);
     return list;
@@ -39,26 +40,29 @@ function flatModel(container) {
     return { node: nodes[entry.paragraph][entry.index], offset: Math.max(0, Math.min(offset - entry.start, entry.end - entry.start)) };
   } };
 }
-function mineRange(model, item) {
+export function mineRange(model, item) {
   const start = model.map(item.start), end = model.map(item.end);
   if (!start || !end) return null;
   const range = document.createRange(); range.setStart(start.node, start.offset); range.setEnd(end.node, end.offset); return range;
 }
-function paintMineMarks() {
-  if (!(window.CSS && CSS.highlights && window.Highlight)) return;
-  const model = flatModel($('#minePreview'));
+export function paintFlatMarks(container, prefix, items) {
+  if (!(window.CSS && CSS.highlights && window.Highlight)) return false;
+  const model = flatModel(container); let painted = 0;
   for (const group of ['unsafe', 'spell', 'lang']) {
-    const ranges = (mineTrack?.items || []).filter(item => window.ScriptCheck.kindGroup(item.kind) === group).map(item => mineRange(model, item)).filter(Boolean);
-    CSS.highlights.set('sc-' + group, new Highlight(...ranges));
+    const ranges = (items || []).filter(item => window.ScriptCheck.kindGroup(item.kind) === group).map(item => mineRange(model, item)).filter(Boolean);
+    painted += ranges.length;
+    CSS.highlights.set(prefix + group, new Highlight(...ranges));
   }
+  return painted > 0;
 }
+function paintMineMarks() { return paintFlatMarks($('#minePreview'), 'sc-', mineTrack?.items); }
 function syncMineTrack() {
   if (!mineTrack) return;
   if (window.CSS && CSS.highlights) CSS.highlights.delete('sc-hover');
   const model = flatModel($('#minePreview'));
   mineTrack.items = window.ScriptCheck.trackEdit(mineTrack.lastText, model.text, mineTrack.items).items;
   mineTrack.lastText = model.text; paintMineMarks();
-  updateBlockedBanner({ findings: mineTrack.items, total: mineTrack.total });
+  if (mineTrack.banner !== false) updateBlockedBanner({ findings: mineTrack.items, total: mineTrack.total });
 }
 function jumpMine(item) {
   if (!item || !mineTrack) return;
@@ -303,7 +307,14 @@ export function useScript() {
 /* Save script (Own tab): asks for a name, then saves; the text stays in the box. */
 export function saveOwn() {
   const v = ownTextOrError(); if (!v) return;
-  saveScriptAs({ title: T('practice.ownTitle'), text: v }, true).then(j => {
+  saveScriptAs({ title: T('practice.ownTitle'), text: v }, true, { onRejected: findings => {
+    hideBanner(); clearMarks();
+    const value = $('#ownText').value, leading = value.length - value.trimStart().length, map = window.ScriptCheck.cpToUtf16Index(v);
+    if (value.trim() !== v) return false;
+    const items = findings.map(item => ({ ...item, start: leading + map(item.start), end: leading + map(item.end) }));
+    ownTrack = { items, total: items.length, lastValue: value, banner: false }; renderOwnMarks();
+    return items.length > 0;
+  } }).then(j => {
     if (j) S.ownSaved = { id: j.id, title: j.title, text: v };
   });
 }
@@ -462,6 +473,7 @@ function mineHasUnsavedEdit() {
 export function cancelMineEdit() {
   if (!mineTrack) { hideBanner(); clearMarks(); }
   if (!mineEditId) return;
+  if (mineTrack?.banner === false) clearMarks();
   mineEditId = null; shownMine = null;
   if (mineTrack) { mineTrack.items = mineTrack.original.items.map(item => ({ ...item })); mineTrack.lastText = mineTrack.original.text.split(/\n\s*\n/).filter(p => p.trim()).join('\n\n'); mineTrack.lastPos = -1; }
   paintMinePreview();
@@ -479,7 +491,13 @@ export function saveMineEdit() {
   const id = mineEditId;
   const finish = () => { mineEditId = null; shownMine = mine.id + mine.title + mine.text.length; paintMinePreview(); if (mineTrack) mineTrack.original = { text: mine.text, findings: [], items: mineTrack.items.map(item => ({ ...item })) }; setMineEditing(false, () => showSavedTick($('#mineSavedTick'))); };
   if (!Object.keys(patch).length) { finish(); return; }
-  patchSavedScript(id, patch, err).then(row => { if (row && mineEditId === id) finish(); });
+  patchSavedScript(id, patch, err, { onRejected: findings => {
+    if (mineEditId !== id || editedText($('#minePreview')) !== text) return false;
+    hideBanner(); clearMarks();
+    const items = window.ScriptCheck.flatOffsets(text, findings), model = flatModel($('#minePreview'));
+    mineTrack = { items, total: items.length, lastText: model.text, lastPos: -1, banner: false, original: { text, items } };
+    return paintMineMarks();
+  } }).then(row => { if (row && mineEditId === id) { if (mineTrack?.banner === false) clearMarks(); finish(); } });
 }
 export function setupMineTitle() {
   $('#minePreview').addEventListener('input', () => { if (mineTrack && mineEditId) syncMineTrack(); });
@@ -494,7 +512,7 @@ export function updateOwnCount() {
   const value = $('#ownText').value;
   if (ownTrack && ownTrack.lastValue !== value) {
     ownTrack.items = window.ScriptCheck.trackEdit(ownTrack.lastValue, value, ownTrack.items).items; ownTrack.lastValue = value;
-    renderOwnMarks(); updateBlockedBanner({ findings: ownTrack.items, total: ownTrack.total });
+    renderOwnMarks(); if (ownTrack.banner !== false) updateBlockedBanner({ findings: ownTrack.items, total: ownTrack.total });
   } else if (!ownTrack && lastOwnValue !== undefined && lastOwnValue !== value) { hideBanner(); clearMarks(); hideBasicNotice(); }
   lastOwnValue = value;
   const n = wordsOf($('#ownText').value);

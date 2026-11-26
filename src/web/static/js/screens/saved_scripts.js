@@ -2,7 +2,7 @@ import { api, readJson } from '../api.js';
 import { T } from '../i18n.js';
 import { openConfirmDialog } from '../modals/confirm.js';
 import { pickSavedScript, renderPractice, startMineEdit } from '../screens/practice.js';
-import { closeReaderIfShowing, openReader, refreshReader } from '../screens/script_reader.js';
+import { closeReaderIfShowing, markReaderRejected, openReader, refreshReader } from '../screens/script_reader.js';
 import { forgetSavedScript, renameChatScript } from '../screens/script_studio.js';
 import { CONFIG, S } from '../state.js';
 import { closeModal, openModal, popIn, slideDown, slideUp, toast, withBusy } from '../ui.js';
@@ -130,17 +130,42 @@ export function openListFull() {
 /* Save a script to the database. `sc`: { title, cardName?, text }. `askName`: ask for a name first (Own tab,
    which has no name field); otherwise the script keeps the name it already shows. A duplicate name or text
    shows its notice and nothing is saved. Resolves with the saved row, or null when nothing was saved. */
-export function saveScriptAs(sc, askName) {
+function showRejection(j, sentBody, onRejected) {
+  const list = $('#msList'), hint = $('#msMarksHint');
+  list.replaceChildren(); list.hidden = true; hint.hidden = true;
+  const findings = Array.isArray(j.findings) ? j.findings : [], titleFlagged = !!j.title_flagged;
+  const rows = titleFlagged ? [null, ...findings] : findings;
+  rows.slice(0, 5).forEach(finding => {
+    const li = document.createElement('li'), label = document.createElement('strong');
+    label.className = 'sc-k-unsafe'; label.textContent = T('check.kindUnsafe'); li.appendChild(label);
+    const excerpt = finding && Array.from(finding.text || '');
+    li.appendChild(document.createTextNode(finding ? ': \u201C' + excerpt.slice(0, 40).join('') + (excerpt.length > 40 ? '\u2026' : '') + '\u201D' : ': ' + T('safety.titleFlagged')));
+    list.appendChild(li);
+  });
+  if (rows.length > 5) { const li = document.createElement('li'); li.textContent = T('safety.more', { n: rows.length - 5 }); list.appendChild(li); }
+  list.hidden = !rows.length;
+  openModal('safetyAlert');
+  const located = window.ScriptCheck.locateFindings(sentBody || '', findings);
+  if (located.length && onRejected && onRejected(located, titleFlagged)) hint.hidden = false;
+  else if (onRejected && !located.length) onRejected(located, titleFlagged);
+}
+// The Studio also opens this modal directly; discard the previous list when it closes.
+if (typeof document !== 'undefined') {
+  const modal = $('#safetyAlert');
+  new MutationObserver(() => { if (!modal.classList.contains('show')) { $('#msList').replaceChildren(); $('#msList').hidden = true; $('#msMarksHint').hidden = true; } }).observe(modal, { attributes: true, attributeFilter: ['class'] });
+}
+export function saveScriptAs(sc, askName, opts) {
   if (askName && isSavedListFull()) { openListFull(); return Promise.resolve(null); }
   const named = askName
     ? askScriptName(T('saved.saveTitle'), T('common.save'), sc.title)
     : Promise.resolve((sc.cardName || sc.title || '').slice(0, CONFIG.SCRIPT_TITLE_MAX_CHARS));
   return named.then(name => {
-    return withBusy(api('/api/scripts', { method: 'POST', json: { title: name, body: sc.text } }), T('busy.saving')).then(readJson).then(({ ok, j }) => {
+    const sentBody = sc.text;
+    return withBusy(api('/api/scripts', { method: 'POST', json: { title: name, body: sentBody } }), T('busy.saving')).then(readJson).then(({ ok, j }) => {
       if (!ok) {
         const code = j && j.error_code;
         if (code === 'script_limit_reached') { openListFull(); loadSavedScripts(); return null; }
-        if (code === 'content_rejected') { openModal('safetyAlert'); return null; }
+        if (code === 'content_rejected') { showRejection(j, sentBody, opts ? opts.onRejected : findings => markReaderRejected(sc, sentBody, findings)); return null; }
         if (openDuplicateNotice(j)) return null;
         toast((j && j.message) || T('eval.errServer'), true);
         return null;
@@ -154,10 +179,10 @@ export function saveScriptAs(sc, askName) {
 
 /* PATCH a saved script with what changed ({ title?, body? }). Resolves with the new row, or null with the error shown
    in `errorBox`. Every place that shows the script is updated (both lists, Practice, the reader, chat bubbles). */
-export function patchSavedScript(id, patch, errorBox) {
+export function patchSavedScript(id, patch, errorBox, opts) {
   return withBusy(api('/api/scripts/' + encodeURIComponent(id), { method: 'PATCH', json: patch }), T('busy.saving')).then(readJson).then(({ ok, j }) => {
     if (!ok) {
-      if (j && j.error_code === 'content_rejected') openModal('safetyAlert');
+      if (j && j.error_code === 'content_rejected') showRejection(j, patch.body || '', opts && opts.onRejected);
       else if (openDuplicateNotice(j)) { /* notice shown */ }
       else showErr(errorBox, (j && j.message) || T('eval.errServer'));
       return null;
