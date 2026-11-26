@@ -890,7 +890,7 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 .sc-more { display: flex; flex-direction: column; align-items: center; margin: 0 auto; padding: 0; border: 0; background: transparent; color: var(--bad); font: inherit; font-weight: 600; cursor: pointer; }
 .sc-more svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; transition: transform 120ms; }
 .sc-more[aria-expanded="true"] svg { transform: rotate(180deg); }
-.sc-edit { display: block; margin-top: 12px; min-height: 36px; padding: 8px 14px; border: 0; border-radius: var(--r-ctl); background: var(--bad); color: var(--bad-soft); font: inherit; font-weight: 600; cursor: pointer; transition: background-color 120ms, color 120ms; }
+.sc-edit { display: inline-flex; align-items: center; margin: 0; min-height: 36px; padding: 8px 14px; border: 0; border-radius: var(--r-ctl); background: var(--bad); color: var(--bad-soft); font: inherit; font-weight: 600; cursor: pointer; transition: background-color 120ms, color 120ms; }
 .sc-edit:hover, .sc-edit:focus-visible { background: #7F1D1D; color: #FFFFFF; }
 .sc-notice { display: flex; align-items: center; gap: 8px; padding: 12px; background: var(--warn-soft); color: var(--warn); border-radius: var(--r-panel); }
 .sc-notice[hidden] { display: none; }
@@ -915,5 +915,10 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 
 ::highlight(sc-hover) { text-decoration-thickness: 3px; background-color: rgba(27,36,51,.08); }
 .sc-m.sc-hover { text-decoration-thickness: 3px; background: rgba(27,36,51,.08); border-radius: 2px; }
-.sc-actions { display: flex; align-items: end; gap: 8px; }
+.sc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+/* Next issue: same size as Edit script, secondary (outlined) so Edit script stays the main action. */
+.sc-actions .sc-next { display: inline-flex; align-items: center; min-height: 36px; padding: 7px 14px; border: 1px solid var(--bad); border-radius: var(--r-ctl); background: transparent; color: var(--bad); font: inherit; font-weight: 600; cursor: pointer; transition: background-color 120ms; }
+.sc-actions .sc-next:hover, .sc-actions .sc-next:focus-visible { background: rgba(255,255,255,.75); }
+.sc-actions .sc-next:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .sc-actions .sc-next { transition: none; } }
 .sc-use { margin: 0 8px 4px; }
