@@ -905,13 +905,13 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 .sc-editor #ownText, .sc-backdrop { scrollbar-gutter: stable; }
 .sc-backdrop { position: absolute; inset: 0; z-index: 0; overflow-y: scroll; scrollbar-color: transparent transparent; pointer-events: none; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; border: solid transparent; }
 .sc-m { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
-.sc-g-unsafe { text-decoration-color: var(--chk-unsafe); }
-.sc-g-spell { text-decoration-color: var(--chk-spell); }
-.sc-g-lang { text-decoration-color: var(--chk-lang); }
+.sc-g-unsafe { text-decoration-color: var(--chk-unsafe); text-decoration-style: solid; }
+.sc-g-spell { text-decoration-color: var(--chk-spell); text-decoration-style: wavy; }
+.sc-g-lang { text-decoration-color: var(--chk-lang); text-decoration-style: dotted; }
 
-::highlight(sc-unsafe) { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--chk-unsafe); }
-::highlight(sc-spell) { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--chk-spell); }
-::highlight(sc-lang) { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--chk-lang); }
+::highlight(sc-unsafe) { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--chk-unsafe); text-decoration-style: solid; }
+::highlight(sc-spell) { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--chk-spell); text-decoration-style: wavy; }
+::highlight(sc-lang) { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--chk-lang); text-decoration-style: dotted; }
 
 ::highlight(sc-hover) { text-decoration-thickness: 3px; background-color: rgba(27,36,51,.08); }
 .sc-m.sc-hover { text-decoration-thickness: 3px; background: rgba(27,36,51,.08); border-radius: 2px; }
