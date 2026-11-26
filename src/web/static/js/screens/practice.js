@@ -7,7 +7,7 @@ import { go } from '../nav.js';
 import { requireConsent, startRecorder } from '../recorder.js';
 import { loadSavedScripts, patchSavedScript, renderSavedLists, saveScriptAs } from '../screens/saved_scripts.js';
 import { CONFIG, RENDER, S } from '../state.js';
-import { bindTooltips, hideBanner, hideBasicNotice, jumpToFinding, renderMarkedText, showBanner, showBasicNotice } from './script_check_view.js';
+import { hideBanner, hideBasicNotice, showBanner, showBasicNotice, updateBlockedBanner } from './script_check_view.js';
 import { busy, caretToStart, closeModal, editedText, fillParagraphs, guardTitle, openModal, popIn, popOut, setEditable, showSavedTick, toast, withBusy } from '../ui.js';
 import { $, $$, clearErr, esc, fmtClock, fmtTime, showErr, wordsOf } from '../utils.js';
 
@@ -22,16 +22,155 @@ export function togglePause() {
   renderPractice();
   $('#recNote').textContent = T(S.rec && S.rec.paused ? 'practice.pausedNote' : 'practice.recordingFollow');
 }
-let checking = false;
+let checking = false, ownTrack = null, ownObserver = null, mineTrack = null, ownSpellcheck = null;
+function flatModel(container) {
+  const nodes = [...container.children].map(p => {
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), list = [];
+    while (walker.nextNode()) list.push(walker.currentNode);
+    return list;
+  });
+  const core = window.ScriptCheck.flatParts(nodes.map(list => list.map(node => node.data)));
+  return { text: core.text, offset(node, offset) {
+    const entry = core.entries.find(e => nodes[e.paragraph][e.index] === node);
+    return entry ? entry.start + Math.min(offset, entry.end - entry.start) : null;
+  }, map(offset) {
+    const entry = core.entries.find(e => offset <= e.end) || core.entries[core.entries.length - 1];
+    if (!entry) return null;
+    return { node: nodes[entry.paragraph][entry.index], offset: Math.max(0, Math.min(offset - entry.start, entry.end - entry.start)) };
+  } };
+}
+function mineRange(model, item) {
+  const start = model.map(item.start), end = model.map(item.end);
+  if (!start || !end) return null;
+  const range = document.createRange(); range.setStart(start.node, start.offset); range.setEnd(end.node, end.offset); return range;
+}
+function paintMineMarks() {
+  if (!(window.CSS && CSS.highlights && window.Highlight)) return;
+  const model = flatModel($('#minePreview'));
+  for (const group of ['unsafe', 'spell', 'lang']) {
+    const ranges = (mineTrack?.items || []).filter(item => window.ScriptCheck.kindGroup(item.kind) === group).map(item => mineRange(model, item)).filter(Boolean);
+    CSS.highlights.set('sc-' + group, new Highlight(...ranges));
+  }
+}
+function syncMineTrack() {
+  if (!mineTrack) return;
+  if (window.CSS && CSS.highlights) CSS.highlights.delete('sc-hover');
+  const model = flatModel($('#minePreview'));
+  mineTrack.items = window.ScriptCheck.trackEdit(mineTrack.lastText, model.text, mineTrack.items).items;
+  mineTrack.lastText = model.text; paintMineMarks();
+  updateBlockedBanner({ findings: mineTrack.items, total: mineTrack.total });
+}
+function jumpMine(item) {
+  if (!item || !mineTrack) return;
+  const box = $('#minePreview'), range = mineRange(flatModel(box), item); if (!range) return;
+  mineTrack.lastPos = item.start;
+  if (!mineEditId) hoverIssues([item], true);
+  if (mineEditId) { box.focus({ preventScroll: true }); const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range); }
+  const rect = range.getBoundingClientRect(); let parent = box;
+  while (parent && parent !== document.body) {
+    const style = getComputedStyle(parent);
+    if (/(auto|scroll)/.test(style.overflowY) && parent.scrollHeight > parent.clientHeight) break;
+    parent = parent.parentElement;
+  }
+  const behavior = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  if (parent && parent !== document.body) { const bounds = parent.getBoundingClientRect(); parent.scrollBy({ top: rect.top + rect.height / 2 - bounds.top - parent.clientHeight / 2, behavior }); }
+  else window.scrollBy({ top: rect.top + rect.height / 2 - window.innerHeight / 2, behavior });
+}
+function syncOwnScroll() { const input = $('#ownText'), backdrop = $('#ownBackdrop'); backdrop.scrollTop = input.scrollTop; backdrop.scrollLeft = input.scrollLeft; }
+function copyOwnStyle() {
+  const input = $('#ownText'), backdrop = $('#ownBackdrop'), style = getComputedStyle(input);
+  for (const name of ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontStretch', 'lineHeight', 'letterSpacing', 'tabSize', 'wordSpacing', 'textTransform', 'textIndent', 'whiteSpace', 'scrollbarGutter', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'boxSizing']) backdrop.style[name] = style[name];
+}
+function renderOwnMarks() {
+  const input = $('#ownText'), backdrop = $('#ownBackdrop'); backdrop.replaceChildren();
+  if (!ownTrack?.items.length) {
+    if (ownSpellcheck !== null) { input.spellcheck = ownSpellcheck; ownSpellcheck = null; }
+    return;
+  }
+  if (ownSpellcheck === null) { ownSpellcheck = input.spellcheck; input.spellcheck = false; }
+  copyOwnStyle();
+  if (!ownObserver) { ownObserver = new ResizeObserver(() => { if (ownTrack?.items.length) { copyOwnStyle(); syncOwnScroll(); } }); ownObserver.observe(input); input.addEventListener('scroll', syncOwnScroll); }
+  const cpItems = ownTrack.items.map(item => ({ ...item, start: Array.from(input.value.slice(0, item.start)).length, end: Array.from(input.value.slice(0, item.end)).length }));
+  for (const segment of window.ScriptCheck.buildSegments(input.value, cpItems)) {
+    if (!segment.findings.length) { backdrop.appendChild(document.createTextNode(segment.text)); continue; }
+    const span = document.createElement('span'); span.className = 'sc-m ' + [...new Set(segment.findings.map(i => 'sc-g-' + window.ScriptCheck.kindGroup(ownTrack.items[i].kind)))].join(' ');
+    span.dataset.items = segment.findings.join(','); span.appendChild(document.createTextNode(segment.text)); backdrop.appendChild(span);
+  }
+  backdrop.appendChild(document.createTextNode('\u200b')); syncOwnScroll();
+}
+function jumpOwn(item) {
+  if (!item) return;
+  const input = $('#ownText'), index = ownTrack.items.indexOf(item);
+  ownTrack.lastPos = item.start; input.focus(); input.setSelectionRange(item.start, item.end);
+  const mark = [...$('#ownBackdrop').querySelectorAll('.sc-m')].find(span => span.dataset.items.split(',').includes(String(index)));
+  if (mark) { input.scrollTop = mark.offsetTop - input.clientHeight / 2; syncOwnScroll(); }
+}
+function hoverIssues(items, mine) {
+  if (mine) {
+    if (window.CSS && CSS.highlights && window.Highlight) {
+      const model = flatModel($('#minePreview'));
+      CSS.highlights.set('sc-hover', new Highlight(...(items || []).map(item => mineRange(model, item)).filter(Boolean)));
+    }
+  } else {
+    const indexes = (items || []).map(item => ownTrack?.items.indexOf(item)).filter(i => i >= 0).map(String);
+    $('#ownBackdrop').querySelectorAll('.sc-m').forEach(span => span.classList.toggle('sc-hover', span.dataset.items.split(',').some(i => indexes.includes(i))));
+  }
+}
+function navigateIssues(dir) {
+  const track = ownTrack || mineTrack; if (!track?.items.length) return;
+  let pos = track.lastPos ?? -1;
+  if (ownTrack) pos = $('#ownText').selectionStart ?? pos;
+  if (mineTrack) {
+    const selection = window.getSelection(), box = $('#minePreview');
+    if (selection?.rangeCount && box.contains(selection.anchorNode)) pos = flatModel(box).offset(selection.anchorNode, selection.anchorOffset) ?? pos;
+  }
+  const item = window.ScriptCheck.nextIssue(track.items, pos, dir);
+  if (ownTrack) jumpOwn(item); else jumpMine(item);
+}
+let checkKeyHandlerInstalled = false;
+function installCheckKeyHandler() {
+  if (checkKeyHandlerInstalled || typeof document === 'undefined') return;
+  checkKeyHandlerInstalled = true;
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'F8' || !(ownTrack || mineTrack)) return;
+    const target = event.target;
+    if (!['#ownText', '#minePreview', '#scriptCheckBanner'].some(selector => $(selector).contains(target))) return;
+    event.preventDefault(); navigateIssues(event.shiftKey ? -1 : 1);
+  });
+}
+function replaceIssues(row, suggestion, mine) {
+  const banner = $('#scriptCheckBanner'), rows = [...banner.querySelectorAll('li:not([hidden]) .sc-row')];
+  const current = rows.findIndex(node => node.dataset.rowKey === row.kind + ':' + row.key);
+  const nextKey = (rows[current + 1] || rows[current - 1])?.dataset.rowKey;
+  if (mine && !mineEditId) startMineEdit(S.texts.mine.id);
+  const editor = $(mine ? '#minePreview' : '#ownText');
+  for (const plan of window.ScriptCheck.replacementPlan(row, suggestion)) {
+    editor.focus(); let range;
+    if (mine) {
+      range = mineRange(flatModel(editor), plan); if (!range) continue;
+      const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range);
+    } else editor.setSelectionRange(plan.start, plan.end);
+    let inserted = false;
+    try { inserted = document.execCommand('insertText', false, plan.text); } catch (_) { /* use the DOM fallback */ }
+    if (!inserted) {
+      if (mine) { range.deleteContents(); range.insertNode(document.createTextNode(plan.text)); }
+      else editor.setRangeText(plan.text, plan.start, plan.end, 'end');
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }
+  const remaining = [...banner.querySelectorAll('li:not([hidden]) .sc-row')];
+  (remaining.find(node => node.dataset.rowKey === nextKey) || remaining[0] || editor).focus();
+}
 function checkSource() {
   if (S.pickerTab === 'sample') return 'sample';
   if (S.pickerTab === 'own') return 'write_own';
   return S.texts.mine?.id ? 'my_script' : 'generated';
 }
 function clearMarks() {
-  const own = $('#ownCheckView'); own.hidden = true; own.replaceChildren();
-  if ($('#minePreview').querySelector('.sc-mark')) { hideBanner(); shownMine = null; paintMinePreview(); }
-  $('#scTip').hidden = true;
+  ownTrack = null; $('#ownBackdrop').replaceChildren();
+  if (ownSpellcheck !== null) { $('#ownText').spellcheck = ownSpellcheck; ownSpellcheck = null; }
+  mineTrack = null;
+  if (window.CSS && CSS.highlights) ['unsafe', 'spell', 'lang', 'hover'].forEach(group => CSS.highlights.delete('sc-' + group));
   hideBasicNotice();   // the notice belongs to the text checked last; applyCheck shows it again after onPass
 }
 function applyCheck(action, body, text, onPass) {
@@ -41,15 +180,31 @@ function applyCheck(action, body, text, onPass) {
     onPass();
     if (action === 'record_basic') showBasicNotice();
   } else if (action === 'blocked') {
-    const container = S.pickerTab === 'mine' ? $('#minePreview') : $('#ownCheckView');
-    container.hidden = false; renderMarkedText(container, text, body.findings); bindTooltips(container, body.findings);
-    showBanner('blocked', { findings: body.findings, onJump: i => jumpToFinding(container, i), onEdit: () => {
-      if (S.pickerTab === 'mine') {
-        if (S.texts.mine.id) startMineEdit(S.texts.mine.id); else $('#minePreview').focus();
-      } else { $('#ownCheckView').hidden = true; $('#ownText').focus(); }
+    clearMarks();
+    const mine = S.pickerTab === 'mine', container = $('#minePreview');
+    let findings = body.findings;
+    if (mine) {
+      container.hidden = false; const model = flatModel(container);
+      findings = window.ScriptCheck.flatOffsets(text, findings);
+      mineTrack = { items: findings, total: findings.length, lastText: model.text, lastPos: -1, original: { text, findings: body.findings, items: findings } };
+      paintMineMarks();
+    }
+    else {
+      const value = $('#ownText').value, leading = value.length - value.trimStart().length, map = window.ScriptCheck.cpToUtf16Index(text);
+      findings = findings.map(item => ({ ...item, start: leading + map(item.start), end: leading + map(item.end) }));
+      ownTrack = { items: findings, total: findings.length, lastValue: value }; renderOwnMarks();
+    }
+    installCheckKeyHandler();
+    showBanner('blocked', { findings, total: findings.length, canReplace: !mine || !!S.texts.mine?.id,
+      onHover: row => hoverIssues(row?.items, mine), onReplace: (row, suggestion) => replaceIssues(row, suggestion, mine), onNext: navigateIssues, onJump: row => {
+      if (mine) jumpMine(window.ScriptCheck.nextIssue(row.items, mineTrack.lastPos, 1));
+      else jumpOwn(window.ScriptCheck.nextIssue(row.items, $('#ownText').selectionEnd));
+    }, onEdit: () => {
+      if (mine) { if (S.texts.mine.id) startMineEdit(S.texts.mine.id); else container.focus(); }
+      else jumpOwn(ownTrack.items.reduce((first, item) => !first || item.start < first.start ? item : first, null));
     } });
-  } else if (action === 'invalid') showBanner('invalid', { message: body && body.message });
-  else showBanner('error', { onRetry: () => checkScriptThen(onPass) });
+  } else if (action === 'invalid') { clearMarks(); showBanner('invalid', { message: body && body.message }); }
+  else { clearMarks(); showBanner('error', { onRetry: () => checkScriptThen(onPass) }); }
 }
 export async function checkScriptThen(onPass) {
   if (checking) return;
@@ -64,6 +219,7 @@ export async function checkScriptThen(onPass) {
   if (S.scriptCheck?.key === key && ['record', 'record_basic'].includes(S.scriptCheck.action)) {
     applyCheck(S.scriptCheck.action, S.scriptCheck.body, text, onPass); return;
   }
+  hideBanner(); clearMarks();
   checking = true; $('#useScript').disabled = true;
   const done = busy(T('check.checkLanguage'), 0);
   const timer = setTimeout(() => { if (checking) $('#busyText').textContent = T('check.checkSafety'); }, 600);
@@ -251,7 +407,6 @@ let shownMine = null;     // script shown on the right last, so a new pick can a
 function paintMinePreview() {
   const mine = S.texts.mine, box = $('#minePreview');
   if (mineEditId) return;                           // the text being edited stays as it is
-  if (mine && S.scriptCheck?.action === 'blocked' && S.scriptCheck.key === window.ScriptCheck.checkKey(mine.text, mine.id ? 'my_script' : 'generated') && !$('#scriptCheckBanner').hidden) return;
   const key = mine ? (mine.id || '') + mine.title + mine.text.length : '';
   if (key !== shownMine) { shownMine = key; popIn($('.mine-view')); }
   if (!mine) {
@@ -259,8 +414,9 @@ function paintMinePreview() {
     $('#mineTitle').textContent = '';
     return;
   }
-  box.className = 'reader reader-wide'; box.innerHTML = sentHtml(mine.text); box.scrollTop = 0;
+  box.className = 'reader reader-wide'; fillParagraphs(box, mine.text); box.scrollTop = 0;
   $('#mineTitle').textContent = mine.title;
+  if (mineTrack) syncMineTrack();
 }
 /* The fold button tucks the list away so the text gets the whole width. */
 export function toggleMineList() {
@@ -284,7 +440,7 @@ function setMineEditing(on, after) {
   if (on) { tools.hidden = false; popIn(tools, { y: 4, duration: 220 }); } else popOut(tools, after);
 }
 export function startMineEdit(id) {
-  hideBanner(); clearMarks();
+  if (!mineTrack || S.texts.mine?.id !== id) { hideBanner(); clearMarks(); }
   const begin = () => {
     const mine = S.texts.mine;
     if (!mine || mine.id !== id) return;
@@ -292,7 +448,8 @@ export function startMineEdit(id) {
     $('#mineTitle').textContent = mine.title;
     fillParagraphs($('#minePreview'), mine.text);
     setMineEditing(true);
-    caretToStart($('#minePreview'));
+    if (mineTrack) { syncMineTrack(); jumpMine(window.ScriptCheck.nextIssue(mineTrack.items, -1, 1)); }
+    else caretToStart($('#minePreview'));
   };
   if (mineEditId) cancelMineEdit();
   if (S.texts.mine && S.texts.mine.id === id) begin(); else pickSavedScript(id, true).then(begin);
@@ -303,14 +460,15 @@ function mineHasUnsavedEdit() {
   return $('#mineTitle').innerText.replace(/\n/g, ' ').trim() !== mine.title || editedText($('#minePreview')) !== mine.text.trim();
 }
 export function cancelMineEdit() {
-  hideBanner(); clearMarks();
+  if (!mineTrack) { hideBanner(); clearMarks(); }
   if (!mineEditId) return;
   mineEditId = null; shownMine = null;
+  if (mineTrack) { mineTrack.items = mineTrack.original.items.map(item => ({ ...item })); mineTrack.lastText = mineTrack.original.text.split(/\n\s*\n/).filter(p => p.trim()).join('\n\n'); mineTrack.lastPos = -1; }
   paintMinePreview();
   setMineEditing(false);
 }
 export function saveMineEdit() {
-  hideBanner(); clearMarks();
+  if (!mineTrack) { hideBanner(); clearMarks(); }
   const mine = S.texts.mine; if (!mineEditId || !mine) return;
   const title = $('#mineTitle').innerText.replace(/\n/g, ' ').trim(), text = editedText($('#minePreview')), err = $('#mineEditError');
   if (!title) { showErr(err, T('saved.errNameEmpty')); $('#mineTitle').focus(); return; }
@@ -319,11 +477,12 @@ export function saveMineEdit() {
   if (title !== mine.title) patch.title = title;
   if (text !== mine.text.trim()) patch.body = text;
   const id = mineEditId;
-  const finish = () => { mineEditId = null; shownMine = mine.id + mine.title + mine.text.length; paintMinePreview(); setMineEditing(false, () => showSavedTick($('#mineSavedTick'))); };
+  const finish = () => { mineEditId = null; shownMine = mine.id + mine.title + mine.text.length; paintMinePreview(); if (mineTrack) mineTrack.original = { text: mine.text, findings: [], items: mineTrack.items.map(item => ({ ...item })) }; setMineEditing(false, () => showSavedTick($('#mineSavedTick'))); };
   if (!Object.keys(patch).length) { finish(); return; }
   patchSavedScript(id, patch, err).then(row => { if (row && mineEditId === id) finish(); });
 }
 export function setupMineTitle() {
+  $('#minePreview').addEventListener('input', () => { if (mineTrack && mineEditId) syncMineTrack(); });
   guardTitle($('#mineTitle'), () => CONFIG.SCRIPT_TITLE_MAX_CHARS, () => caretToStart($('#minePreview')));
 }
 RENDER.practice = function () {
@@ -333,7 +492,10 @@ RENDER.practice = function () {
 let lastOwnValue;
 export function updateOwnCount() {
   const value = $('#ownText').value;
-  if (lastOwnValue !== undefined && lastOwnValue !== value) { hideBanner(); clearMarks(); hideBasicNotice(); }
+  if (ownTrack && ownTrack.lastValue !== value) {
+    ownTrack.items = window.ScriptCheck.trackEdit(ownTrack.lastValue, value, ownTrack.items).items; ownTrack.lastValue = value;
+    renderOwnMarks(); updateBlockedBanner({ findings: ownTrack.items, total: ownTrack.total });
+  } else if (!ownTrack && lastOwnValue !== undefined && lastOwnValue !== value) { hideBanner(); clearMarks(); hideBasicNotice(); }
   lastOwnValue = value;
   const n = wordsOf($('#ownText').value);
   $('#ownCnt').textContent = T('practice.ownCounter', { n, max: CONFIG.OWN_MAX_WORDS });

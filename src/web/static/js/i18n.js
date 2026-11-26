@@ -107,15 +107,18 @@ export const TEXT = {
   safety: { title: 'This material cannot be used', msg: 'It contains inappropriate or restricted language. Edit your text and try again.', ack: 'Edit my text' },
 
   check: {
-    checkLanguage: 'Checking language?', checkSafety: 'Checking content safety?',
+    checkLanguage: 'Checking language…', checkSafety: 'Checking content safety…',
     blockedTitle: "This script can't be used yet",
+    fixedProgress: '{fixed} of {total} fixed', allFixed: 'All marked issues are fixed. Choose Use this script to check again.',
     countUnsafe1: '{n} possible safety issue', countUnsafeN: '{n} possible safety issues',
     countSpelling1: '{n} possible spelling issue', countSpellingN: '{n} possible spelling issues',
     countLang1: '{n} language issue', countLangN: '{n} language issues',
     errorMsg: "We couldn't check this script. Check your connection and try again.",
-    retry: 'Try again', edit: 'Edit script',
+    useSuggestion: 'Use ‘{w}’', useSuggestionAria: 'Replace “{text}” with “{w}”',
+    nextIssue: 'Next issue', nextIssueHint: 'Next issue (F8)',
+    retry: 'Try again', edit: 'Edit script', viewMore: 'View more ({n})', viewLess: 'View less',
     basicMsg: 'Only a basic safety check was done. The full content check is not available right now.',
-    closeNotice: 'Close notice', didYouMean: 'Did you mean: {list}', notEnglish: 'Not English',
+    closeNotice: 'Close notice', didYouMean: 'Did you mean: {list}',
     kindUnsafe: 'Possibly unsafe content', kindMisspelled: 'Possible spelling mistake',
     kindUnknown: 'Word not found in the dictionary', kindNonEnglish: 'Not an English word',
     kindNonEnglishPassage: 'Not English', listLabel: 'Issues in this script'

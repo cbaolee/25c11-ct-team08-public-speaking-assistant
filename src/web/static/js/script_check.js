@@ -21,7 +21,73 @@
     return ({ pass: 'record', pass_basic: 'record_basic', blocked: 'blocked' })[res.body && res.body.status] || 'error';
   }
   function checkKey(text, source) { return JSON.stringify([text, source]); }
-  const api = { cpToUtf16Index, buildSegments, summarize, nextAction, checkKey };
+  function kindGroup(kind) { return kind === 'unsafe' ? 'unsafe' : ['misspelled', 'unknown_word'].includes(kind) ? 'spell' : 'lang'; }
+  function visibleRows(n, limit = 5) { const shown = Math.min(n, limit); return { shown, hidden: n - shown }; }
+  function trackEdit(oldText, newText, items) {
+    let p = 0, s = 0;
+    while (p < Math.min(oldText.length, newText.length) && oldText[p] === newText[p]) p++;
+    while (s < Math.min(oldText.length, newText.length) - p && oldText[oldText.length - 1 - s] === newText[newText.length - 1 - s]) s++;
+    const kept = [];
+    for (const item of items) {
+      let next;
+      if (item.end <= p) next = { ...item };
+      else if (item.start >= oldText.length - s) next = { ...item, start: item.start + newText.length - oldText.length, end: item.end + newText.length - oldText.length };
+      else continue;
+      if (item.scope === 'word' && (newText.slice(next.start, next.end) !== item.text || /[\p{L}\p{N}]/u.test(newText.slice(0, next.start).slice(-1)) || /[\p{L}\p{N}]/u.test(newText.slice(next.end, next.end + 1)))) continue;
+      kept.push(next);
+    }
+    return { items: kept, removed: items.length - kept.length };
+  }
+  function groupFindings(findings) {
+    const groups = ['unsafe', 'spell', 'lang'].map(group => ({ group, count: 0, rows: [] }));
+    for (const finding of findings) {
+      const group = groups.find(g => g.group === kindGroup(finding.kind));
+      const key = (finding.text || '').normalize('NFC').toLowerCase();
+      let row = group.rows.find(r => r.kind === finding.kind && r.key === key);
+      if (!row) { row = { kind: finding.kind, key, text: finding.text, items: [] }; group.rows.push(row); }
+      row.items.push(finding); group.count++;
+    }
+    return groups.filter(g => g.count);
+  }
+  function nextIssue(items, pos, dir = 1) {
+    const sorted = [...items].sort((a, b) => a.start - b.start || a.end - b.end);
+    if (!sorted.length) return null;
+    return dir < 0 ? [...sorted].reverse().find(item => item.start < pos) || sorted[sorted.length - 1] : sorted.find(item => item.start > pos) || sorted[0];
+  }
+  function matchCase(original, suggestion) {
+    const letters = original.match(/\p{L}/gu) || [];
+    if (letters.length >= 2 && letters.every(letter => /\p{Lu}/u.test(letter))) return suggestion.toUpperCase();
+    return /^\p{Lu}/u.test(original) ? suggestion.charAt(0).toUpperCase() + suggestion.slice(1) : suggestion;
+  }
+  function replacementPlan(row, suggestion) {
+    return row.items.map(item => ({ start: item.start, end: item.end, text: matchCase(item.text, suggestion) })).sort((a, b) => b.start - a.start || b.end - a.end);
+  }
+  function flatOffsets(text, findings) {
+    const parts = []; let at = 0, flat = 0;
+    for (const boundary of [...text.matchAll(/\n\s*\n/g), { index: text.length, 0: '' }]) {
+      const part = text.slice(at, boundary.index);
+      if (part.trim()) { if (parts.length) flat += 2; parts.push({ start: at, end: boundary.index, flat, text: part }); flat += part.length; }
+      at = boundary.index + boundary[0].length;
+    }
+    const cp = cpToUtf16Index(text);
+    return findings.map(f => {
+      const start = cp(f.start), end = cp(f.end);
+      const first = parts.find(p => start >= p.start && start < p.end);
+      const last = [...parts].reverse().find(p => end > p.start && end <= p.end);
+      return first && last ? { ...f, start: first.flat + start - first.start, end: last.flat + end - last.start } : null;
+    }).filter(Boolean);
+  }
+  function flatParts(paragraphs) {
+    const parts = paragraphs.map(chunks => chunks.join(''));
+    while (parts.length && !parts[parts.length - 1].trim()) { parts.pop(); paragraphs = paragraphs.slice(0, -1); }
+    let text = '', entries = [];
+    paragraphs.forEach((chunks, paragraph) => {
+      if (paragraph) text += '\n\n';
+      chunks.forEach((chunk, index) => { entries.push({ paragraph, index, start: text.length, end: text.length + chunk.length }); text += chunk; });
+    });
+    return { text, entries };
+  }
+  const api = { cpToUtf16Index, buildSegments, summarize, nextAction, checkKey, kindGroup, visibleRows, trackEdit, groupFindings, nextIssue, matchCase, replacementPlan, flatOffsets, flatParts };
   root.ScriptCheck = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

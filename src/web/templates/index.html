@@ -293,6 +293,7 @@
         <button class="btn" type="button" id="goScript" data-t="practice.makeScript"></button>
       </div>
       <div id="scriptCheckBanner" class="sc-banner" role="alert" tabindex="-1" hidden></div>
+      <p id="scriptCheckStatus" class="sc-status" role="status" aria-live="polite"></p>
       <div id="pStep1Go" class="row between use-row">
         <div class="use-left">
           <span class="pill num" id="mineCount"></span>
@@ -316,9 +317,8 @@
         </div>
       </div>
       <div id="pickerOwnPane" style="margin-top:14px">
-        <div id="ownCheckView" class="reader reader-wide sc-own-view" tabindex="0" hidden></div>
         <label for="ownText" style="margin-top:0" data-t="practice.ownLabel"></label>
-        <textarea id="ownText" rows="8"></textarea>
+        <div class="sc-editor" id="ownEditor"><div class="sc-backdrop" id="ownBackdrop" aria-hidden="true"></div><textarea id="ownText" rows="8"></textarea></div>
         <div class="row between" style="margin-top:8px"><span class="note num" id="ownCnt"></span><button class="btn btn-sm" type="button" id="ownSave" data-t="saved.saveScript" disabled></button></div>
         <div class="ferr" id="ownErr" role="alert"></div>
       </div>
@@ -692,7 +692,6 @@
   <div class="loader-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <p class="loader-text" data-t="app.loading"></p>
 </div>
-<div id="scTip" class="sc-tip" role="tooltip" hidden></div>
 <div class="busy" id="busyOverlay" role="status" aria-live="polite" hidden>
   <div class="loader-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <p class="loader-text" id="busyText"></p>
