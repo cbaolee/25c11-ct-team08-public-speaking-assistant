@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
 
 from src.app.constants import CONSTANTS
@@ -340,6 +340,9 @@ async def patch_occurrence(
         return _error(403, "details_locked", "The schedule details are locked.")
 
     old = _nested_event(event)
+    # Validate against the edited occurrence day, not the series start: a series that
+    # began in the past must still allow edits of its future occurrences.
+    old["date"] = day.isoformat()
     merged = {**old, **payload.model_dump(exclude_unset=True)}
     merged_payload = ScheduleEventPayload.model_validate({
         "date": merged["date"],
@@ -508,7 +511,7 @@ async def delete_occurrence(
             return _error(503, "storage_unavailable", "The event could not be deleted.")
         if not deleted:
             return _error(404, "event_not_found", "The schedule event was not found.")
-        return JSONResponse(status_code=204, content=None)
+        return Response(status_code=204)
     try:
         rows = await run_in_threadpool(
             repos.schedule.split_event,
@@ -521,7 +524,7 @@ async def delete_occurrence(
         return _error(503, "storage_unavailable", "The event could not be cut.")
     if not rows:
         return _error(404, "event_not_found", "The schedule event was not found.")
-    return JSONResponse(status_code=204, content=None)
+    return Response(status_code=204)
 
 
 @router.post("/checkins")
