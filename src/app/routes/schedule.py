@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/schedule")
 cron_router = APIRouter(prefix="/internal/schedule/reminders")
 _cron_secret_missing_logged = False
+_PROFILE_UNAVAILABLE = object()
 
 _schedule_config = CONSTANTS["schedule"]
 SCHEDULE_CONFIG = _schedule_config
@@ -689,7 +690,14 @@ async def run_schedule_reminders(
             at = rules.reminder_at(occurrence)
             if not (now - grace < at <= now):
                 continue
-            if now >= occurrence["start"]:
+            # An all-day reminder is at 08:00, after its 00:00 start, so it is only too
+            # late once the day's check-in window has closed.
+            send_before = (
+                rules.window_closes_at(occurrence)
+                if occurrence["all_day"]
+                else occurrence["start"]
+            )
+            if now >= send_before:
                 continue
 
             schedule_set_at = event.schedule_set_at
@@ -720,8 +728,12 @@ async def run_schedule_reminders(
                         event.user_id,
                     )
                 except StorageError:
-                    profile_cache[event.user_id] = None
+                    profile_cache[event.user_id] = _PROFILE_UNAVAILABLE
             profile = profile_cache[event.user_id]
+            # Without the profile we cannot tell if the user turned reminders off, so do
+            # not claim: the next run inside the grace window can still send it.
+            if profile is _PROFILE_UNAVAILABLE:
+                continue
             if profile is not None and profile.preferences.get("email_reminders") is False:
                 continue
 

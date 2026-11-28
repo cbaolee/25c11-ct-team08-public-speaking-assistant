@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from src.app.auth import get_auth
 from src.app.db.factory import get_repos
-from src.app.db.models import ProfileUpsert
+from src.app.db.models import ProfileUpsert, StorageError
 from src.app.main import app
 from src.app.routes import schedule
 from src.app.schedule import mailer
@@ -406,3 +406,60 @@ def test_delete_returns_empty_204(monkeypatch):
     deleted = client.delete(f"/api/schedule/events/{event_id}/occurrences/2026-12-02")
     assert deleted.status_code == 204
     assert deleted.content == b""
+
+
+def _run_reminders(client):
+    return client.post(
+        "/internal/schedule/reminders/run",
+        headers={"X-Cron-Secret": "correct-secret"},
+    )
+
+
+def test_schedule_reminder_sends_for_all_day_event(monkeypatch):
+    monkeypatch.setattr(schedule.settings, "schedule_cron_secret", "correct-secret")
+    clock = {"now": datetime(2026, 12, 1, 12, 0, tzinfo=UTC)}
+    monkeypatch.setattr(schedule, "_now", lambda: clock["now"])
+    sent = []
+    auth = app.dependency_overrides[get_auth]()
+    monkeypatch.setattr(auth, "email_for_user", lambda user_id: "reminder@example.com")
+    monkeypatch.setattr(mailer, "send_reminder", lambda to, occ, name: sent.append(occ["day"]))
+    client = TestClient(app)
+    event = _event(time=None)
+    event["all_day"] = True
+    assert client.post("/api/schedule/events", json=event).status_code == 201
+
+    # The all-day reminder is at 08:00, after the 00:00 start, and must still be sent.
+    clock["now"] = datetime(2026, 12, 2, 8, 2, tzinfo=UTC)
+    response = _run_reminders(client)
+
+    assert response.json() == {"sent": 1, "skipped": 0, "failed": 0}
+    assert [day.isoformat() for day in sent] == ["2026-12-02"]
+
+
+def test_schedule_reminder_profile_error_does_not_send_or_claim(monkeypatch):
+    monkeypatch.setattr(schedule.settings, "schedule_cron_secret", "correct-secret")
+    clock = {"now": datetime(2026, 12, 2, 12, 0, tzinfo=UTC)}
+    monkeypatch.setattr(schedule, "_now", lambda: clock["now"])
+    sent = []
+    auth = app.dependency_overrides[get_auth]()
+    monkeypatch.setattr(auth, "email_for_user", lambda user_id: "reminder@example.com")
+    monkeypatch.setattr(mailer, "send_reminder", lambda to, occ, name: sent.append(to))
+    repos = app.dependency_overrides[get_repos]()
+    client = TestClient(app)
+    assert client.post("/api/schedule/events", json=_event()).status_code == 201
+    clock["now"] = datetime(2026, 12, 2, 21, 31, tzinfo=UTC)
+
+    def broken_profile(user_id):
+        raise StorageError("profile unavailable")
+
+    real_get_profile = repos.profiles.get_profile
+    monkeypatch.setattr(repos.profiles, "get_profile", broken_profile)
+    failed_run = _run_reminders(client)
+    assert failed_run.json() == {"sent": 0, "skipped": 0, "failed": 0}
+    assert sent == []
+
+    # Nothing was claimed, so the next run inside the grace window still sends once.
+    monkeypatch.setattr(repos.profiles, "get_profile", real_get_profile)
+    clock["now"] = datetime(2026, 12, 2, 21, 36, tzinfo=UTC)
+    assert _run_reminders(client).json()["sent"] == 1
+    assert sent == ["reminder@example.com"]
