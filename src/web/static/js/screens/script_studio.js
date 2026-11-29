@@ -1038,6 +1038,11 @@ function pickTopic(btn) {
     }
     if (j.topic_clear === false) {
       S.chatSeed = Object.assign({}, S.chatSeed || { prompt: '', fileName: '' }, { needsTopic: true });
+    } else if (!tpl.template_id && typeof j.inferred_topic === 'string' && j.inferred_topic.trim()) {
+      S.chatSeed = Object.assign({}, S.chatSeed || { prompt: '', fileName: '' }, {
+        prompt: j.inferred_topic.trim(),
+        needsTopic: false,
+      });
     }
     S.selectedTemplate = tpl; S.chatStage = 'gathering'; renderGatherBubble(ai, j); persistChatSession();
   }, () => { all.forEach(x => { x.disabled = false; }); btn.classList.remove('picked'); btn.removeAttribute('aria-pressed'); });

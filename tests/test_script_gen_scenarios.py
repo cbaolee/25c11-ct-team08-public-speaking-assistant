@@ -483,7 +483,8 @@ class TestScenario2InteractiveGathering:
         select_body = select_res.json()
         assert select_body["selected_template_id"] == "wildlife/keystone_5m"
         assert select_body["ready_to_generate"] is False
-        assert select_body["can_generate"] is False
+        assert select_body["topic_clear"] is True
+        assert select_body["can_generate"] is True
         assert select_body["assistant_turn"] == 1
         assert "entity_audience_type" in select_body["missing_entities"]
         assert select_body["reply_message"] != READY_MESSAGE
@@ -556,7 +557,7 @@ class TestScenario3ContinuousGathering:
     def test_continuous_gathering_keeps_asking_past_turn_2(self, scenario_setup) -> None:
         client: TestClient = scenario_setup["client"]
 
-        # 1. Start session & select template (Turn 1 -> can_generate=False)
+        # 1. Start session & select template (Turn 1 -> can_generate=True, ready_to_generate=False)
         suggest_res = client.post(
             "/api/script-chat/suggest",
             data={"category": "wildlife", "duration_min": 5},
@@ -567,7 +568,8 @@ class TestScenario3ContinuousGathering:
             json={"session_id": session_id, "template_id": "wildlife/keystone_5m"},
         )
         assert select_res.json()["assistant_turn"] == 1
-        assert select_res.json()["can_generate"] is False
+        assert select_res.json()["can_generate"] is True
+        assert select_res.json()["ready_to_generate"] is False
 
         # 2. First user message (assistant_turn=2): can_generate unlocks, still insufficient
         turn1_res = client.post(

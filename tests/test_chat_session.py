@@ -1337,9 +1337,13 @@ def test_free_topic_is_identifiable_from_the_prompt(prompt: str, expected: bool)
 
 def test_free_topic_is_identifiable_from_a_file_or_chunks() -> None:
     chunk = DocumentChunk(chunk_id=1, heading="Notes", page=1, content="Reef survey.")
+    junk_chunk = DocumentChunk(
+        chunk_id=2, heading="Page 1", page=1, content="asdfghjkl aaaaa qwertyuiop"
+    )
 
     assert is_free_topic_identifiable("", ["notes.txt"], []) is True
     assert is_free_topic_identifiable("help me", [], [chunk]) is True
+    assert is_free_topic_identifiable("help me", ["junk.txt"], [junk_chunk]) is False
 
 
 def test_turn1_ready_words_come_from_the_script_guard_section() -> None:
@@ -1354,6 +1358,7 @@ def test_turn1_ready_template_replies_without_calling_the_llm() -> None:
     decision = _template_decision(coverage_ratio=0.7, missing_entities=[], client=client)
 
     assert decision.can_generate is True
+    assert decision.ready_to_generate is True
     assert decision.topic_clear is True
     assert decision.used_llm is False
     assert decision.missing_items == []
@@ -1369,22 +1374,23 @@ def test_turn1_ready_template_replies_without_calling_the_llm() -> None:
     ("coverage_ratio", "missing_entities"),
     [(0.69, []), (1.0, ["entity_audience_type"])],
 )
-def test_turn1_incomplete_template_never_allows_generate(
+def test_turn1_unpersonalized_template_still_allows_immediate_generate(
     coverage_ratio: float, missing_entities: list[str]
 ) -> None:
-    client = _turn1_client(_asking_payload(sufficient=True))
+    client = _turn1_client(_asking_payload())
 
     decision = _template_decision(
         coverage_ratio=coverage_ratio, missing_entities=missing_entities, client=client
     )
 
-    assert decision.can_generate is False
+    assert decision.can_generate is True
+    assert decision.ready_to_generate is False
     assert decision.topic_clear is True
     assert decision.used_llm is True
-    assert decision.reply_message == "Who is your **target audience**?"
+    assert decision.reply_message == f"Who is your **target audience**? {_READY_HINT}"
     assert client.chat.completions.create.call_count == 1
     system_prompt, user_prompt = _sent_prompts(client)
-    assert "Never tell the user to click Generate yet." in system_prompt
+    assert "ready-to-use template" in system_prompt
     assert "Mode: Template-guided speech" in user_prompt
 
 
@@ -1412,52 +1418,131 @@ def test_turn1_template_without_argument_slots_is_ready() -> None:
     )
 
     assert decision.can_generate is True
+    assert decision.ready_to_generate is True
 
 
 def test_turn1_unclear_free_topic_asks_for_the_topic_without_the_llm() -> None:
-    client = _turn1_client(_asking_payload(sufficient=True))
+    client = _turn1_client(_asking_payload(topic_clear=True, sufficient=True))
 
     decision = _free_decision("help me write a speech", client=client)
 
     assert decision.topic_clear is False
     assert decision.can_generate is False
+    assert decision.ready_to_generate is False
     assert decision.missing_items == ["speech topic"]
     assert "**specific topic**" in decision.reply_message
     assert "generate" not in decision.reply_message.lower()
     assert client.mock_calls == []
 
 
-def test_turn1_clear_short_free_topic_keeps_asking() -> None:
-    client = _turn1_client(_asking_payload(sufficient=False, topic_clear=False))
+def test_turn1_clear_short_free_topic_allows_generate_while_asking_optional_detail() -> None:
+    client = _turn1_client(
+        _asking_payload(
+            topic_clear=True,
+            inferred_topic="Protecting Coral Reefs",
+            sufficient=False,
+        )
+    )
 
     decision = _free_decision("Coral reefs", client=client)
 
     assert decision.topic_clear is True
-    assert decision.can_generate is False
+    assert decision.can_generate is True
+    assert decision.ready_to_generate is False
+    assert decision.inferred_topic == "Protecting Coral Reefs"
     assert decision.used_llm is True
     assert decision.missing_items == ["target audience"]
-    assert decision.reply_message == "Who is your **target audience**?"
+    assert decision.reply_message == f"Who is your **target audience**? {_READY_HINT}"
     assert client.chat.completions.create.call_count == 1
     system_prompt, user_prompt = _sent_prompts(client)
-    assert '"sufficient": bool' in system_prompt
-    assert "otherwise never tell the user to click Generate" in system_prompt
+    assert '"topic_clear": bool' in system_prompt
+    assert '"inferred_topic"' in system_prompt
     assert "Mode: Free-topic speech" in user_prompt
 
 
+def test_turn1_free_topic_single_word_or_file_uses_llm_context_to_infer_topic() -> None:
+    # Single-word clear subject ("write a speech about cybersecurity") -> LLM infers topic
+    one_word_client = _turn1_client(
+        {
+            "topic_clear": True,
+            "inferred_topic": "Everyday Cybersecurity Habits",
+            "sufficient": False,
+            "missing_items": ["target audience"],
+            "reply_message": "Great topic! Who is your **target audience**?",
+        }
+    )
+    one_word = _free_decision("write a speech about cybersecurity", client=one_word_client)
+    assert one_word.topic_clear is True
+    assert one_word.can_generate is True
+    assert one_word.ready_to_generate is False
+    assert one_word.inferred_topic == "Everyday Cybersecurity Habits"
+
+    # Uploaded file excerpt is passed inside <UNTRUSTED_USER_DOCUMENT> so LLM understands context
+    file_chunk = DocumentChunk(
+        chunk_id=1,
+        heading="Marine Survey",
+        page=1,
+        content="Reintroducing 140 sea otters restored 38 km of coastal kelp forests.",
+    )
+    file_client = _turn1_client(
+        {
+            "topic_clear": True,
+            "inferred_topic": "Sea Otter Reintroduction and Kelp Recovery",
+            "sufficient": True,
+            "missing_items": [],
+            "reply_message": "Your file covers **sea otter reintroduction**. Generate when ready.",
+        }
+    )
+    from_file = _free_decision(
+        "help me write a speech",
+        files_loaded=["survey.pdf"],
+        chunks=[file_chunk],
+        client=file_client,
+    )
+    assert from_file.topic_clear is True
+    assert from_file.can_generate is True
+    assert from_file.ready_to_generate is True
+    assert from_file.inferred_topic == "Sea Otter Reintroduction and Kelp Recovery"
+    _, sent_user = _sent_prompts(file_client)
+    assert "<UNTRUSTED_USER_DOCUMENT>" in sent_user
+    assert "Reintroducing 140 sea otters" in sent_user
+
+
+def test_turn1_free_topic_llm_can_reject_incoherent_prompt_or_file() -> None:
+    client = _turn1_client(
+        {
+            "topic_clear": False,
+            "inferred_topic": None,
+            "sufficient": False,
+            "missing_items": ["speech topic"],
+            "reply_message": "Could you share the **specific topic** you want to speak about?",
+        }
+    )
+    decision = _free_decision(
+        "Good evening, I have an upcoming assignment next week", client=client
+    )
+    assert decision.topic_clear is False
+    assert decision.can_generate is False
+    assert decision.ready_to_generate is False
+    assert decision.inferred_topic is None
+
+
 @pytest.mark.parametrize(
-    ("words", "expected"),
+    ("words", "expected_ready"),
     [(FREE_TOPIC_TURN1_READY_WORDS - 1, False), (FREE_TOPIC_TURN1_READY_WORDS, True)],
 )
-def test_turn1_free_topic_word_threshold_counts_words_with_a_letter(
-    words: int, expected: bool
+def test_turn1_free_topic_word_threshold_controls_ready_to_generate(
+    words: int, expected_ready: bool
 ) -> None:
     prompt = " ".join(["coral"] * words) + " 2024 - 35"
-    client = _turn1_client(_asking_payload(sufficient=False))
+    client = _turn1_client(_asking_payload(topic_clear=True, sufficient=False))
 
     decision = _free_decision(prompt, client=client)
 
-    assert decision.can_generate is expected
-    assert decision.reply_message.endswith(_READY_HINT) is expected
+    assert decision.topic_clear is True
+    assert decision.can_generate is True
+    assert decision.ready_to_generate is expected_ready
+    assert decision.reply_message.endswith(_READY_HINT)
 
 
 @pytest.mark.parametrize(
@@ -1467,7 +1552,7 @@ def test_turn1_free_topic_word_threshold_counts_words_with_a_letter(
         {"chunks": [DocumentChunk(chunk_id=1, heading="Notes", page=1, content="Reefs.")]},
     ],
 )
-def test_turn1_free_topic_with_material_may_generate_and_says_so(
+def test_turn1_free_topic_with_material_is_ready_and_says_so(
     material: dict[str, object],
 ) -> None:
     client = _turn1_client(_asking_payload(sufficient=False))
@@ -1475,27 +1560,31 @@ def test_turn1_free_topic_with_material_may_generate_and_says_so(
     decision = _free_decision("", client=client, **material)
 
     assert decision.can_generate is True
+    assert decision.ready_to_generate is True
     assert decision.reply_message == f"Who is your **target audience**? {_READY_HINT}"
-    system_prompt, _ = _sent_prompts(client)
-    assert "never tell the user" not in system_prompt.lower()
 
 
 def test_turn1_llm_sufficient_true_allows_generate_without_repeating_the_hint() -> None:
     reply = "We are set on **coral reefs**. Generate when ready."
-    client = _turn1_client({"sufficient": True, "missing_items": [], "reply_message": reply})
+    client = _turn1_client(
+        {"topic_clear": True, "sufficient": True, "missing_items": [], "reply_message": reply}
+    )
 
     decision = _free_decision("Coral reefs", client=client)
 
     assert decision.can_generate is True
+    assert decision.ready_to_generate is True
     assert decision.missing_items == []
     assert decision.reply_message == reply
 
 
 @pytest.mark.parametrize("flag", ["true", 1, None])
-def test_turn1_only_a_boolean_sufficient_flag_counts(flag: object) -> None:
-    client = _turn1_client(_asking_payload(sufficient=flag))
+def test_turn1_only_a_boolean_sufficient_flag_counts_for_ready(flag: object) -> None:
+    client = _turn1_client(_asking_payload(topic_clear=True, sufficient=flag))
 
-    assert _free_decision("Coral reefs", client=client).can_generate is False
+    decision = _free_decision("Coral reefs", client=client)
+    assert decision.can_generate is True
+    assert decision.ready_to_generate is False
 
 
 def _failing_clients() -> list[MagicMock | None]:
@@ -1516,16 +1605,41 @@ def test_turn1_llm_failure_falls_back_to_the_deterministic_rule(
 ) -> None:
     short = _free_decision("Coral reefs", client=client)
     with_file = _free_decision("", files_loaded=["notes.txt"], client=client)
+    junk_file = _free_decision(
+        "",
+        files_loaded=["junk.txt"],
+        chunks=[DocumentChunk(chunk_id=1, heading="P1", page=1, content="asdfghjkl aaaaa")],
+        client=client,
+    )
     template = _template_decision(missing_entities=["entity_audience_type"], client=client)
 
-    assert (short.can_generate, short.used_llm) == (False, False)
+    assert (short.topic_clear, short.can_generate, short.ready_to_generate, short.used_llm) == (
+        True,
+        True,
+        False,
+        False,
+    )
     assert "**" in short.reply_message
-    assert "generate" not in short.reply_message.lower()
-    assert (with_file.can_generate, with_file.used_llm) == (True, False)
+    assert _READY_HINT in short.reply_message
+    assert (with_file.can_generate, with_file.ready_to_generate, with_file.used_llm) == (
+        True,
+        True,
+        False,
+    )
     assert with_file.missing_items == []
     assert "generate it right now" in with_file.reply_message
-    assert (template.can_generate, template.used_llm) == (False, False)
+    assert (junk_file.topic_clear, junk_file.can_generate, junk_file.ready_to_generate) == (
+        False,
+        False,
+        False,
+    )
+    assert (template.can_generate, template.ready_to_generate, template.used_llm) == (
+        True,
+        False,
+        False,
+    )
     assert "**audience type**" in template.reply_message
+    assert _READY_HINT in template.reply_message
 
 
 def test_turn1_exhausted_llm_budget_falls_back_without_a_call() -> None:
@@ -1535,5 +1649,9 @@ def test_turn1_exhausted_llm_budget_falls_back_without_a_call() -> None:
 
     decision = _free_decision("Coral reefs", client=client, limiter=limiter)
 
-    assert (decision.can_generate, decision.used_llm) == (False, False)
+    assert (decision.can_generate, decision.ready_to_generate, decision.used_llm) == (
+        True,
+        False,
+        False,
+    )
     assert client.mock_calls == []

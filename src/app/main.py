@@ -88,6 +88,7 @@ from src.app.script_guards import (
     guard_category_message_file,
     guard_category_suggest,
     reject_gibberish,
+    reject_meaningless_file,
     remember_category_decision,
 )
 from src.app.script_limits import (
@@ -1099,6 +1100,7 @@ async def script_chat_suggest_endpoint(
                 status_code=422,
             ) from exc
 
+    reject_meaningless_file(file_chunks)
     reject_gibberish(prompt, has_file=bool(file_chunks))
 
     def _run_suggest_sync() -> dict[str, Any]:
@@ -1276,9 +1278,11 @@ async def script_chat_select_topic_endpoint(
                 model_chain=model_chain,
                 limiter=limiter,
             )
+            if is_free_topic and decision.topic_clear and decision.inferred_topic:
+                session.topic = decision.inferred_topic
             session.last_question = decision.reply_message
             session.missing_items = list(decision.missing_items)
-            session.ready_to_generate = decision.can_generate
+            session.ready_to_generate = decision.ready_to_generate
 
             tracker.finish()
             store.put(session)
@@ -1286,9 +1290,10 @@ async def script_chat_select_topic_endpoint(
                 "session_id": session.session_id,
                 "template_id": session.selected_template_id,
                 "selected_template_id": session.selected_template_id,
-                "ready_to_generate": decision.can_generate,
+                "ready_to_generate": decision.ready_to_generate,
                 "can_generate": decision.can_generate,
                 "topic_clear": decision.topic_clear,
+                "inferred_topic": decision.inferred_topic,
                 "assistant_turn": 1,
                 "coverage_ratio": session.coverage_ratio,
                 "missing_entities": session.missing_entities,
@@ -1524,6 +1529,7 @@ async def _prepare_chat_message_inputs(
                 status_code=422,
             ) from exc
 
+    reject_meaningless_file(file_chunks)
     reject_gibberish(message, has_file=bool(file_chunks))
     clean_msg = sanitize_text(message).strip() if message else ""
     if not clean_msg and not file_chunks:

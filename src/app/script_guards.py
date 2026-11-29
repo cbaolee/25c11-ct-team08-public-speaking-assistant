@@ -22,7 +22,12 @@ from src.text_processing.category_guard import (
 )
 from src.text_processing.chat_session import ChatSessionState
 from src.text_processing.contracts import ScriptGenerationError
-from src.text_processing.input_guard import GIBBERISH_MESSAGE, is_gibberish
+from src.text_processing.input_guard import (
+    GIBBERISH_MESSAGE,
+    MEANINGLESS_FILE_MESSAGE,
+    is_gibberish,
+    is_meaningless_document,
+)
 from src.text_processing.limiter import TokenBucketLimiter
 from src.text_processing.parser import DocumentChunk
 from src.text_processing.pipeline import ScriptGenerationPipeline
@@ -37,6 +42,14 @@ def reject_gibberish(*texts: str, has_file: bool) -> None:
     """Raise 422 `gibberish_input` when any text is junk; an attached file lets all pass."""
     if any(is_gibberish(text, has_file=has_file) for text in texts):
         raise ScriptGenerationError("gibberish_input", GIBBERISH_MESSAGE, status_code=422)
+
+
+def reject_meaningless_file(chunks: list[DocumentChunk]) -> None:
+    """Raise 422 `gibberish_input` when an uploaded file's extracted text is meaningless."""
+    if chunks and is_meaningless_document(c.content for c in chunks):
+        raise ScriptGenerationError(
+            "gibberish_input", MEANINGLESS_FILE_MESSAGE, status_code=422
+        )
 
 
 class CategoryDecisionStore:

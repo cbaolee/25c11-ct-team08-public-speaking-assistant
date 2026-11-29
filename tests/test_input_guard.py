@@ -6,7 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from src.text_processing.input_guard import content_word_count, content_words, is_gibberish
+from src.text_processing.input_guard import (
+    content_word_count,
+    content_words,
+    is_gibberish,
+    is_meaningless_document,
+)
 
 VECTORS_PATH = Path(__file__).parent / "fixtures" / "gibberish_vectors.json"
 VECTORS = json.loads(VECTORS_PATH.read_text(encoding="utf-8"))
@@ -75,3 +80,50 @@ def test_very_long_token_is_judged_quickly(tail, refused):
 
     assert result is refused
     assert elapsed_s < LONG_TOKEN_BUDGET_S
+
+
+@pytest.mark.parametrize(
+    ("chunks", "meaningless"),
+    [
+        # F1: empty, punctuation/emoji only, digits only
+        ([], True),
+        (["   \n\t  "], True),
+        (["..... ???? !!!! 😀😀😀"], True),
+        (["12345 67890 0000 42 99"], True),
+        # F2: Contract E v2.1 gibberish
+        (["aaaaa zzzzz asdfghjkl qwertyui"], True),
+        (["bla bla bla bla"], True),
+        # F3: junk token dominance even with 1-2 stray real words
+        (["asdfghjkl qwertyuiop zxcvbnm aaaaa hello"], True),
+        (["bcdfghjkl xkcdvbtrw asdfghjk ok"], True),
+        # F4: extreme repetition across document
+        ([" ".join(["test", "note"] * 10)], True),
+        ([" ".join(["coral"] * 18 + ["ocean", "reef", "fish", "kelp"])], True),
+        # F5: symbol/OCR noise dominance with very few real words
+        (["###$$$%%%@@@***^^^&&&!!!=== a b c"], True),
+        # Legitimate files MUST pass (0% false positive)
+        (["Coral reef notes."], False),
+        (["AI 2024: 45% growth, SQL, NLP, COVID-19 benchmarks across 8 datasets."], False),
+        (
+            ["Biến đổi khí hậu ở đồng bằng sông Cửu Long ảnh hưởng trực tiếp tới nông nghiệp."],
+            False,
+        ),
+        (
+            [
+                "Sea otter populations declined by 60 percent between 1990 and 2005.",
+                "Kelp forests recovered rapidly after reintroduction in 2010.",
+            ],
+            False,
+        ),
+        (
+            [
+                "### Table 1 ### | 10% | 20% | 30% | 40% | "
+                "Annual coastal biodiversity survey metrics comparing reef recovery rates "
+                "across twelve marine sanctuaries in Southeast Asia."
+            ],
+            False,
+        ),
+    ],
+)
+def test_is_meaningless_document_rules_f1_to_f5(chunks: list[str], meaningless: bool) -> None:
+    assert is_meaningless_document(chunks) is meaningless

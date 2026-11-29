@@ -760,7 +760,8 @@ def test_turn1_gating_and_continuous_multi_turn_groq_qa_with_compaction_and_tele
         "matching_templates",
     ]
 
-    # 2. Turn 1 (Free-topic select-topic): ALWAYS assistant_turn=1, can_generate=False
+    # 2. Turn 1 (Free-topic select-topic with clear prompt):
+    # assistant_turn=1, topic_clear=True -> can_generate=True, ready_to_generate=False
     t1_resp = client.post(
         "/api/script-chat/select-topic",
         json={"session_id": sid, "template_id": None},
@@ -768,7 +769,8 @@ def test_turn1_gating_and_continuous_multi_turn_groq_qa_with_compaction_and_tele
     assert t1_resp.status_code == 200
     t1_body = t1_resp.json()
     assert t1_body["assistant_turn"] == 1
-    assert t1_body["can_generate"] is False
+    assert t1_body["topic_clear"] is True
+    assert t1_body["can_generate"] is True
     assert t1_body["ready_to_generate"] is False
     assert "**target audience**" in t1_body["reply_message"]
     assert t1_body["eta_buffer_s"] == 10
@@ -998,7 +1000,9 @@ def test_select_topic_switch_from_template_to_free_topic_resets_topic(script_api
     body = r_free.json()
     assert body["selected_template_id"] is None
     assert body["assistant_turn"] == 1
-    assert body["can_generate"] is False
+    assert body["topic_clear"] is True
+    assert body["can_generate"] is True
+    assert body["ready_to_generate"] is False
     assert stored.selected_template_id is None
     assert stored.topic == "Coral reefs in warm seas"
     chat_session_store.clear()
@@ -2249,6 +2253,7 @@ _TURN1_FIELDS = {
     "ready_to_generate",
     "can_generate",
     "topic_clear",
+    "inferred_topic",
     "assistant_turn",
     "coverage_ratio",
     "missing_entities",
@@ -2266,17 +2271,17 @@ _TURN1_FIELDS = {
 
 
 @pytest.mark.parametrize(
-    ("prompt", "template_id", "topic_clear", "can_generate"),
+    ("prompt", "template_id", "topic_clear", "can_generate", "ready_to_generate"),
     [
-        ("help me write a speech", None, False, False),
-        ("Coral reefs", None, True, False),
-        (" ".join(["coral"] * 20 + ["reef"] * 20), None, True, True),
-        ("Coral reefs", "wildlife/keystone_5m", True, False),
-        ("Opening thought argument intro", "wildlife/keystone_5m", True, True),
+        ("help me write a speech", None, False, False, False),
+        ("Coral reefs", None, True, True, False),
+        (" ".join(["coral"] * 20 + ["reef"] * 20), None, True, True, True),
+        ("Coral reefs", "wildlife/keystone_5m", True, True, False),
+        ("Opening thought argument intro", "wildlife/keystone_5m", True, True, True),
     ],
 )
 def test_select_topic_returns_the_turn1_decision(
-    guard_api, prompt, template_id, topic_clear, can_generate
+    guard_api, prompt, template_id, topic_clear, can_generate, ready_to_generate
 ) -> None:
     client, _, user, _, store = guard_api
     session_id = client.post(
@@ -2294,7 +2299,7 @@ def test_select_topic_returns_the_turn1_decision(
     assert set(body) == _TURN1_FIELDS
     assert body["topic_clear"] is topic_clear
     assert body["can_generate"] is can_generate
-    assert body["ready_to_generate"] is can_generate
+    assert body["ready_to_generate"] is ready_to_generate
     assert body["assistant_turn"] == 1
     assert "**" in body["reply_message"]
     assert [step["key"] for step in body["steps"]] == [
@@ -2303,7 +2308,7 @@ def test_select_topic_returns_the_turn1_decision(
         "analyzing_with_llm",
     ]
     session = store.get(session_id, user_id=str(user.id))
-    assert session.ready_to_generate is can_generate
+    assert session.ready_to_generate is ready_to_generate
     assert session.last_question == body["reply_message"]
     assert session.missing_items == body["missing_items"]
 
@@ -2312,6 +2317,8 @@ def test_select_topic_returns_the_turn1_decision(
     ("prompt", "template_id"),
     [
         (" ".join(["coral"] * 20 + ["reef"] * 20), None),
+        ("Coral reefs", None),
+        ("Coral reefs", "wildlife/keystone_5m"),
         ("Opening thought argument intro", "wildlife/keystone_5m"),
     ],
 )
@@ -2335,8 +2342,8 @@ def test_generate_is_accepted_right_after_a_ready_turn1(guard_api, prompt, templ
     assert pipeline.has_active_job(str(user.id))
 
 
-def test_select_topic_with_a_file_allows_generate_when_the_llm_asks_more(guard_api) -> None:
-    client, _, _, pipeline, _ = guard_api
+def test_select_topic_with_a_file_infers_topic_and_allows_generate(guard_api) -> None:
+    client, _, user, pipeline, store = guard_api
     groq = MagicMock()
     answer = MagicMock()
     answer.usage = MagicMock(total_tokens=90)
@@ -2345,6 +2352,8 @@ def test_select_topic_with_a_file_allows_generate_when_the_llm_asks_more(guard_a
             message=MagicMock(
                 content=json.dumps(
                     {
+                        "topic_clear": True,
+                        "inferred_topic": "Protecting Coral Reefs",
                         "sufficient": False,
                         "missing_items": ["target audience"],
                         "reply_message": "Who is your **target audience**?",
@@ -2366,8 +2375,45 @@ def test_select_topic_with_a_file_allows_generate_when_the_llm_asks_more(guard_a
         json={"session_id": session_id, "template_id": None},
     ).json()
 
-    assert (body["topic_clear"], body["can_generate"]) == (True, True)
+    assert (body["topic_clear"], body["can_generate"], body["ready_to_generate"]) == (
+        True,
+        True,
+        True,
+    )
+    assert body["inferred_topic"] == "Protecting Coral Reefs"
+    assert store.get(session_id, user_id=str(user.id)).topic == "Protecting Coral Reefs"
     assert body["reply_message"] == (
         "Who is your **target audience**? You can also generate the script right now."
     )
     assert groq.chat.completions.create.call_count == 1
+    sent_user = groq.chat.completions.create.call_args.kwargs["messages"][1]["content"]
+    assert "<UNTRUSTED_USER_DOCUMENT>" in sent_user
+
+
+@pytest.mark.parametrize(
+    ("route", "junk_content"),
+    [
+        ("/api/script-chat/suggest", b"asdfghjkl aaaaa qwertyuiop ...."),
+        ("/api/script-chat/suggest", b"12345 67890 0000 !!!!"),
+        ("/api/script-chat/message", b"asdfghjkl qwertyuiop zxcvbnm aaaaa ok"),
+        ("/api/script-chat/message/jobs", b"test note " * 20),
+    ],
+)
+def test_meaningless_uploaded_file_is_rejected_with_422(
+    guard_api, route: str, junk_content: bytes
+) -> None:
+    client, _, user, _, store = guard_api
+    data: dict[str, Any] = {"category": "wildlife", "duration_min": 5}
+    if route != "/api/script-chat/suggest":
+        data = {"session_id": _put_guard_session(store, user)}
+
+    response = client.post(
+        route,
+        data=data,
+        files={"file": ("junk.txt", junk_content, "text/plain")},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error_code"] == "gibberish_input"
+    if route == "/api/script-chat/suggest":
+        assert len(store) == 0

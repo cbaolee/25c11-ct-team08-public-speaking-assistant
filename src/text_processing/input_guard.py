@@ -6,10 +6,16 @@ are part of the rules, not settings to tune.
 """
 
 import unicodedata
+from collections import Counter
+from collections.abc import Iterable
 
 GIBBERISH_MESSAGE = (
     "Your message looks like random or repeated characters. "
     "Please enter a clear topic, details, or instructions."
+)
+MEANINGLESS_FILE_MESSAGE = (
+    "The uploaded file does not contain meaningful readable text. "
+    "Please upload a document with clear notes or content."
 )
 
 KEYBOARD_ROWS = ("qwertyuiop", "asdfghjkl", "zxcvbnm")
@@ -164,3 +170,87 @@ def is_gibberish(text: str, *, has_file: bool = False) -> bool:
         return True
     lettered = [core for core in cores if _has_letter(core)]
     return bool(lettered) and all(map(_is_junk, lettered))
+
+
+# Meaningless-file detection constants (rules F1-F5)
+FILE_SCAN_MAX_CHARS = 20_000
+FILE_JUNK_RATIO_MIN_WORDS = 4
+FILE_MIN_MEANINGFUL_RATIO = 0.40
+FILE_REPEAT_MIN_WORDS = 10
+FILE_REPEAT_MAX_UNIQUE = 2
+FILE_DOMINANT_WORD_MIN_WORDS = 20
+FILE_DOMINANT_WORD_MAX_SHARE = 0.70
+FILE_NOISE_MIN_NON_SPACE = 20
+FILE_NOISE_MIN_LETTER_RATIO = 0.20
+FILE_NOISE_SAFE_MEANINGFUL_WORDS = 10
+
+
+def is_meaningless_document(texts: Iterable[str]) -> bool:
+    """Whether extracted document text is meaningless/gibberish (rules F1-F5).
+
+    Rules:
+    - F1: No word containing a Unicode letter (empty, punctuation/emoji-only, or digits-only).
+    - F2: Whole combined text fails Contract E v2.1 ``is_gibberish``.
+    - F3: Majority junk tokens (>= 4 lettered words and < 40% non-junk meaningful words).
+    - F4: Extreme repetition (>= 10 lettered words with <= 2 distinct words, or >= 20 lettered
+      words where a single word makes up >= 70% of the document).
+    - F5: Symbol/OCR noise dominance (>= 20 non-space chars, < 20% Unicode letter chars, and
+      fewer than 10 meaningful words).
+    """
+    parts: list[str] = []
+    collected = 0
+    for item in texts:
+        if not item:
+            continue
+        remaining = FILE_SCAN_MAX_CHARS - collected
+        if remaining <= 0:
+            break
+        piece = item[:remaining]
+        parts.append(piece)
+        collected += len(piece)
+    combined = "\n".join(parts)
+    words = _split_words(combined)
+    if not words:
+        return True
+
+    cores = _cores(words)
+    lettered = [core for core in cores if _has_letter(core)]
+    # F1: no lettered word at all (numbers/punctuation/emoji only)
+    if not lettered:
+        return True
+
+    # F2: entire document matches Contract E v2.1 gibberish rules
+    if is_gibberish(combined, has_file=False):
+        return True
+
+    # F3: junk token dominance (e.g., 20 keyboard-mash tokens + 1 stray word "hello")
+    meaningful = [core for core in lettered if not _is_junk(core)]
+    if not meaningful:
+        return True
+    if (
+        len(lettered) >= FILE_JUNK_RATIO_MIN_WORDS
+        and (len(meaningful) / len(lettered)) < FILE_MIN_MEANINGFUL_RATIO
+    ):
+        return True
+
+    # F4: extreme word repetition across the document
+    lowered_counts = Counter(core.lower() for core in lettered)
+    if len(lettered) >= FILE_REPEAT_MIN_WORDS and len(lowered_counts) <= FILE_REPEAT_MAX_UNIQUE:
+        return True
+    if len(lettered) >= FILE_DOMINANT_WORD_MIN_WORDS:
+        most_common_count = lowered_counts.most_common(1)[0][1]
+        if (most_common_count / len(lettered)) >= FILE_DOMINANT_WORD_MAX_SHARE:
+            return True
+
+    # F5: symbol/OCR-noise dominance when very few real words exist
+    normalized = " ".join(words)
+    non_space = sum(1 for ch in normalized if not _is_space(ch))
+    if non_space >= FILE_NOISE_MIN_NON_SPACE:
+        letter_chars = sum(1 for ch in normalized if _is_letter(ch))
+        if (
+            (letter_chars / non_space) < FILE_NOISE_MIN_LETTER_RATIO
+            and len(meaningful) < FILE_NOISE_SAFE_MEANINGFUL_WORDS
+        ):
+            return True
+
+    return False
