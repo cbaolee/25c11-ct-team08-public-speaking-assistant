@@ -105,6 +105,8 @@ function setEditing(on, animate, after) {
 export function startEdit() {
   const sc = S.readerScript; if (!sc) return;
   draft = { title: sc.cardName || sc.title, text: sc.text };
+  // A chat script that is not in the database only changes in this browser, so its button says Done, not Save.
+  const save = $('#mrSave'); save.dataset.t = sc.fromList ? 'common.save' : 'common.done'; save.textContent = T(save.dataset.t);
   $('#mrTitle').textContent = draft.title;
   fillParagraphs($('#mrBody'), draft.text);          // plain paragraphs, no citation badges while editing
   setEditing(true, true);

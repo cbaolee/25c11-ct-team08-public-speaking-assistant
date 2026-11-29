@@ -157,7 +157,7 @@ if (typeof document !== 'undefined') {
 export function saveScriptAs(sc, askName, opts) {
   if (askName && isSavedListFull()) { openListFull(); return Promise.resolve(null); }
   const named = askName
-    ? askScriptName(T('saved.saveTitle'), T('common.save'), sc.title)
+    ? askScriptName(T('saved.saveTitle'), (opts && opts.okLabel) || T('common.save'), sc.cardName || sc.title)
     : Promise.resolve((sc.cardName || sc.title || '').slice(0, CONFIG.SCRIPT_TITLE_MAX_CHARS));
   return named.then(name => {
     const sentBody = sc.text;
@@ -165,7 +165,7 @@ export function saveScriptAs(sc, askName, opts) {
       if (!ok) {
         const code = j && j.error_code;
         if (code === 'script_limit_reached') { openListFull(); loadSavedScripts(); return null; }
-        if (code === 'content_rejected') { showRejection(j, sentBody, opts ? opts.onRejected : findings => markReaderRejected(sc, sentBody, findings)); return null; }
+        if (code === 'content_rejected') { showRejection(j, sentBody, opts && opts.onRejected ? opts.onRejected : findings => markReaderRejected(sc, sentBody, findings)); return null; }
         if (openDuplicateNotice(j)) return null;
         toast((j && j.message) || T('eval.errServer'), true);
         return null;
