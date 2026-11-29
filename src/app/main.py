@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -29,16 +30,27 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from src.app.config import (
+    chat_turn_jobs_max_capacity,
+    composer_max_words,
+    eta_buffer_s,
     max_audio_seconds,
     max_list_page_size,
+    max_pdf_pages,
+    max_pdf_size_bytes,
     max_request_bytes,
     max_saved_scripts,
     max_script_chars,
     max_script_words,
+    max_text_file_bytes,
+    max_text_file_words,
+    max_turn_text_chars,
     max_upload_bytes,
     missing_required_settings,
+    moderation_max_chunks,
     script_title_max_chars,
     settings,
+    suggest_query_max_chunks,
+    upload_read_chunk_bytes,
     validate_list_limits,
 )
 from src.app.constants import CONSTANTS
@@ -74,17 +86,34 @@ from src.app.rate_limit import SlidingWindowLimiter
 from src.app.routes import auth as auth_routes
 from src.app.routes import baselines, coach, practice
 from src.app.routes import profile as profile_routes
+from src.app.script_guards import (
+    guard_category_generate,
+    guard_category_message_file,
+    guard_category_suggest,
+    reject_gibberish,
+    reject_meaningless_file,
+    remember_category_decision,
+)
+from src.app.script_limits import (
+    check_generate_limits,
+    job_running_block,
+    rate_limited_response,
+    validate_generate_input,
+)
 from src.app.uploads import BodySizeLimitMiddleware, safe_upload_path, save_upload_limited
 from src.audio_processing.contracts import AudioRejected, SttUnavailable, VadParams
 from src.audio_processing.evaluate_jobs import EvaluateJobStore, RateLimited, run_evaluate_job
 from src.audio_processing.pipeline import evaluate_session
+from src.text_processing.category_guard import warm_category_prototypes
 from src.text_processing.chat_session import (
-    READY_MESSAGE,
+    CHAT_TURN_STEP_DURATIONS,
     ChatSessionState,
+    TurnStepTracker,
     analyze_slot_coverage,
-    build_followup_reply,
+    append_to_context_window,
+    build_turn1_decision,
     chat_session_store,
-    check_ready_to_generate,
+    evaluate_and_build_followup,
     ingest_upload_file,
 )
 from src.text_processing.contracts import (
@@ -92,9 +121,16 @@ from src.text_processing.contracts import (
     DocumentChunk,
     ScriptGenerationError,
     ScriptGenerationRequest,
+    script_stage_durations,
 )
+from src.text_processing.generator import ScriptGenerator
+from src.text_processing.groq_pool import make_groq_client
 from src.text_processing.moderation import DEFAULT_LLAMA_GUARD_MODEL, ContentModerator
-from src.text_processing.parser import DocumentParserError
+from src.text_processing.parser import (
+    DocumentParserError,
+    max_bytes_for_extension,
+    validate_turn_text_length,
+)
 from src.text_processing.pipeline import ScriptGenerationPipeline
 from src.text_processing.sanitizer import sanitize_chunks, sanitize_text
 from src.text_processing.script_validation import (
@@ -118,6 +154,7 @@ def _warmup_script_pipeline() -> None:
         retriever = getattr(pipeline.template_engine, "retriever", None)
         if retriever is not None:
             retriever.get_model()
+            warm_category_prototypes(retriever)
     except Exception:
         logger.debug("Background script pipeline warm-up skipped.", exc_info=True)
 
@@ -259,8 +296,22 @@ async def web_config() -> dict[str, Any]:
         "max_saved_scripts": max_saved_scripts,
         "max_audio_seconds": max_audio_seconds,
         "script_title_max_chars": script_title_max_chars,
-        "max_pdf_size_bytes": CONSTANTS["script"]["max_pdf_size_bytes"],
-        "max_pdf_pages": CONSTANTS["script"]["max_pdf_pages"],
+        "max_turn_text_chars": max_turn_text_chars,
+        "max_pdf_size_bytes": max_pdf_size_bytes,
+        "max_pdf_pages": max_pdf_pages,
+        "max_text_file_bytes": max_text_file_bytes,
+        "max_text_file_words": max_text_file_words,
+        "file_size_limits_bytes": {
+            ".pdf": max_pdf_size_bytes,
+            ".md": max_text_file_bytes,
+            ".txt": max_text_file_bytes,
+        },
+        "eta_buffer_s": eta_buffer_s,
+        "script_telemetry": {
+            "eta_buffer_s": eta_buffer_s,
+            "chat_turn_step_durations_s": dict(CHAT_TURN_STEP_DURATIONS),
+            "generate_stage_durations_s": script_stage_durations(5),
+        },
         "auth": {key: CONSTANTS["auth"][key] for key in (
             "otp_length", "resend_cooldown_s", "unconfirmed_ttl_min"
         )},
@@ -795,10 +846,11 @@ async def list_topics_endpoint(category: str | None = None) -> dict[str, Any]:
     return {"topics": topics, "categories": CATEGORY_SLUG_MAP}
 
 
-@app.post("/api/generate-script", status_code=202)
+@app.post("/api/generate-script", status_code=202, response_model=None)
 async def generate_script_endpoint(
     user: Annotated[CurrentUser, Depends(get_current_user)],
     background_tasks: BackgroundTasks,
+    repos: Annotated[Repos, Depends(get_repos)],
     topic: Annotated[str, Form()] = "",
     category: Annotated[str, Form()] = "",
     duration_min: Annotated[int, Form()] = 5,
@@ -807,24 +859,27 @@ async def generate_script_endpoint(
     pdf: Annotated[UploadFile | None, File()] = None,
     session_id: Annotated[str, Form()] = "",
     user_feedback: Annotated[str, Form()] = "",
-) -> dict[str, Any]:
-    """Queue a background script generation job and return `202 {job_id, status}` (Brief §5.5)."""
+    client_msg_id: Annotated[str, Form()] = "",
+) -> dict[str, Any] | JSONResponse:
+    """Queue a background script generation job and return `202 {job_id, status}` (Brief §5.5).
+
+    Invalid input answers 422; a running job or a full limit answers 429 (ADR-015).
+    """
     pipeline = get_script_pipeline()
     user_id = str(user.id)
-    pdf_path: str | None = None
-    if pdf is not None and pdf.filename:
-        # Fixed ".pdf" suffix; the parser checks the %PDF- signature and the 25 MB limit.
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp_file:
-            pdf_path = tmp_file.name
-        await run_in_threadpool(
-            save_upload_limited, pdf, Path(pdf_path), max_bytes=max_upload_bytes, audio=False
-        )
 
+    # Validate user text inputs (2,000-word & 18,000-char caps) before writing temp files or jobs
+    _validate_turn_text(user_feedback)
+    _validate_turn_text(raw_text)
+
+    pdf_path: str | None = None
     clean_topic = topic.strip()
     clean_session_id = session_id.strip() or None
     clean_feedback = user_feedback.strip() or None
+    clean_msg_id = _sanitize_client_msg_id(client_msg_id)
 
     store = getattr(pipeline, "session_store", chat_session_store)
+    sess = None
     if clean_session_id:
         sess = store.get(clean_session_id, user_id=user_id)
         if sess:
@@ -834,6 +889,56 @@ async def generate_script_endpoint(
                 category = sess.category
             if duration_min == 5 and sess.duration_min:
                 duration_min = sess.duration_min
+
+    # Order matters (ADR-015): bad input and a busy user are refused before anything is counted,
+    # and the limits are counted before an upload is written to disk.
+    validate_generate_input(clean_topic, duration_min, clean_feedback)
+    has_pdf = (
+        pdf is not None and (pdf.filename or "").lower().endswith(".pdf") and pdf.size != 0
+    )
+    reject_gibberish(user_feedback, raw_text, has_file=has_pdf)
+    await run_in_threadpool(
+        guard_category_generate,
+        pipeline,
+        session=sess,
+        category=category,
+        topic=clean_topic,
+        raw_text=raw_text,
+    )
+    if pipeline.has_active_job(user_id):
+        return rate_limited_response(job_running_block())
+    block = await run_in_threadpool(
+        check_generate_limits,
+        repos.rate_limits,
+        user_id,
+        is_regenerate=clean_feedback is not None,
+        duration_min=duration_min,
+    )
+    if block is not None:
+        return rate_limited_response(block)
+
+    if pdf is not None and pdf.filename:
+        # Fixed ".pdf" suffix; enforce the 25 MB PDF ceiling (not the 100 MB audio ceiling).
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp_file:
+            pdf_path = tmp_file.name
+        try:
+            await run_in_threadpool(
+                save_upload_limited,
+                pdf,
+                Path(pdf_path),
+                max_bytes=max_pdf_size_bytes,
+                audio=False,
+            )
+        except AudioRejected as exc:
+            Path(pdf_path).unlink(missing_ok=True)
+            raise ScriptGenerationError(
+                error_code="file_too_large" if exc.code == "too_large" else exc.code,
+                message=exc.message,
+                status_code=422,
+            ) from exc
+        except Exception:
+            Path(pdf_path).unlink(missing_ok=True)
+            raise
 
     req = ScriptGenerationRequest(
         topic=clean_topic,
@@ -845,15 +950,163 @@ async def generate_script_endpoint(
         user_id=user_id,
         session_id=clean_session_id,
         user_feedback=clean_feedback,
+        feedback_msg_id=clean_msg_id,
     )
-    job = pipeline.create_job(user_id=user_id)
+    # Checked again: another request of this user may have created a job during the awaits above.
+    # Nothing is awaited between this check and create_job, so two requests cannot both pass.
+    if pipeline.has_active_job(user_id):
+        if pdf_path:
+            Path(pdf_path).unlink(missing_ok=True)
+        return rate_limited_response(job_running_block())
+    job = pipeline.create_job(user_id=user_id, duration_min=duration_min)
     background_tasks.add_task(pipeline.run_job, job.job_id, req, True)
-    return {"job_id": job.job_id, "status": job.status}
+    return {
+        "job_id": job.job_id,
+        "status": job.status,
+        "stage": job.stage,
+        "steps": [dict(s) for s in job.steps],
+        "eta_buffer_s": job.eta_buffer_s,
+        "estimated_total_s": job.estimated_total_s,
+        "estimated_remaining_s": job.estimated_remaining_s,
+    }
 
 
 class SelectTopicPayload(BaseModel):
     session_id: str
     template_id: str | None = None
+
+
+def _resolve_groq_client(pipeline: ScriptGenerationPipeline) -> Any | None:
+    """Resolve Groq client without silently passing None when GROQ_API_KEYS is configured."""
+    client = getattr(pipeline.template_engine, "client", None)
+    if client is not None:
+        return client
+    llm_gen = getattr(pipeline, "llm_generator", None)
+    if isinstance(llm_gen, ScriptGenerator) and llm_gen.client is not None:
+        return llm_gen.client
+    return make_groq_client()
+
+
+_CLIENT_MSG_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+
+
+def _sanitize_client_msg_id(raw: str | None) -> str | None:
+    """Validate and return a safe client message ID (1-64 alphanumeric/_/- chars), else None."""
+    if not isinstance(raw, str):
+        return None
+    stripped = raw.strip()
+    if not stripped or not _CLIENT_MSG_ID_RE.fullmatch(stripped):
+        return None
+    return stripped
+
+
+def _validate_turn_text(text: str) -> None:
+    """Enforce per-turn text limits before moderation, embeddings, or LLM calls."""
+    if not text:
+        return
+    try:
+        validate_turn_text_length(
+            text, max_chars=max_turn_text_chars, max_words=composer_max_words
+        )
+    except DocumentParserError as exc:
+        raise ScriptGenerationError(
+            error_code=exc.error_code,
+            message=exc.message,
+            status_code=422,
+        ) from exc
+
+
+async def _read_document_upload_limited(
+    upload: UploadFile, *, chunk_size: int = upload_read_chunk_bytes
+) -> bytes:
+    """Stream-read an uploaded .pdf/.md/.txt file up to its per-type byte ceiling."""
+    filename = upload.filename or ""
+    try:
+        max_bytes = max_bytes_for_extension(filename)
+    except DocumentParserError as exc:
+        raise ScriptGenerationError(
+            error_code=exc.error_code,
+            message=exc.message,
+            status_code=422,
+        ) from exc
+
+    declared_size = getattr(upload, "size", None)
+    suffix = Path(filename).suffix.lower()
+    if isinstance(declared_size, int) and declared_size > max_bytes:
+        raise ScriptGenerationError(
+            error_code="file_too_large",
+            message=f"Uploaded '{suffix}' file exceeds {max_bytes} bytes limit.",
+            status_code=422,
+        )
+
+    buf = bytearray()
+    while True:
+        chunk = await upload.read(chunk_size)
+        if not chunk:
+            break
+        buf.extend(chunk)
+        if len(buf) > max_bytes:
+            raise ScriptGenerationError(
+                error_code="file_too_large",
+                message=f"Uploaded '{suffix}' file exceeds {max_bytes} bytes limit.",
+                status_code=422,
+            )
+
+    if not buf:
+        raise ScriptGenerationError(
+            error_code="empty_file",
+            message="The uploaded file is empty.",
+            status_code=422,
+        )
+    return bytes(buf)
+
+
+_chat_turn_jobs: dict[str, dict[str, Any]] = {}
+_chat_turn_jobs_lock = threading.Lock()
+_CHAT_TURN_JOBS_CAP = chat_turn_jobs_max_capacity
+
+
+def _create_chat_turn_job(user_id: str, tracker: TurnStepTracker) -> str:
+    job_id = str(uuid4())
+    snap = {
+        "job_id": job_id,
+        "user_id": user_id,
+        "status": "queued",
+        **tracker.to_telemetry(),
+        "result": None,
+        "error_code": None,
+        "message": None,
+    }
+    with _chat_turn_jobs_lock:
+        if len(_chat_turn_jobs) >= _CHAT_TURN_JOBS_CAP:
+            oldest = next(iter(_chat_turn_jobs))
+            del _chat_turn_jobs[oldest]
+        _chat_turn_jobs[job_id] = snap
+    return job_id
+
+
+def _sync_chat_turn_job(
+    job_id: str | None,
+    tracker: TurnStepTracker,
+    *,
+    status: str = "running",
+    result: dict[str, Any] | None = None,
+    error_code: str | None = None,
+    message: str | None = None,
+    extra: dict[str, str] | None = None,
+) -> None:
+    if not job_id:
+        return
+    with _chat_turn_jobs_lock:
+        job = _chat_turn_jobs.get(job_id)
+        if job is None:
+            return
+        job["status"] = status
+        job.update(tracker.to_telemetry())
+        job["result"] = result
+        job["error_code"] = error_code
+        job["message"] = message
+        job.update(extra or {})
 
 
 @app.post("/api/script-chat/suggest")
@@ -864,88 +1117,128 @@ async def script_chat_suggest_endpoint(
     prompt: Annotated[str, Form()] = "",
     file: Annotated[UploadFile | None, File()] = None,
     session_id: Annotated[str, Form()] = "",
+    client_msg_id: Annotated[str, Form()] = "",
 ) -> dict[str, Any]:
     """Suggest 4-5 templates from category, duration, and optional prompt/document."""
     pipeline = get_script_pipeline()
     user_id = str(user.id)
+    clean_msg_id = _sanitize_client_msg_id(client_msg_id)
     store = getattr(pipeline, "session_store", chat_session_store)
+    tracker = TurnStepTracker(["validating_input", "moderating", "matching_templates"])
+    tracker.start("validating_input")
 
-    clean_prompt = sanitize_text(prompt).strip() if prompt else ""
-    if clean_prompt:
-        pipeline.moderator.assert_safe(clean_prompt, user_id=user_id)
+    # 1. Enforce per-turn text and upload byte limits BEFORE moderation, embeddings, or LLM
+    _validate_turn_text(prompt)
 
     file_chunks: list[DocumentChunk] = []
     filename: str = ""
     if file is not None and file.filename:
         filename = file.filename
-        file_bytes = await file.read()
+        file_bytes = await _read_document_upload_limited(file)
         try:
-            raw_chunks = ingest_upload_file(file_bytes, filename)
+            raw_chunks = await run_in_threadpool(ingest_upload_file, file_bytes, filename)
             file_chunks = sanitize_chunks(raw_chunks)
+            for chunk in file_chunks:
+                chunk.source_kind = "file"
+                chunk.source_msg_id = clean_msg_id
+                chunk.source_file = filename
         except DocumentParserError as exc:
             raise ScriptGenerationError(
                 error_code=exc.error_code,
                 message=exc.message,
                 status_code=422,
             ) from exc
-        file_text = "\n".join(c.content for c in file_chunks[:20])
-        if file_text:
-            pipeline.moderator.assert_safe(file_text, user_id=user_id)
 
-    clean_session_id = session_id.strip()
-    session = None
-    if clean_session_id:
-        session = store.get(clean_session_id, user_id=user_id)
-        if session is None:
-            raise ScriptGenerationError(
-                error_code="session_not_found",
-                message="Session not found or access denied.",
-                status_code=404,
-            )
+    reject_meaningless_file(file_chunks)
+    reject_gibberish(prompt, has_file=bool(file_chunks))
 
-    if session is None:
-        session = ChatSessionState(
-            session_id=str(uuid4()),
-            user_id=user_id,
-            category=category,
-            duration_min=duration_min,
-            initial_prompt=clean_prompt,
-        )
-    else:
-        if category:
-            session.category = category
-        if duration_min:
-            session.duration_min = duration_min
+    def _run_suggest_sync() -> dict[str, Any]:
+        clean_session_id = session_id.strip()
+        session = None
+        if clean_session_id:
+            session = store.get(clean_session_id, user_id=user_id)
+            if session is None:
+                raise ScriptGenerationError(
+                    error_code="session_not_found",
+                    message="Session not found or access denied.",
+                    status_code=404,
+                )
+
+        clean_prompt = sanitize_text(prompt).strip() if prompt else ""
+
+        tracker.start("moderating")
         if clean_prompt:
-            session.initial_prompt = clean_prompt
+            pipeline.moderator.assert_safe(clean_prompt, user_id=user_id)
+        if file_chunks:
+            file_text = "\n".join(c.content for c in file_chunks[:moderation_max_chunks])
+            if file_text:
+                pipeline.moderator.assert_safe(file_text, user_id=user_id)
 
-    if file_chunks:
-        session.files_loaded.append(filename)
-        id_offset = len(session.chunks)
-        for idx, chunk in enumerate(file_chunks, start=1):
-            chunk.chunk_id = id_offset + idx
-        session.chunks.extend(file_chunks)
-        retriever = getattr(pipeline.template_engine, "retriever", None)
-        if retriever is not None:
-            session.chunk_embeddings = retriever.encode_chunks(session.chunks)
+        tracker.start("matching_templates")
+        # Ranked and checked before the session is created or changed.
+        target_category = category or (session.category if session else "")
+        chunks = [*(session.chunks if session else []), *file_chunks]
 
-    store.put(session)
+        query = clean_prompt
+        if not query and chunks:
+            query = " ".join(c.content for c in chunks[:suggest_query_max_chunks])
 
-    query = clean_prompt
-    if not query and session.chunks:
-        query = " ".join(c.content for c in session.chunks[:3])
+        suggestion_res = pipeline.template_store.suggest_topics(
+            category_slug=target_category,
+            duration_min=duration_min or (session.duration_min if session else duration_min),
+            query=query,
+            retriever=getattr(pipeline.template_engine, "retriever", None),
+        )
+        category_record = guard_category_suggest(
+            pipeline,
+            session=session,
+            category=target_category,
+            prompt=clean_prompt,
+            file_chunks=file_chunks,
+            has_template_match=bool(query.strip()) and not suggestion_res.recommend_free_topic,
+            client=_resolve_groq_client(pipeline),
+            limiter=getattr(pipeline.template_engine, "limiter", None),
+        )
 
-    suggestion_res = pipeline.template_store.suggest_topics(
-        category_slug=session.category,
-        duration_min=session.duration_min,
-        query=query,
-        retriever=getattr(pipeline.template_engine, "retriever", None),
-    )
-    res = suggestion_res.to_dict()
-    res["session_id"] = session.session_id
-    res["topics"] = list(res["suggestions"])
-    res["files_loaded"] = list(session.files_loaded)
-    return res
+        if session is None:
+            session = ChatSessionState(
+                session_id=str(uuid4()),
+                user_id=user_id,
+                category=category,
+                duration_min=duration_min,
+                initial_prompt=clean_prompt,
+                initial_prompt_msg_id=clean_msg_id if clean_prompt else None,
+            )
+        else:
+            if category:
+                session.category = category
+            if duration_min:
+                session.duration_min = duration_min
+            if clean_prompt:
+                session.initial_prompt = clean_prompt
+                session.initial_prompt_msg_id = clean_msg_id
+
+        if file_chunks:
+            session.files_loaded.append(filename)
+            id_offset = len(session.chunks)
+            for idx, chunk in enumerate(file_chunks, start=1):
+                chunk.chunk_id = id_offset + idx
+            session.chunks.extend(file_chunks)
+            retriever = getattr(pipeline.template_engine, "retriever", None)
+            if retriever is not None:
+                session.chunk_embeddings = retriever.encode_chunks(session.chunks)
+
+        store.put(session)
+        remember_category_decision(session, category_record)
+        tracker.finish()
+        res = suggestion_res.to_dict()
+        res["session_id"] = session.session_id
+        res["topics"] = list(res["suggestions"])
+        res["files_loaded"] = list(session.files_loaded)
+        res.update(tracker.to_telemetry())
+        return res
+
+    return await run_in_threadpool(_run_suggest_sync)
 
 
 @app.post("/api/script-chat/select-topic")
@@ -953,104 +1246,307 @@ async def script_chat_select_topic_endpoint(
     payload: SelectTopicPayload,
     user: Annotated[CurrentUser, Depends(get_current_user)],
 ) -> dict[str, Any]:
-    """Store selected template ID and analyze slot coverage or enter free-topic mode."""
+    """Turn 1: lock the topic/mode, reply, and allow Generate if the context is sufficient.
+
+    `topic_clear` is false only for a Write Freely prompt that names no topic yet.
+    """
     pipeline = get_script_pipeline()
     user_id = str(user.id)
     store = getattr(pipeline, "session_store", chat_session_store)
-    session = store.get(payload.session_id, user_id=user_id)
-    if session is None:
-        raise ScriptGenerationError(
-            error_code="session_not_found",
-            message=f"Session '{payload.session_id}' not found.",
-            status_code=404,
-        )
+    tracker = TurnStepTracker(["validating_input", "analyzing_slots", "analyzing_with_llm"])
+    tracker.start("validating_input")
 
-    session.selected_template_id = payload.template_id
-    retriever = getattr(pipeline.template_engine, "retriever", None)
-
-    if payload.template_id:
-        template_doc = pipeline.template_store.get(payload.template_id)
-        if template_doc is None:
+    def _run_select_sync() -> dict[str, Any]:
+        session = store.get(payload.session_id, user_id=user_id)
+        if session is None:
             raise ScriptGenerationError(
-                error_code="template_not_found",
-                message=f"Template '{payload.template_id}' not found.",
+                error_code="session_not_found",
+                message=f"Session '{payload.session_id}' not found.",
                 status_code=404,
             )
-        session.topic = template_doc.metadata.topic
-        cov_ratio, missing_entities, missing_groups = analyze_slot_coverage(
-            template_document=template_doc,
-            chunks=session.chunks,
-            chunk_embeddings=session.chunk_embeddings,
-            retriever=retriever,
-            prompt=session.initial_prompt,
-            user_notes=session.user_notes,
-        )
-        session.coverage_ratio = cov_ratio
-        session.missing_entities = missing_entities
-        session.missing_groups = missing_groups
-        session.ready_to_generate = check_ready_to_generate(
-            selected_template_id=session.selected_template_id,
-            missing_entities=session.missing_entities,
-            coverage_ratio=session.coverage_ratio,
-            gather_turns=session.gather_turns,
-            files_loaded=session.files_loaded,
-            prompt=session.initial_prompt,
-            user_notes=session.user_notes,
-        )
-        client = getattr(pipeline.template_engine, "client", None)
-        reply = build_followup_reply(
-            topic=session.topic,
-            ready_to_generate=session.ready_to_generate,
-            missing_entities=session.missing_entities,
-            missing_groups=session.missing_groups,
-            gather_turns=session.gather_turns,
-            client=client,
-        )
-    else:
-        session.selected_template_id = None
-        if not session.topic:
-            session.topic = session.initial_prompt or session.category or "Custom Speech"
-        session.missing_entities = []
-        session.missing_groups = []
-        session.coverage_ratio = 0.0
-        session.ready_to_generate = check_ready_to_generate(
-            selected_template_id=None,
-            missing_entities=[],
-            coverage_ratio=0.0,
-            gather_turns=session.gather_turns,
-            files_loaded=session.files_loaded,
-            prompt=session.initial_prompt,
-            user_notes=session.user_notes,
-        )
-        if session.ready_to_generate:
-            reply = READY_MESSAGE
-        else:
-            reply = (
-                "To help craft your free-topic speech, please share your main ideas or "
-                "upload reference material (notes or document)."
+
+        lock_fn = getattr(store, "turn_lock", None)
+        lock = lock_fn(session.session_id) if callable(lock_fn) else threading.RLock()
+        with lock:
+            tracker.start("analyzing_slots")
+            template_doc = None
+            is_free_topic = not bool(payload.template_id)
+            if payload.template_id:
+                template_doc = pipeline.template_store.get(payload.template_id)
+                if template_doc is None:
+                    raise ScriptGenerationError(
+                        error_code="template_not_found",
+                        message=f"Template '{payload.template_id}' not found.",
+                        status_code=404,
+                    )
+
+            was_template = session.selected_template_id is not None
+            session.selected_template_id = payload.template_id
+            session.gather_turns = 0
+            session.assistant_turn = 1
+            session.ready_to_generate = False
+            retriever = getattr(pipeline.template_engine, "retriever", None)
+
+            if template_doc is not None:
+                session.topic = template_doc.metadata.topic
+                cov_ratio, missing_entities, missing_groups = analyze_slot_coverage(
+                    template_document=template_doc,
+                    chunks=session.chunks,
+                    chunk_embeddings=session.chunk_embeddings,
+                    retriever=retriever,
+                    prompt=session.initial_prompt,
+                    user_notes=session.get_context_texts(include_summary=True),
+                )
+                session.coverage_ratio = cov_ratio
+                session.missing_entities = missing_entities
+                session.missing_groups = missing_groups
+            else:
+                session.selected_template_id = None
+                if was_template or not session.topic:
+                    session.topic = session.initial_prompt or session.category or "Custom Speech"
+                session.missing_entities = []
+                session.missing_groups = []
+                session.coverage_ratio = 0.0
+
+            tracker.start("analyzing_with_llm")
+            client = _resolve_groq_client(pipeline)
+            limiter = getattr(pipeline.template_engine, "limiter", None)
+            model_chain = getattr(pipeline.template_engine, "model_chain", None)
+            decision = build_turn1_decision(
+                topic=session.topic or session.category or "your speech",
+                category=session.category,
+                duration_min=session.duration_min,
+                is_free_topic=is_free_topic,
+                initial_prompt=session.initial_prompt,
+                files_loaded=session.files_loaded,
+                chunks=session.chunks,
+                coverage_ratio=session.coverage_ratio,
+                missing_entities=session.missing_entities,
+                missing_groups=session.missing_groups,
+                client=client,
+                model_chain=model_chain,
+                limiter=limiter,
             )
+            if is_free_topic and decision.topic_clear and decision.inferred_topic:
+                session.topic = decision.inferred_topic
+            session.last_question = decision.reply_message
+            session.missing_items = list(decision.missing_items)
+            session.ready_to_generate = decision.ready_to_generate
 
-    store.put(session)
-    return {
-        "session_id": session.session_id,
-        "template_id": session.selected_template_id,
-        "selected_template_id": session.selected_template_id,
-        "ready_to_generate": session.ready_to_generate, "coverage_ratio": session.coverage_ratio,
-        "missing_entities": session.missing_entities, "missing_groups": session.missing_groups,
-        "reply_message": reply,
-    }
+            tracker.finish()
+            store.put(session)
+            return {
+                "session_id": session.session_id,
+                "template_id": session.selected_template_id,
+                "selected_template_id": session.selected_template_id,
+                "ready_to_generate": decision.ready_to_generate,
+                "can_generate": decision.can_generate,
+                "topic_clear": decision.topic_clear,
+                "inferred_topic": decision.inferred_topic,
+                "assistant_turn": 1,
+                "coverage_ratio": session.coverage_ratio,
+                "missing_entities": session.missing_entities,
+                "missing_groups": session.missing_groups,
+                "missing_items": list(decision.missing_items),
+                "context_compacted": False,
+                "reply_message": decision.reply_message,
+                **tracker.to_telemetry(),
+            }
+
+    return await run_in_threadpool(_run_select_sync)
 
 
-@app.post("/api/script-chat/message")
-async def script_chat_message_endpoint(
-    user: Annotated[CurrentUser, Depends(get_current_user)],
-    session_id: Annotated[str, Form(...)],
-    message: Annotated[str, Form()] = "",
-    file: Annotated[UploadFile | None, File()] = None,
+def _execute_chat_message(
+    *,
+    pipeline: ScriptGenerationPipeline,
+    session: ChatSessionState,
+    user_id: str,
+    clean_msg: str,
+    file_chunks: list[DocumentChunk],
+    filename: str,
+    tracker: TurnStepTracker,
+    job_id: str | None = None,
+    clean_msg_id: str | None = None,
 ) -> dict[str, Any]:
-    """Add user notes/documents, re-evaluate slot coverage and 3-layer stop condition."""
-    pipeline = get_script_pipeline()
-    user_id = str(user.id)
+    store = getattr(pipeline, "session_store", chat_session_store)
+    lock_fn = getattr(store, "turn_lock", None)
+    lock = lock_fn(session.session_id) if callable(lock_fn) else threading.RLock()
+    with lock:
+        return _execute_chat_message_locked(
+            store=store,
+            pipeline=pipeline,
+            session=session,
+            user_id=user_id,
+            clean_msg=clean_msg,
+            file_chunks=file_chunks,
+            filename=filename,
+            tracker=tracker,
+            job_id=job_id,
+            clean_msg_id=clean_msg_id,
+        )
+
+
+def _execute_chat_message_locked(
+    *,
+    store: Any,
+    pipeline: ScriptGenerationPipeline,
+    session: ChatSessionState,
+    user_id: str,
+    clean_msg: str,
+    file_chunks: list[DocumentChunk],
+    filename: str,
+    tracker: TurnStepTracker,
+    job_id: str | None = None,
+    clean_msg_id: str | None = None,
+) -> dict[str, Any]:
+    tracker.start("moderating")
+    _sync_chat_turn_job(job_id, tracker)
+    if clean_msg:
+        pipeline.moderator.assert_safe(clean_msg, user_id=user_id)
+    if file_chunks:
+        file_text = "\n".join(c.content for c in file_chunks[:moderation_max_chunks])
+        if file_text:
+            pipeline.moderator.assert_safe(file_text, user_id=user_id)
+    category_record = None
+    if file_chunks:
+        category_record = guard_category_message_file(
+            pipeline,
+            session,
+            clean_msg,
+            file_chunks,
+            client=_resolve_groq_client(pipeline),
+            limiter=getattr(pipeline.template_engine, "limiter", None),
+        )
+
+    tracker.start("updating_context")
+    _sync_chat_turn_job(job_id, tracker)
+    session.gather_turns += 1
+    session.assistant_turn = max(2, session.gather_turns + 1)
+
+    retriever = getattr(pipeline.template_engine, "retriever", None)
+    client = _resolve_groq_client(pipeline)
+    limiter = getattr(pipeline.template_engine, "limiter", None)
+    model_chain = getattr(pipeline.template_engine, "model_chain", None)
+
+    if file_chunks:
+        session.files_loaded.append(filename)
+        id_offset = len(session.chunks)
+        for idx, chunk in enumerate(file_chunks, start=1):
+            chunk.chunk_id = id_offset + idx
+        session.chunks.extend(file_chunks)
+        if retriever is not None:
+            session.chunk_embeddings = retriever.encode_chunks(session.chunks)
+
+    def _on_compact_start() -> None:
+        tracker.start("compacting_context")
+        _sync_chat_turn_job(job_id, tracker)
+
+    context_compacted = False
+    if clean_msg:
+        _, context_compacted = append_to_context_window(
+            session,
+            clean_msg,
+            turn=session.gather_turns,
+            source="chat",
+            msg_id=clean_msg_id,
+            client=client,
+            limiter=limiter,
+            on_compact_start=_on_compact_start,
+        )
+    elif file_chunks and filename:
+        _, context_compacted = append_to_context_window(
+            session,
+            f"Uploaded reference file: {filename}",
+            turn=session.gather_turns,
+            source="file_summary",
+            client=client,
+            limiter=limiter,
+            on_compact_start=_on_compact_start,
+        )
+
+    if context_compacted:
+        tracker.done("compacting_context")
+        _sync_chat_turn_job(job_id, tracker)
+    else:
+        tracker.done("updating_context")
+        tracker.skip("compacting_context")
+        _sync_chat_turn_job(job_id, tracker)
+
+    tracker.start("analyzing_with_llm")
+    _sync_chat_turn_job(job_id, tracker)
+
+    if session.selected_template_id:
+        template_doc = pipeline.template_store.get(session.selected_template_id)
+        if template_doc:
+            session.topic = template_doc.metadata.topic
+            cov_ratio, missing_entities, missing_groups = analyze_slot_coverage(
+                template_document=template_doc,
+                chunks=session.chunks,
+                chunk_embeddings=session.chunk_embeddings,
+                retriever=retriever,
+                prompt=session.initial_prompt,
+                user_notes=session.get_context_texts(include_summary=True),
+            )
+            session.coverage_ratio = cov_ratio
+            session.missing_entities = missing_entities
+            session.missing_groups = missing_groups
+
+    topic = getattr(session, "topic", None) or session.initial_prompt or "your speech"
+    decision = evaluate_and_build_followup(
+        topic=topic,
+        category=session.category,
+        duration_min=session.duration_min,
+        is_free_topic=(session.selected_template_id is None),
+        compacted_summary=session.compacted_summary,
+        context_entries=session.context_window,
+        latest_user_answer=clean_msg,
+        last_question=session.last_question,
+        missing_entities=session.missing_entities,
+        missing_groups=session.missing_groups,
+        coverage_ratio=session.coverage_ratio,
+        files_loaded=session.files_loaded,
+        initial_prompt=session.initial_prompt,
+        client=client,
+        model_chain=model_chain,
+        limiter=limiter,
+    )
+    session.ready_to_generate = decision.sufficient
+    session.missing_items = list(decision.missing_items)
+    session.last_question = decision.reply_message
+
+    tracker.finish()
+    store.put(session)
+    remember_category_decision(session, category_record)
+    result = {
+        "session_id": session.session_id,
+        "reply_message": decision.reply_message,
+        "ready_to_generate": session.ready_to_generate,
+        "can_generate": True,
+        "assistant_turn": session.assistant_turn,
+        "coverage_ratio": session.coverage_ratio,
+        "missing_entities": session.missing_entities,
+        "missing_groups": session.missing_groups,
+        "missing_items": list(decision.missing_items),
+        "context_compacted": context_compacted,
+        "compaction_count": session.compaction_count,
+        "gather_turns": session.gather_turns,
+        "files_loaded": list(session.files_loaded),
+        **tracker.to_telemetry(),
+    }
+    _sync_chat_turn_job(job_id, tracker, status="completed", result=result)
+    return result
+
+
+async def _prepare_chat_message_inputs(
+    *,
+    pipeline: ScriptGenerationPipeline,
+    user_id: str,
+    session_id: str,
+    message: str,
+    file: UploadFile | None,
+    client_msg_id: str = "",
+) -> tuple[ChatSessionState, str, list[DocumentChunk], str, str | None]:
+    clean_msg_id = _sanitize_client_msg_id(client_msg_id)
     store = getattr(pipeline, "session_store", chat_session_store)
     session = store.get(session_id, user_id=user_id)
     if session is None:
@@ -1060,95 +1556,192 @@ async def script_chat_message_endpoint(
             status_code=404,
         )
 
-    clean_msg = sanitize_text(message).strip() if message else ""
-    if clean_msg:
-        pipeline.moderator.assert_safe(clean_msg, user_id=user_id)
+    # Enforce per-turn text and upload byte limits BEFORE moderation, embeddings, or LLM
+    _validate_turn_text(message)
 
     file_chunks: list[DocumentChunk] = []
+    filename = ""
     if file is not None and file.filename:
-        file_bytes = await file.read()
+        filename = file.filename
+        file_bytes = await _read_document_upload_limited(file)
         try:
-            raw_chunks = ingest_upload_file(file_bytes, file.filename)
+            raw_chunks = await run_in_threadpool(ingest_upload_file, file_bytes, filename)
             file_chunks = sanitize_chunks(raw_chunks)
+            for chunk in file_chunks:
+                chunk.source_kind = "file"
+                chunk.source_msg_id = clean_msg_id
+                chunk.source_file = filename
         except DocumentParserError as exc:
             raise ScriptGenerationError(
                 error_code=exc.error_code,
                 message=exc.message,
                 status_code=422,
             ) from exc
-        file_text = "\n".join(c.content for c in file_chunks[:20])
-        if file_text:
-            pipeline.moderator.assert_safe(file_text, user_id=user_id)
 
+    reject_meaningless_file(file_chunks)
+    reject_gibberish(message, has_file=bool(file_chunks))
+    clean_msg = sanitize_text(message).strip() if message else ""
     if not clean_msg and not file_chunks:
         raise ScriptGenerationError(
             error_code="empty_input",
             message="Please provide a message or a document.",
             status_code=422,
         )
+    return session, clean_msg, file_chunks, filename, clean_msg_id
 
-    if clean_msg:
-        session.user_notes.append(clean_msg)
-    if file_chunks:
-        session.files_loaded.append(file.filename)
-        id_offset = len(session.chunks)
-        for idx, chunk in enumerate(file_chunks, start=1):
-            chunk.chunk_id = id_offset + idx
-        session.chunks.extend(file_chunks)
-        retriever = getattr(pipeline.template_engine, "retriever", None)
-        if retriever is not None:
-            session.chunk_embeddings = retriever.encode_chunks(session.chunks)
 
-    session.gather_turns += 1
-
-    retriever = getattr(pipeline.template_engine, "retriever", None)
-    client = getattr(pipeline.template_engine, "client", None)
-
-    if session.selected_template_id:
-        template_doc = pipeline.template_store.get(session.selected_template_id)
-        if template_doc:
-            session.topic = template_doc.metadata.topic
-            cov_ratio, missing_entities, missing_groups = analyze_slot_coverage(
-                template_document=template_doc, chunks=session.chunks,
-                chunk_embeddings=session.chunk_embeddings, retriever=retriever,
-                prompt=session.initial_prompt, user_notes=session.user_notes,
-            )
-            session.coverage_ratio = cov_ratio
-            session.missing_entities = missing_entities
-            session.missing_groups = missing_groups
-
-    session.ready_to_generate = check_ready_to_generate(
-        selected_template_id=session.selected_template_id,
-        missing_entities=session.missing_entities,
-        coverage_ratio=session.coverage_ratio,
-        gather_turns=session.gather_turns,
-        files_loaded=session.files_loaded,
-        prompt=session.initial_prompt,
-        user_notes=session.user_notes,
+@app.post("/api/script-chat/message")
+async def script_chat_message_endpoint(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    session_id: Annotated[str, Form(...)],
+    message: Annotated[str, Form()] = "",
+    file: Annotated[UploadFile | None, File()] = None,
+    client_msg_id: Annotated[str, Form()] = "",
+) -> dict[str, Any]:
+    """Turn 2+: Bound context, optionally compact, evaluate with Groq, and keep loop open."""
+    pipeline = get_script_pipeline()
+    user_id = str(user.id)
+    tracker = TurnStepTracker(
+        [
+            "validating_input",
+            "moderating",
+            "updating_context",
+            "compacting_context",
+            "analyzing_with_llm",
+        ]
+    )
+    tracker.start("validating_input")
+    session, clean_msg, file_chunks, filename, clean_msg_id = await _prepare_chat_message_inputs(
+        pipeline=pipeline,
+        user_id=user_id,
+        session_id=session_id,
+        message=message,
+        file=file,
+        client_msg_id=client_msg_id,
+    )
+    return await run_in_threadpool(
+        lambda: _execute_chat_message(
+            pipeline=pipeline,
+            session=session,
+            user_id=user_id,
+            clean_msg=clean_msg,
+            file_chunks=file_chunks,
+            filename=filename,
+            tracker=tracker,
+            clean_msg_id=clean_msg_id,
+        )
     )
 
-    topic = getattr(session, "topic", None) or session.initial_prompt or "your speech"
-    if session.selected_template_id:
-        reply = build_followup_reply(
-            topic=topic, ready_to_generate=session.ready_to_generate,
-            missing_entities=session.missing_entities, missing_groups=session.missing_groups,
-            gather_turns=session.gather_turns, client=client,
-        )
-    else:
-        if session.ready_to_generate:
-            reply = READY_MESSAGE
-        else:
-            reply = (
-                "Thanks! Please provide more details or upload notes to help prepare your speech."
-            )
 
-    store.put(session)
-    return {
-        "session_id": session.session_id, "reply_message": reply,
-        "ready_to_generate": session.ready_to_generate, "coverage_ratio": session.coverage_ratio,
-        "missing_entities": session.missing_entities, "missing_groups": session.missing_groups,
-        "gather_turns": session.gather_turns, "files_loaded": list(session.files_loaded),
-    }
+def _run_chat_message_job(
+    job_id: str,
+    pipeline: ScriptGenerationPipeline,
+    session: ChatSessionState,
+    user_id: str,
+    clean_msg: str,
+    file_chunks: list[DocumentChunk],
+    filename: str,
+    tracker: TurnStepTracker,
+    clean_msg_id: str | None = None,
+) -> None:
+    try:
+        _execute_chat_message(
+            pipeline=pipeline,
+            session=session,
+            user_id=user_id,
+            clean_msg=clean_msg,
+            file_chunks=file_chunks,
+            filename=filename,
+            tracker=tracker,
+            job_id=job_id,
+            clean_msg_id=clean_msg_id,
+        )
+    except ScriptGenerationError as exc:
+        tracker.fail()
+        _sync_chat_turn_job(
+            job_id,
+            tracker,
+            status="failed",
+            error_code=exc.error_code,
+            message=exc.message,
+            extra=getattr(exc, "extra", None),
+        )
+    except Exception as exc:
+        tracker.fail()
+        _sync_chat_turn_job(
+            job_id,
+            tracker,
+            status="failed",
+            error_code="generation_unavailable",
+            message=str(exc),
+        )
+
+
+@app.post("/api/script-chat/message/jobs", status_code=202)
+async def create_script_chat_message_job_endpoint(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    background_tasks: BackgroundTasks,
+    session_id: Annotated[str, Form(...)],
+    message: Annotated[str, Form()] = "",
+    file: Annotated[UploadFile | None, File()] = None,
+    client_msg_id: Annotated[str, Form()] = "",
+) -> dict[str, Any]:
+    """Queue a Turn 2+ message turn and return 202 with live step/ETA polling job_id."""
+    pipeline = get_script_pipeline()
+    user_id = str(user.id)
+    tracker = TurnStepTracker(
+        [
+            "validating_input",
+            "moderating",
+            "updating_context",
+            "compacting_context",
+            "analyzing_with_llm",
+        ]
+    )
+    tracker.start("validating_input")
+    session, clean_msg, file_chunks, filename, clean_msg_id = await _prepare_chat_message_inputs(
+        pipeline=pipeline,
+        user_id=user_id,
+        session_id=session_id,
+        message=message,
+        file=file,
+        client_msg_id=client_msg_id,
+    )
+    tracker.done("validating_input")
+    job_id = _create_chat_turn_job(user_id, tracker)
+    background_tasks.add_task(
+        _run_chat_message_job,
+        job_id,
+        pipeline,
+        session,
+        user_id,
+        clean_msg,
+        file_chunks,
+        filename,
+        tracker,
+        clean_msg_id,
+    )
+    with _chat_turn_jobs_lock:
+        snap = dict(_chat_turn_jobs[job_id])
+    snap.pop("user_id", None)
+    return snap
+
+
+@app.get("/api/script-chat/jobs/{job_id}")
+async def get_script_chat_job_endpoint(
+    job_id: str, user: Annotated[CurrentUser, Depends(get_current_user)]
+) -> JSONResponse:
+    """Poll step progress, +10s buffered ETA, and result of an async chat turn job."""
+    with _chat_turn_jobs_lock:
+        job = _chat_turn_jobs.get(job_id)
+        snap = dict(job) if job and job.get("user_id") == str(user.id) else None
+    if snap is None:
+        return JSONResponse(
+            status_code=404,
+            content={"error_code": "job_not_found", "message": f"Job '{job_id}' not found."},
+        )
+    snap.pop("user_id", None)
+    return JSONResponse(status_code=200, content=snap)
 
 
 @app.get("/api/generate-script/{job_id}")
@@ -1245,7 +1838,7 @@ async def validate_script_endpoint(
 def _script_rejected(
     err: ScriptGenerationError, title: str | None, body: str | None
 ) -> JSONResponse:
-    """422 `content_rejected` for a save or edit, with where Layer 1 blocked it (ADR-015 D7).
+    """422 `content_rejected` for a save or edit, with where Layer 1 blocked it (ADR-018 D7).
 
     `findings` are per-sentence Layer 1 hits in the sanitized `body` (code point offsets, the
     same shape as `/api/scripts/validate`). They are empty when only Llama Guard rejected the

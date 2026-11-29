@@ -6,8 +6,12 @@ import unicodedata
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from src.app.config import script_title_max_chars, settings
-from src.app.constants import CONSTANTS
+from src.app.config import (
+    citation_min_support_score,
+    retrieval_min_score,
+    script_title_max_chars,
+    settings,
+)
 
 from .contracts import (
     TARGET_WORD_COUNT_RANGES,
@@ -19,11 +23,11 @@ from .contracts import (
 )
 from .groq_pool import make_groq_client
 from .moderation import wrap_untrusted_document_context
-from .retrieval import SemanticRetriever, verify_paragraph_citation
+from .retrieval import SemanticRetriever, align_script_citations
 from .template_engine import TokenBucketLimiter
 
-_RETRIEVAL_MIN_SCORE = float(CONSTANTS["script"].get("retrieval_min_score", 0.25))
-_CITATION_MIN_SUPPORT_SCORE = float(CONSTANTS["script"].get("citation_min_support_score", 0.52))
+_RETRIEVAL_MIN_SCORE = float(retrieval_min_score)
+_CITATION_MIN_SUPPORT_SCORE = float(citation_min_support_score)
 
 SECTION_PLANS: dict[int, list[tuple[str, int]]] = {
     5: [("Opening & Core Argument", 350), ("Practical Evidence & Conclusion", 350)],
@@ -152,13 +156,33 @@ class ScriptGenerator:
     def verify_citations(
         self, raw_citations: list[dict[str, Any]], chunks: list[DocumentChunk]
     ) -> list[dict[str, Any]]:
-        """Keep only citations pointing to real page numbers in chunks."""
-        valid = {c.page for c in chunks}
-        return [
-            {"heading": str(i.get("heading", "")).strip(), "page": i["page"]}
-            for i in raw_citations
-            if isinstance(i, dict) and i.get("page") in valid and i.get("heading")
-        ]
+        """Keep citations pointing to real page numbers; remap by heading when page is wrong."""
+        valid_pages = {c.page for c in chunks}
+        # Build heading → page lookup (case-insensitive, first match wins)
+        heading_to_page: dict[str, int] = {}
+        for c in chunks:
+            key = c.heading.strip().lower()
+            if key and key not in heading_to_page:
+                heading_to_page[key] = c.page
+
+        result: list[dict[str, Any]] = []
+        for i in raw_citations:
+            if not isinstance(i, dict):
+                continue
+            raw_heading = i.get("heading")
+            heading = str(raw_heading).strip() if raw_heading is not None else ""
+            if not heading:
+                continue
+            page = i.get("page")
+            if not isinstance(page, bool) and page in valid_pages:
+                result.append({"heading": heading, "page": page})
+            else:
+                # Page hallucinated — try to remap via heading lookup
+                remapped = heading_to_page.get(heading.lower())
+                if remapped is not None:
+                    result.append({"heading": heading, "page": remapped})
+                # Otherwise drop the citation entirely (page unverifiable)
+        return result
 
     def generate_script(self, chunks: list[DocumentChunk], topic: str) -> ScriptResult:
         """Call Groq LLM in JSON mode to produce a 120-150 word English script."""
@@ -330,6 +354,7 @@ class ScriptGenerator:
         greeting: str | None = None,
         user_feedback: str | None = None,
         chat_context: str | None = None,
+        chunk_embeddings: Any = None,
     ) -> GeneratedScript:
         """Generate a multi-section free-topic speech script for 5, 10, 15, or 20 minutes."""
         clean_topic = topic.strip()
@@ -345,19 +370,18 @@ class ScriptGenerator:
             )
         plan = SECTION_PLANS[duration_min]
         source_chunks = list(chunks or [])
-        chunk_embeddings = (
-            self.retriever.encode_chunks(source_chunks) if source_chunks else None
-        )
-        chunk_embeddings_by_id = (
-            {c.chunk_id: chunk_embeddings[i] for i, c in enumerate(source_chunks)}
-            if (
-                source_chunks
-                and chunk_embeddings is not None
-                and len(chunk_embeddings) == len(source_chunks)
+        if (
+            source_chunks
+            and chunk_embeddings is not None
+            and len(chunk_embeddings) == len(source_chunks)
+        ):
+            resolved_chunk_embeddings = chunk_embeddings
+        else:
+            resolved_chunk_embeddings = (
+                self.retriever.encode_chunks(source_chunks) if source_chunks else None
             )
-            else None
-        )
         all_paragraphs: list[str] = []
+        reported_ids_by_para: dict[int, list[int]] = {}
         citations: list[ParagraphCitation] = []
         models_used: list[str] = []
         prior_titles: list[str] = []
@@ -369,7 +393,7 @@ class ScriptGenerator:
                     f"{clean_topic} - {section_title}",
                     source_chunks,
                     k=self.top_k,
-                    chunk_embeddings=chunk_embeddings,
+                    chunk_embeddings=resolved_chunk_embeddings,
                     min_score=_RETRIEVAL_MIN_SCORE,
                 )
                 if source_chunks
@@ -392,22 +416,24 @@ class ScriptGenerator:
             if model_id not in models_used:
                 models_used.append(model_id)
             prior_titles.append(section_title)
+            section_cids = {c.chunk_id for c in section_chunks}
             for p_text, reported_ids in sec_paragraphs:
                 all_paragraphs.append(p_text)
-                if source_chunks:
-                    citations.append(
-                        verify_paragraph_citation(
-                            len(all_paragraphs),
-                            reported_ids,
-                            section_chunks,
-                            paragraph_text=p_text,
-                            retriever=self.retriever,
-                            chunk_embeddings_by_id=chunk_embeddings_by_id,
-                            min_support_score=_CITATION_MIN_SUPPORT_SCORE,
-                        )
-                    )
+                if source_chunks and reported_ids:
+                    valid_rep = [cid for cid in reported_ids if cid in section_cids]
+                    if valid_rep:
+                        reported_ids_by_para[len(all_paragraphs)] = valid_rep
 
         full_script = "\n\n".join(all_paragraphs)
+        if source_chunks and full_script.strip():
+            citations = align_script_citations(
+                full_script,
+                source_chunks,
+                reported_ids_by_para=reported_ids_by_para or None,
+                retriever=self.retriever,
+                chunk_embeddings=resolved_chunk_embeddings,
+                min_support_score=_CITATION_MIN_SUPPORT_SCORE,
+            )
         word_count = len(full_script.split())
         flags: list[str] = []
         warnings: list[str] = []

@@ -9,7 +9,70 @@ This module acts as the stable interface between:
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
+from src.app.config import (
+    eta_buffer_s,
+    generate_stage_base_s,
+    generate_stage_durations,
+    generate_stage_per_min_s,
+)
+
 from .parser import DocumentChunk
+
+ETA_BUFFER_S: int = int(eta_buffer_s)
+GENERATE_STAGE_BASE_S: float = float(generate_stage_base_s)
+GENERATE_STAGE_PER_MIN_S: float = float(generate_stage_per_min_s)
+
+SCRIPT_JOB_STAGES: tuple[tuple[str, int, float], ...] = (
+    ("validating_input", 10, generate_stage_durations["validating_input"]),
+    ("extracting", 15, generate_stage_durations["extracting"]),
+    ("moderating", 15, generate_stage_durations["moderating"]),
+    ("generating", 50, generate_stage_durations["generating"]),
+    ("validating_output", 10, generate_stage_durations["validating_output"]),
+)
+
+
+def script_stage_durations(duration_min: int = 5) -> dict[str, float]:
+    """Return base stage durations (seconds) scaled modestly by target duration."""
+    dur = max(5, int(duration_min or 5))
+    return {
+        key: (
+            round(GENERATE_STAGE_BASE_S + GENERATE_STAGE_PER_MIN_S * dur, 1)
+            if key == "generating"
+            else base_s
+        )
+        for key, _, base_s in SCRIPT_JOB_STAGES
+    }
+
+
+def default_script_job_steps() -> list[dict[str, str]]:
+    """Initial ordered step list for `ScriptJobState`."""
+    return [{"key": key, "state": "pending"} for key, _, _ in SCRIPT_JOB_STAGES]
+
+
+def compute_script_job_total_s(
+    duration_min: int = 5,
+    eta_buffer_s: int = ETA_BUFFER_S,
+) -> float:
+    """Base sum of stage durations plus the ~10-second telemetry buffer."""
+    durations = script_stage_durations(duration_min)
+    return round(sum(durations.values()) + eta_buffer_s, 1)
+
+
+def compute_script_job_remaining_s(
+    steps: list[dict[str, str]],
+    duration_min: int = 5,
+    eta_buffer_s: int = ETA_BUFFER_S,
+) -> float:
+    """Remaining estimated seconds (including buffer) while active; 0.0 when finished."""
+    if not steps or all(s.get("state") in ("done", "skipped") for s in steps):
+        return 0.0
+    durations = script_stage_durations(duration_min)
+    rem = sum(
+        durations.get(s.get("key", ""), 0.0)
+        for s in steps
+        if s.get("state") in ("pending", "running")
+    )
+    return round(rem + eta_buffer_s, 1)
 
 DurationMinutes = Literal[5, 10, 15, 20]
 ScriptSource = Literal["template", "llm"]
@@ -105,6 +168,19 @@ class ModerationDecision:
 
 
 @dataclass(frozen=True)
+class SentenceCitation:
+    """Verified citation attached to a single sentence inside a script paragraph."""
+
+    sentence_index: int
+    text: str
+    status: CitationStatus
+    sources: list[dict[str, Any]] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
 class ParagraphCitation:
     """Verified citation attached to a script paragraph or filled slot (Brief §5.6)."""
 
@@ -113,6 +189,8 @@ class ParagraphCitation:
     page: int | None
     status: CitationStatus
     chunk_id: int | None = None
+    sources: list[dict[str, Any]] = field(default_factory=list)
+    sentences: list[SentenceCitation] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -162,6 +240,7 @@ class ScriptGenerationRequest:
     session_id: str | None = None
     user_feedback: str | None = None
     chat_context: str | None = None
+    feedback_msg_id: str | None = None
 
 
 @dataclass
@@ -175,12 +254,23 @@ class ScriptJobState:
     result: GeneratedScript | None = None
     error_code: str | None = None
     error_message: str | None = None
+    stage: str = "queued"
+    steps: list[dict[str, str]] = field(default_factory=default_script_job_steps)
+    eta_buffer_s: int = ETA_BUFFER_S
+    duration_min: int = 5
+    estimated_total_s: float = field(default_factory=lambda: compute_script_job_total_s(5))
+    estimated_remaining_s: float = field(default_factory=lambda: compute_script_job_total_s(5))
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "job_id": self.job_id,
             "status": self.status,
+            "stage": self.stage,
             "progress": self.progress,
+            "steps": [dict(s) for s in self.steps],
+            "eta_buffer_s": self.eta_buffer_s,
+            "estimated_total_s": self.estimated_total_s,
+            "estimated_remaining_s": self.estimated_remaining_s,
             "result": self.result.to_dict() if self.result else None,
             "error_code": self.error_code,
             "message": self.error_message,
@@ -192,17 +282,26 @@ __all__ = [
     "CitationStatus",
     "DocumentChunk",
     "DurationMinutes",
+    "ETA_BUFFER_S",
+    "GENERATE_STAGE_BASE_S",
+    "GENERATE_STAGE_PER_MIN_S",
     "GeneratedScript",
     "JobStatus",
     "ModerationDecision",
     "ParagraphCitation",
+    "SCRIPT_JOB_STAGES",
     "ScriptGenerationError",
     "ScriptGenerationRequest",
     "ScriptJobState",
     "ScriptSource",
+    "SentenceCitation",
     "TARGET_WORD_COUNT_RANGES",
     "TemplateDocument",
     "TemplateSlot",
     "TopicMetadata",
     "VALID_DURATIONS",
+    "compute_script_job_remaining_s",
+    "compute_script_job_total_s",
+    "default_script_job_steps",
+    "script_stage_durations",
 ]

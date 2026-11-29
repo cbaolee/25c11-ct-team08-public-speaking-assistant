@@ -70,6 +70,83 @@ topic_suggest_min_score = 0.35
 # Minimum cosine similarity for retrieving document chunks and verifying paragraph citations
 retrieval_min_score = 0.25
 citation_min_support_score = 0.52
+# Provisional values, calibrated on tests/fixtures/citation_eval_set.json:
+# Sub-chunking limits so chunks fit within MiniLM (256 tokens) and NLI (512 tokens)
+chunk_max_words = 180
+chunk_overlap_words = 30
+# Hybrid source-material vs. casual/editing chat classifier thresholds
+source_classifier_min_words = 6
+source_classifier_semantic_min_score = 0.38
+source_classifier_semantic_margin = 0.05
+# Sentence-level Cross-Encoder NLI citation verifier and multi-hop fallback
+citation_nli_model = "MoritzLaurer/DeBERTa-v3-xsmall-mnli-fever-anli-ling-binary"
+citation_nli_entailment_min = 0.65
+citation_nli_contradiction_max = 0.35
+citation_multihop_min_retrieval_score = 0.35
+# Sentence-level citation excerpt & dedup limits
+citation_max_excerpt_chars = 180
+citation_max_sources_per_sentence = 5
+# Per-turn chat text limit in characters (NFC code points), paired with [web] composer_max_words
+max_turn_text_chars = 18_000
+# Bounded pre-generation chat context window & compaction policy
+context_window_max_chars = 4_500
+context_window_max_entries = 8
+context_compaction_keep_recent = 2
+context_compaction_max_summary_chars = 1_500
+# Smaller Groq model used to compact older chat context entries (.env: GROQ_COMPACTION_MODEL)
+groq_compaction_model = "openai/gpt-oss-20b"
+# Pre-generation chat session store capacity and sliding TTL (30 minutes)
+chat_session_store_capacity = 100
+chat_session_ttl_s = 1800.0
+# Slot coverage thresholds (0-token cosine threshold and template readiness ratio)
+slot_coverage_min_score = 0.35
+slot_coverage_ready_threshold = 0.7
+# Free-topic readiness word-count floor and initial thesis word threshold
+free_topic_min_words = 150
+free_topic_thesis_min_words = 15
+# Groq token budgets, temperatures, rate-limit wait cap, and UI hint cap for compaction & Q&A
+compaction_max_tokens = 300
+turn1_max_tokens = 160
+followup_max_tokens = 220
+compaction_temperature = 0.2
+turn1_temperature = 0.4
+followup_temperature = 0.4
+followup_legacy_temperature = 0.5
+qa_limiter_max_wait_s = 5.0
+qa_max_missing_items_display = 3
+# Context entry char reserve/floor, compaction summary floor, and deterministic low-signal threshold
+context_entry_reserve_chars = 500
+context_entry_min_cap_chars = 400
+context_compaction_min_summary_chars = 200
+compaction_low_signal_max_words = 8
+# Pipeline & endpoint caps: citable note min words, LRU cache size, job store caps, chunk & read sizes
+citable_note_min_words = 8
+pipeline_cache_max_size = 64
+script_jobs_max_capacity = 128
+chat_turn_jobs_max_capacity = 128
+upload_read_chunk_bytes = 65_536
+moderation_max_chunks = 20
+suggest_query_max_chunks = 3
+# Telemetry ETA buffer added to base stage estimates, in seconds, and generating stage scaling
+eta_buffer_s = 10
+generate_stage_base_s = 4.0
+generate_stage_per_min_s = 0.8
+
+[script.chat_turn_step_durations]
+validating_input = 0.5
+moderating = 1.0
+matching_templates = 1.5
+analyzing_slots = 1.0
+updating_context = 0.5
+compacting_context = 2.5
+analyzing_with_llm = 3.5
+
+[script.generate_stage_durations]
+validating_input = 1.0
+extracting = 2.0
+moderating = 1.5
+generating = 8.0
+validating_output = 1.0
 
 [api_keys]
 # How long a key that hit its quota (HTTP 429/402) is skipped before it is tried again, in seconds.
@@ -115,7 +192,7 @@ history_max_pages = 5
 # Most chat messages kept in localStorage for the Script Studio chat
 chat_history_max_messages = 20
 # Most words one Script Studio message may have
-composer_max_words = 3000
+composer_max_words = 2000
 # Script Studio text box grows up to this many lines, then scrolls inside
 composer_max_lines = 5.5
 # Wait between two status checks of a script being generated, in milliseconds
@@ -197,7 +274,7 @@ save = 5
 insufficient_days = 7
 
 [script_validation]
-# Provisional values, not measured (issue #123, ADR-015). Calibrate in M7.
+# Provisional values, not measured (issue #123, ADR-018). Calibrate in M7.
 non_english_ratio = 0.5
 non_english_min_tokens = 4
 # provisional, not measured (issue #123)
@@ -220,3 +297,55 @@ cache_ttl_s = 3600  # Used in phase 2.
 # Provisional rate limit, not measured.
 requests_per_window = 30
 window_s = 600
+
+[script_limits]
+# Provisional, not yet measured. Anti-spam limits of POST /api/generate-script (ADR-015).
+# Shortest gap between two Regenerate requests of one user, in seconds
+regenerate_cooldown_s = 15
+# Gap used instead when the requested speech is long, in seconds
+regenerate_long_cooldown_s = 30
+# Speeches of at least this length use the long gap, in minutes
+regenerate_long_min_duration = 15
+# Most Regenerate requests of one user in one Regenerate window, in requests
+regenerate_max_per_window = 5
+# Length of the fixed Regenerate window, in seconds
+regenerate_window_s = 600
+# Most Generate and Regenerate requests together of one user in one window, in requests
+generate_max_per_window = 10
+# Length of the fixed window for that total, in seconds
+generate_window_s = 600
+# Wait suggested to the client while the user's previous script job is still running, in seconds
+active_job_retry_after_s = 5
+# A job still active this long after it was created is ignored as stuck, in seconds
+# (same as POLL_MAX_MS of the web UI, 5 minutes)
+active_job_stale_s = 300
+
+[script_guard]
+# Provisional values. category_guard_safe_selected_min and category_guard_block_selected_max (0.16)
+# were chosen on 2026-11-28 on an offline evaluation set of 64 cases (AI-drafted, not yet reviewed
+# by a human, no held-out set; scripts/eval_category_guard.py). The other thresholds have not been
+# tuned.
+# Material with fewer words that contain a letter is not checked, in words
+category_guard_min_words = 8
+# Allowed when the best passage is at least this similar to the selected category (cosine)
+category_guard_safe_selected_min = 0.16
+# Allowed when the best other category is less similar than this (cosine)
+category_guard_safe_other_max = 0.35
+# Allowed when the best other category leads the selected one by less than this (cosine difference)
+category_guard_safe_margin_max = 0.20
+# Blocked without the LLM only below this similarity to the selected category (cosine) ...
+category_guard_block_selected_max = 0.16
+# ... and at least this similarity to the best other category (cosine)
+category_guard_block_other_min = 0.42
+# Characters of the material compared with the other categories and sent to the LLM, in characters
+category_guard_max_chars = 1500
+# Output budget of the LLM check of unclear cases, in tokens
+category_guard_llm_max_tokens = 80
+# HTTP timeout of that LLM check, sent without SDK retries, in seconds (provisional, not yet measured)
+category_guard_llm_timeout_s = 5
+# Most prompt sentences and document chunks compared with the selected category, in passages
+category_guard_max_segments = 20
+# Write Freely may Generate at turn 1 when its first prompt has at least this many words that
+# contain a letter (provisional, not yet measured). Not [script] free_topic_min_words, which is
+# the rule-based fallback from turn 2.
+free_topic_turn1_ready_words = 40

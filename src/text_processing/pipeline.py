@@ -6,27 +6,46 @@ Saved scripts live in the `scripts` table (`/api/scripts*` in src/app/main.py), 
 import hashlib
 import logging
 import re
+import time
 import uuid
 from collections import OrderedDict
 from copy import deepcopy
 from pathlib import Path
 
+from src.app.config import (
+    citable_note_min_words,
+    citation_min_support_score,
+    free_topic_thesis_min_words,
+    moderation_max_chunks,
+    pipeline_cache_max_size,
+    script_jobs_max_capacity,
+)
 from src.app.constants import CONSTANTS
 
-from .chat_session import ChatSessionStore, chat_session_store
+from .chat_session import ChatSessionStore, append_to_context_window, chat_session_store
 from .contracts import (
+    ETA_BUFFER_S,
     DocumentChunk,
     GeneratedScript,
     JobStatus,
     ScriptGenerationError,
     ScriptGenerationRequest,
     ScriptJobState,
+    compute_script_job_remaining_s,
+    compute_script_job_total_s,
+    default_script_job_steps,
 )
 from .generator import ScriptGenerator
 from .moderation import ContentModerator
-from .parser import DocumentParserError, parse_input_to_chunks, validate_pdf_file
-from .retrieval import align_script_citations
+from .parser import (
+    DocumentParserError,
+    _split_long_chunk_text,
+    parse_input_to_chunks,
+    validate_pdf_file,
+)
+from .retrieval import SemanticRetriever, align_script_citations
 from .sanitizer import sanitize_chunks, sanitize_text
+from .source_classifier import extract_citable_source_text
 from .template_engine import (
     TemplateEngine,
     polish_script_paragraphs,
@@ -35,37 +54,74 @@ from .template_engine import (
 from .template_store import TemplateStore
 
 logger = logging.getLogger(__name__)
-_CITATION_MIN_SUPPORT_SCORE = float(CONSTANTS["script"].get("citation_min_support_score", 0.52))
+_CITATION_MIN_SUPPORT_SCORE = float(citation_min_support_score)
+_CITABLE_NOTE_MIN_WORDS = int(citable_note_min_words)
+_FREE_TOPIC_THESIS_MIN_WORDS = int(free_topic_thesis_min_words)
+DEFAULT_PIPELINE_CACHE_MAX_SIZE = int(pipeline_cache_max_size)
+DEFAULT_SCRIPT_JOBS_CAPACITY = int(script_jobs_max_capacity)
+_MODERATION_MAX_CHUNKS = int(moderation_max_chunks)
 _AUTO_REGEN_FEEDBACK_PREFIX = "write a fresh variation of this speech"
+
+
+def _normalize_note_key(text: str) -> str:
+    """Normalize a chat note for msg_id lookup and deduplication."""
+    return re.sub(r"\s+", " ", text).strip().lower()
 
 
 def _build_chat_note_chunks(
     notes: list[str],
     start_chunk_id: int = 1,
-    min_words: int = 8,
+    min_words: int = 4,
+    *,
+    retriever: SemanticRetriever | None = None,
+    note_msg_ids: dict[str, str] | None = None,
+    initial_prompt_msg_id: str | None = None,
 ) -> list[DocumentChunk]:
-    """Turn substantive user chat notes into in-memory citable chunks (`page=0`)."""
+    """Turn citable ``source_material`` user notes into in-memory chunks (``page=0``).
+
+    Casual chat ("I'm happy", "thanks") and editing instructions ("make it shorter")
+    are filtered out by ``extract_citable_source_text`` so they can never be cited,
+    while mixed messages have non-source sentences stripped before chunking.
+    """
     note_chunks: list[DocumentChunk] = []
+    seen_notes: set[str] = set()
     note_num = 0
-    for raw_note in notes:
+    for idx, raw_note in enumerate(notes):
         cleaned = sanitize_text(raw_note).strip()
-        if len(cleaned.split()) < min_words:
+        if not cleaned:
             continue
+        source_only = extract_citable_source_text(cleaned, retriever=retriever)
+        if not source_only or len(source_only.split()) < min_words:
+            continue
+        dedup_key = _normalize_note_key(source_only)
+        if dedup_key in seen_notes:
+            continue
+        seen_notes.add(dedup_key)
+        norm_cleaned = _normalize_note_key(cleaned)
+        matched_msg_id: str | None = None
+        if note_msg_ids:
+            matched_msg_id = note_msg_ids.get(norm_cleaned) or note_msg_ids.get(dedup_key)
+        if matched_msg_id is None and idx == 0 and initial_prompt_msg_id:
+            matched_msg_id = initial_prompt_msg_id
         note_num += 1
-        lines = [ln.strip() for ln in cleaned.splitlines() if ln.strip()]
+        lines = [ln.strip() for ln in source_only.splitlines() if ln.strip()]
         label = f"Chat note #{note_num}"
         if len(lines) > 1:
             first_line = re.sub(r"^[#*\-\s]+|[:.\s]+$", "", lines[0]).strip()
             if 1 <= len(first_line.split()) <= 5 and len(first_line) <= 36:
                 label = f"Chat note #{note_num} · {first_line}"
-        note_chunks.append(
-            DocumentChunk(
-                chunk_id=start_chunk_id + len(note_chunks),
-                heading=label,
-                page=0,
-                content=cleaned,
+        for part in _split_long_chunk_text(source_only):
+            note_chunks.append(
+                DocumentChunk(
+                    chunk_id=start_chunk_id + len(note_chunks),
+                    heading=label,
+                    page=0,
+                    content=part,
+                    source_kind="chat",
+                    source_msg_id=matched_msg_id,
+                    source_file=None,
+                )
             )
-        )
     return note_chunks
 
 
@@ -79,7 +135,7 @@ class ScriptGenerationPipeline:
         template_engine: TemplateEngine | None = None,
         llm_generator: ScriptGenerator | None = None,
         session_store: ChatSessionStore | None = None,
-        max_cache_size: int = 64,
+        max_cache_size: int = DEFAULT_PIPELINE_CACHE_MAX_SIZE,
     ) -> None:
         if template_store is None:
             store = TemplateStore()
@@ -87,13 +143,20 @@ class ScriptGenerationPipeline:
             self.template_store = store
         else:
             self.template_store = template_store
-        self.moderator = moderator or ContentModerator()
-        self.template_engine = template_engine or TemplateEngine()
-        self.llm_generator = llm_generator or ScriptGenerator()
-        self.session_store = session_store or chat_session_store
+        self.moderator = moderator if moderator is not None else ContentModerator()
+        self.template_engine = (
+            template_engine if template_engine is not None else TemplateEngine()
+        )
+        self.llm_generator = (
+            llm_generator if llm_generator is not None else ScriptGenerator()
+        )
+        self.session_store = (
+            session_store if session_store is not None else chat_session_store
+        )
         self.max_cache_size = max_cache_size
-        self.max_jobs_capacity = 128
+        self.max_jobs_capacity = DEFAULT_SCRIPT_JOBS_CAPACITY
         self._jobs: OrderedDict[str, ScriptJobState] = OrderedDict()
+        self._active_since: dict[str, float] = {}  # job_id -> created or first seen active
         self._cache: OrderedDict[str, GeneratedScript] = OrderedDict()
 
     def _evict_jobs_if_needed(self) -> None:
@@ -107,11 +170,24 @@ class ScriptGenerationPipeline:
             else:
                 self._jobs.popitem(last=False)
 
-    def create_job(self, user_id: str = "anonymous") -> ScriptJobState:
+    def create_job(self, user_id: str = "anonymous", duration_min: int = 5) -> ScriptJobState:
         """Create and register a new background job state in memory (Brief §5.5)."""
         job_id = str(uuid.uuid4())
-        job = ScriptJobState(job_id=job_id, user_id=user_id, status="queued", progress=0)
+        total_s = compute_script_job_total_s(duration_min, ETA_BUFFER_S)
+        job = ScriptJobState(
+            job_id=job_id,
+            user_id=user_id,
+            status="queued",
+            progress=0,
+            stage="queued",
+            steps=default_script_job_steps(),
+            eta_buffer_s=ETA_BUFFER_S,
+            duration_min=duration_min,
+            estimated_total_s=total_s,
+            estimated_remaining_s=total_s,
+        )
         self._jobs[job_id] = job
+        self._active_since[job_id] = time.monotonic()
         self._evict_jobs_if_needed()
         return job
 
@@ -119,11 +195,43 @@ class ScriptGenerationPipeline:
         """Look up an in-memory job by `job_id`."""
         return self._jobs.get(job_id)
 
-    def _update_job(self, job_id: str | None, status: JobStatus, progress: int) -> None:
+    def _update_job(
+        self,
+        job_id: str | None,
+        status: JobStatus,
+        progress: int,
+        *,
+        stage: str | None = None,
+    ) -> None:
         if job_id and job_id in self._jobs:
             job = self._jobs[job_id]
             job.status = status
             job.progress = progress
+            active_stage = stage or status
+            job.stage = active_stage
+            found_target = False
+            for step in job.steps:
+                if step["key"] == active_stage:
+                    step["state"] = "running"
+                    found_target = True
+                elif not found_target:
+                    step["state"] = "done"
+                elif step["state"] == "running":
+                    step["state"] = "done"
+            job.estimated_remaining_s = compute_script_job_remaining_s(
+                job.steps, job.duration_min, job.eta_buffer_s
+            )
+
+    def _resolve_compaction_client(self):
+        client = getattr(self.template_engine, "client", None)
+        if client is not None:
+            return client
+        if (
+            isinstance(self.llm_generator, ScriptGenerator)
+            and self.llm_generator.client is not None
+        ):
+            return self.llm_generator.client
+        return None
 
     @staticmethod
     def _build_cache_key(
@@ -131,7 +239,11 @@ class ScriptGenerationPipeline:
         chunks: list[DocumentChunk],
         chat_context: str | None = None,
     ) -> str:
-        chunk_text = "\n".join(f"{c.page}:{c.heading}:{c.content}" for c in chunks)
+        chunk_text = "\n".join(
+            f"{c.page}:{c.heading}:{c.source_kind}:"
+            f"{c.source_msg_id or ''}:{c.source_file or ''}:{c.content}"
+            for c in chunks
+        )
         effective_chat = (
             chat_context if chat_context is not None else (request.chat_context or "")
         ).strip()
@@ -151,16 +263,19 @@ class ScriptGenerationPipeline:
 
     def run(self, request: ScriptGenerationRequest, job_id: str | None = None) -> GeneratedScript:
         """Execute stages 1 through 8 synchronously with LRU cache and post-validation."""
+        self._update_job(job_id, "extracting", 10, stage="validating_input")
         if not request.topic or not request.topic.strip():
             raise ScriptGenerationError(
                 "output_invalid", "Topic must not be empty.", status_code=422
             )
 
         # Stage 1, 2, 3: Validate, Parse, and Sanitize input document (if provided)
-        self._update_job(job_id, "extracting", 15)
+        self._update_job(job_id, "extracting", 25, stage="extracting")
         chunks: list[DocumentChunk] = []
         chat_parts: list[str] = []
         citable_notes: list[str] = []
+        note_msg_ids: dict[str, str] = {}
+        prompt_msg_id_for_chunks: str | None = None
         force_free_topic = False
         sess = None
         pending_feedback_note: str | None = None
@@ -174,14 +289,47 @@ class ScriptGenerationPipeline:
                     cleaned_prompt = sanitize_text(sess.initial_prompt).strip()
                     if cleaned_prompt:
                         chat_parts.append(cleaned_prompt)
-                        if len(cleaned_prompt.split()) >= 15:
-                            citable_notes.append(cleaned_prompt)
-                if sess.user_notes:
+                        citable_notes.append(cleaned_prompt)
+                        sess_prompt_msg_id = getattr(sess, "initial_prompt_msg_id", None)
+                        if sess_prompt_msg_id:
+                            prompt_msg_id_for_chunks = sess_prompt_msg_id
+                            note_msg_ids[_normalize_note_key(cleaned_prompt)] = sess_prompt_msg_id
+                raw_note_msg_ids = getattr(sess, "user_note_msg_ids", None)
+                if isinstance(raw_note_msg_ids, dict):
+                    for norm_k, msg_id_val in raw_note_msg_ids.items():
+                        if norm_k and msg_id_val:
+                            note_msg_ids[norm_k] = msg_id_val
+                # Dual-Track storage separation:
+                # Track 1 (chat_parts -> effective_chat_context): bounded context_window +
+                # compacted_summary for LLM prompting within token limits.
+                if getattr(sess, "compacted_summary", "") and sess.compacted_summary.strip():
+                    cleaned_summary = sanitize_text(sess.compacted_summary).strip()
+                    if cleaned_summary:
+                        chat_parts.append(f"[Session Summary]\n{cleaned_summary}")
+                if getattr(sess, "context_window", None):
+                    for entry in sess.context_window:
+                        cleaned_entry = sanitize_text(entry.text).strip()
+                        if cleaned_entry:
+                            chat_parts.append(cleaned_entry)
+                elif sess.user_notes:
                     for note in sess.user_notes:
                         cleaned_note = sanitize_text(note).strip()
                         if cleaned_note:
                             chat_parts.append(cleaned_note)
+                # Track 2 (citable_notes -> source_classifier -> NLI chunks): verbatim raw
+                # user_notes only; compacted_summary and file_summary entries never enter here.
+                if sess.user_notes:
+                    for note in sess.user_notes:
+                        cleaned_note = sanitize_text(note).strip()
+                        if cleaned_note:
                             citable_notes.append(cleaned_note)
+                elif getattr(sess, "context_window", None):
+                    for entry in sess.context_window:
+                        if getattr(entry, "source", "chat") == "file_summary":
+                            continue
+                        cleaned_entry = sanitize_text(entry.text).strip()
+                        if cleaned_entry:
+                            citable_notes.append(cleaned_entry)
         if request.user_feedback and request.user_feedback.strip():
             cleaned_fb = sanitize_text(request.user_feedback).strip()
             is_auto_regen = cleaned_fb.lower().startswith(_AUTO_REGEN_FEEDBACK_PREFIX)
@@ -189,6 +337,8 @@ class ScriptGenerationPipeline:
                 if not chat_parts or chat_parts[-1] != cleaned_fb:
                     chat_parts.append(cleaned_fb)
                     citable_notes.append(cleaned_fb)
+                    if request.feedback_msg_id:
+                        note_msg_ids[_normalize_note_key(cleaned_fb)] = request.feedback_msg_id
                     if sess is not None:
                         pending_feedback_note = cleaned_fb
         if request.chat_context and request.chat_context.strip():
@@ -227,14 +377,20 @@ class ScriptGenerationPipeline:
                 ) from exc
 
         if citable_notes:
+            active_retriever = getattr(self.template_engine, "retriever", None) or getattr(
+                self.llm_generator, "retriever", None
+            )
             note_chunks = _build_chat_note_chunks(
                 citable_notes,
                 start_chunk_id=len(chunks) + 1,
+                retriever=active_retriever,
+                note_msg_ids=note_msg_ids or None,
+                initial_prompt_msg_id=prompt_msg_id_for_chunks,
             )
             chunks.extend(note_chunks)
 
         # Stage 4: Content Moderation on topic, greeting, user_feedback, chat_context, and chunks
-        self._update_job(job_id, "moderating", 35)
+        self._update_job(job_id, "moderating", 40, stage="moderating")
         parts = [sanitize_text(request.topic)]
         if request.greeting:
             parts.append(sanitize_text(request.greeting))
@@ -242,22 +398,31 @@ class ScriptGenerationPipeline:
             parts.append(sanitize_text(request.user_feedback))
         if effective_chat_context:
             parts.append(effective_chat_context)
-        parts.extend(c.content for c in chunks[:20])
+        parts.extend(c.content for c in chunks[:_MODERATION_MAX_CHUNKS])
         self.moderator.assert_safe("\n".join(parts), user_id=request.user_id)
 
-        # Persist safe Regenerate prompt into session notes so context accumulates across turns
+        # Persist safe Regenerate prompt into bounded context window so context accumulates safely
         if sess is not None and pending_feedback_note:
-            sess.user_notes.append(pending_feedback_note)
+            append_to_context_window(
+                sess,
+                pending_feedback_note,
+                turn=sess.gather_turns + 1,
+                source="feedback",
+                msg_id=request.feedback_msg_id,
+                client=self._resolve_compaction_client(),
+                limiter=getattr(self.template_engine, "limiter", None),
+            )
             self.session_store.put(sess)
 
         # Check LRU cache (D-10)
         cache_key = self._build_cache_key(request, chunks, chat_context=effective_chat_context)
         if cache_key in self._cache:
+            self._update_job(job_id, "generating", 90, stage="validating_output")
             self._cache.move_to_end(cache_key)
             return deepcopy(self._cache[cache_key])
 
         # Stage 5 & 6: Route between Template Branch (6T) and Free-Topic LLM Branch (6L)
-        self._update_job(job_id, "generating", 65)
+        self._update_job(job_id, "generating", 60, stage="generating")
         template_doc = None
         if (
             not force_free_topic
@@ -273,18 +438,51 @@ class ScriptGenerationPipeline:
                 ):
                     template_doc = None
 
+        # Reuse precomputed session chunk embeddings (encoding only any newly appended tail chunks)
+        reusable_chunk_embeddings = None
+        if chunks:
+            active_emb_retriever = getattr(self.template_engine, "retriever", None) or getattr(
+                self.llm_generator, "retriever", None
+            )
+            sess_embs = getattr(sess, "chunk_embeddings", None) if sess is not None else None
+            sess_n = len(sess.chunks) if (sess is not None and sess.chunks) else 0
+            if sess_embs is not None and sess_n > 0 and len(sess_embs) == sess_n:
+                if len(chunks) == sess_n:
+                    reusable_chunk_embeddings = sess_embs
+                elif len(chunks) > sess_n and active_emb_retriever is not None:
+                    tail_embs = active_emb_retriever.encode_chunks(chunks[sess_n:])
+                    if tail_embs is not None and len(tail_embs) == len(chunks) - sess_n:
+                        import numpy as np
+
+                        reusable_chunk_embeddings = np.vstack([sess_embs, tail_embs])
+            elif active_emb_retriever is not None:
+                reusable_chunk_embeddings = active_emb_retriever.encode_chunks(chunks)
+
         if template_doc is not None:
-            kwargs: dict[str, str] = {}
+            kwargs: dict[str, object] = {}
             if request.user_feedback:
                 kwargs["user_feedback"] = request.user_feedback
             if effective_chat_context:
                 kwargs["chat_context"] = effective_chat_context
+            template_reported_ids: dict[int, list[int]] = {}
             try:
                 result = self.template_engine.fill_template(
-                    template_doc, chunks=chunks or None, **kwargs
+                    template_doc,
+                    chunks=chunks or None,
+                    verify_citations=False,
+                    chunk_embeddings=reusable_chunk_embeddings,
+                    out_reported_ids=template_reported_ids,
+                    **kwargs,
                 )
             except TypeError:
-                result = self.template_engine.fill_template(template_doc, chunks=chunks or None)
+                try:
+                    result = self.template_engine.fill_template(
+                        template_doc, chunks=chunks or None, **kwargs
+                    )
+                except TypeError:
+                    result = self.template_engine.fill_template(
+                        template_doc, chunks=chunks or None
+                    )
 
             client = getattr(self.template_engine, "client", None)
             if client is None:
@@ -325,7 +523,9 @@ class ScriptGenerationPipeline:
                     result.script,
                     chunks,
                     result.citations,
+                    reported_ids_by_para=template_reported_ids or None,
                     retriever=retriever,
+                    chunk_embeddings=reusable_chunk_embeddings,
                     min_support_score=_CITATION_MIN_SUPPORT_SCORE,
                 )
                 if any(c.status == "uncited" for c in result.citations):
@@ -345,17 +545,28 @@ class ScriptGenerationPipeline:
                     duration_min=request.duration_min,
                     chunks=chunks or None,
                     greeting=request.greeting,
+                    chunk_embeddings=reusable_chunk_embeddings,
                     **kwargs,
                 )
             except TypeError:
-                result = self.llm_generator.generate_free_topic_script(
-                    topic=request.topic,
-                    duration_min=request.duration_min,
-                    chunks=chunks or None,
-                    greeting=request.greeting,
-                )
+                try:
+                    result = self.llm_generator.generate_free_topic_script(
+                        topic=request.topic,
+                        duration_min=request.duration_min,
+                        chunks=chunks or None,
+                        greeting=request.greeting,
+                        **kwargs,
+                    )
+                except TypeError:
+                    result = self.llm_generator.generate_free_topic_script(
+                        topic=request.topic,
+                        duration_min=request.duration_min,
+                        chunks=chunks or None,
+                        greeting=request.greeting,
+                    )
 
         # Stage 7: Post-validation and 20-minute script audio-limit warning
+        self._update_job(job_id, "generating", 90, stage="validating_output")
         eff_duration = result.duration_min or request.duration_min
         issues = validate_assembled_script(result.script, eff_duration)
         if "unresolved_slots" in issues:
@@ -389,23 +600,60 @@ class ScriptGenerationPipeline:
         """Execute `run()` for an in-memory job and record completion or error state."""
         job = self._jobs.get(job_id)
         if job is None:
-            job = ScriptJobState(job_id=job_id, user_id=request.user_id)
+            total_s = compute_script_job_total_s(request.duration_min, ETA_BUFFER_S)
+            job = ScriptJobState(
+                job_id=job_id,
+                user_id=request.user_id,
+                duration_min=request.duration_min,
+                estimated_total_s=total_s,
+                estimated_remaining_s=total_s,
+            )
             self._jobs[job_id] = job
             self._evict_jobs_if_needed()
         try:
             result = self.run(request, job_id=job_id)
+            for step in job.steps:
+                if step["state"] in ("pending", "running"):
+                    step["state"] = "done"
             job.status = "completed"
+            job.stage = "completed"
             job.progress = 100
+            job.estimated_remaining_s = 0.0
             job.result = result
         except ScriptGenerationError as exc:
             job.status = "failed"
+            job.stage = "failed"
+            job.estimated_remaining_s = 0.0
             job.error_code = exc.error_code
             job.error_message = exc.message
         except Exception as exc:
             job.status = "failed"
+            job.stage = "failed"
+            job.estimated_remaining_s = 0.0
             job.error_code = "generation_unavailable"
             job.error_message = str(exc)
         finally:
             if cleanup_pdf and request.pdf_path:
                 Path(request.pdf_path).unlink(missing_ok=True)
         return job
+
+    def has_active_job(self, user_id: str, *, now: float | None = None) -> bool:
+        """True while `user_id` has a queued or running job in this process.
+
+        A job created `active_job_stale_s` or more ago is ignored as stuck. A job without a
+        creation time (not made by `create_job`) is timed from the first call that sees it.
+        """
+        now = time.monotonic() if now is None else now
+        stale_s = CONSTANTS["script_limits"]["active_job_stale_s"]
+        # `_jobs` has no lock and worker threads change job states, so read a snapshot. The
+        # answer can be out of date at once and knows nothing about other processes.
+        active = {
+            job.job_id: job.user_id
+            for job in tuple(self._jobs.values())
+            if job.status in ("queued", "extracting", "moderating", "generating")
+        }
+        self._active_since = {jid: self._active_since.get(jid, now) for jid in active}
+        return any(
+            owner == user_id and now - self._active_since[jid] < stale_s
+            for jid, owner in active.items()
+        )

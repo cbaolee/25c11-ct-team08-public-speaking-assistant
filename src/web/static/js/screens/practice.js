@@ -213,7 +213,7 @@ function applyCheck(action, body, text, onPass) {
 export async function checkScriptThen(onPass) {
   if (checking) return;
   if (S.pickerTab === 'sample') {
-    // ADR-015 D2: Sample texts are written by the team and cannot be edited here
+    // ADR-018 D2: Sample texts are written by the team and cannot be edited here
     onPass(); return;
   }
   const text = S.texts[S.pickerTab]?.text, source = checkSource();
