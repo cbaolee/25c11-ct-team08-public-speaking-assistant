@@ -658,9 +658,10 @@ export function sendChat() {
   else sendSuggest(txt, file);   // idle, or picking_topic (asks again, see sendSuggest)
 }
 /* The reader window (openReader) lives in screens/script_reader.js. */
-/* Save from a chat bubble or the reader menu under the name the card shows; the chat copy remembers the saved id. */
-export function saveChatScript(sc) {
-  saveScriptAs(sc).then(j => { if (j) { sc.savedId = j.id; sc.title = sc.cardName = j.title; renameChatScript(j.id, j.title); persistChat(); } });
+/* Save from a chat bubble or the reader menu; the chat copy remembers the saved id. `askName`: the chat bubble's
+   Save script first opens the name box (Done / Cancel); the reader menu saves under the name the card shows. */
+export function saveChatScript(sc, askName) {
+  saveScriptAs(sc, askName, askName ? { okLabel: T('common.done') } : undefined).then(j => { if (j) { sc.savedId = j.id; sc.title = sc.cardName = j.title; renameChatScript(j.id, j.title); persistChat(); } });
 }
 /* A chat script was edited in the reader: redraw its card and keep the change in localStorage. */
 export function refreshChatScript(sc) {
@@ -682,7 +683,8 @@ export function onChatAction(e) {
   } else if (a === 'retry') {
     if (S.chatBusy || !sc.req) return;
     generateScript(sc.req, sc.again === true);   // same mode as the failed turn: a first run stays a first run
-  } else runScriptAction(sc, a);   // practice, save, copy, download (shared with the reader menu)
+  } else if (a === 'save') saveChatScript(sc, true);   // the bubble's Save script asks for a name first
+  else runScriptAction(sc, a);   // practice, copy, download (shared with the reader menu)
 }
 RENDER.scriptStudio = function () {
   fillTopicSelect();

@@ -136,6 +136,8 @@ def parse_shards(value: object) -> dict[str, ShardProject]:
 
 class Settings(BaseSettings):
     # Several keys per service: when one runs out of quota the next is used (src/app/key_pool.py)
+    openai_api_keys: KeyList = []
+    openai_api_moderation_model: str = "omni-moderation-latest"
     cerebras_api_keys: KeyList = []
     cerebras_model: str = ""
     cerebras_fallback_model_1: str = ""
@@ -176,7 +178,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore")
 
     @field_validator(
-        "cerebras_api_keys", "groq_api_keys", "deepgram_api_keys", "gladia_api_keys", mode="before"
+        "cerebras_api_keys", "groq_api_keys", "deepgram_api_keys", "gladia_api_keys",
+        "openai_api_keys", mode="before"
     )
     @classmethod
     def _split_keys(cls, value: object) -> object:

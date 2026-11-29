@@ -870,3 +870,56 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 .ev-dock-body .ev-steps { margin: 4px 0 10px; font-size: 14px; }
 .ev-dock-body .actions { justify-content: flex-end; margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { .ev-fill, .ev-dock { transition: none; } }
+
+/* Script validation */
+.sc-banner { background: var(--bad-soft); color: var(--bad); border-radius: var(--r-panel); padding: 16px; margin: 12px 0; }
+.sc-heading { display: flex; align-items: center; gap: 8px; }
+.sc-icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
+.sc-status { margin: 8px 0; color: var(--bad); }
+.sc-banner-ok + .sc-status { color: var(--ok); }
+.sc-status:empty { margin: 0; padding: 0; }
+.sc-list { margin: 8px 0; padding-left: 0; list-style: none; }
+.sc-button { min-height: 24px; padding: 2px 6px; border: 1px solid currentColor; border-radius: var(--r-ctl); background: transparent; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.sc-row { display: block; width: 100%; min-height: 32px; padding: 6px 8px; border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: background-color 120ms; }
+.sc-row:hover, .sc-row:focus-visible { background: rgba(255,255,255,.75); }
+.sc-k-unsafe, .sc-k-spell, .sc-k-lang { font-weight: 700; }
+.sc-k-unsafe { color: var(--chk-unsafe); }
+.sc-k-spell { color: var(--chk-spell); }
+.sc-k-lang { color: var(--chk-lang); }
+.sc-suggestion { color: var(--muted); }
+.sc-more { display: flex; flex-direction: column; align-items: center; margin: 0 auto; padding: 0; border: 0; background: transparent; color: var(--bad); font: inherit; font-weight: 600; cursor: pointer; }
+.sc-more svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; transition: transform 120ms; }
+.sc-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.sc-edit { display: inline-flex; align-items: center; margin: 0; min-height: 36px; padding: 8px 14px; border: 0; border-radius: var(--r-ctl); background: var(--bad); color: var(--bad-soft); font: inherit; font-weight: 600; cursor: pointer; transition: background-color 120ms, color 120ms; }
+.sc-edit:hover, .sc-edit:focus-visible { background: #7F1D1D; color: #FFFFFF; }
+.sc-notice { display: flex; align-items: center; gap: 8px; padding: 12px; background: var(--warn-soft); color: var(--warn); border-radius: var(--r-panel); }
+.sc-notice[hidden] { display: none; }
+.sc-notice .sc-button { margin-left: auto; }
+.sc-row:focus-visible, .sc-more:focus-visible, .sc-edit:focus-visible, .sc-button:focus-visible, .sc-banner:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .sc-row, .sc-more svg, .sc-edit { transition: none; } }
+
+.sc-banner-ok { background: var(--ok-soft); color: var(--ok); }
+.sc-group-title { font-size: .875em; }
+.sc-editor { position: relative; background: var(--surface); border-radius: var(--r-ctl); }
+.sc-editor textarea { position: relative; background: transparent; z-index: 1; display: block; }
+.sc-editor #ownText, .sc-backdrop { scrollbar-gutter: stable; }
+.sc-backdrop { position: absolute; inset: 0; z-index: 0; overflow-y: scroll; scrollbar-color: transparent transparent; pointer-events: none; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; border: solid transparent; }
+.sc-m { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.sc-g-unsafe { text-decoration-color: var(--chk-unsafe); text-decoration-style: solid; }
+.sc-g-spell { text-decoration-color: var(--chk-spell); text-decoration-style: wavy; }
+.sc-g-lang { text-decoration-color: var(--chk-lang); text-decoration-style: dotted; }
+
+::highlight(scr-unsafe) { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--chk-unsafe); text-decoration-style: solid; }
+::highlight(sc-unsafe) { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--chk-unsafe); text-decoration-style: solid; }
+::highlight(sc-spell) { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--chk-spell); text-decoration-style: wavy; }
+::highlight(sc-lang) { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--chk-lang); text-decoration-style: dotted; }
+
+::highlight(sc-hover) { text-decoration-thickness: 3px; background-color: rgba(27,36,51,.08); }
+.sc-m.sc-hover { text-decoration-thickness: 3px; background: rgba(27,36,51,.08); border-radius: 2px; }
+.sc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+/* Next issue: same size as Edit script, secondary (outlined) so Edit script stays the main action. */
+.sc-actions .sc-next { display: inline-flex; align-items: center; min-height: 36px; padding: 7px 14px; border: 1px solid var(--bad); border-radius: var(--r-ctl); background: transparent; color: var(--bad); font: inherit; font-weight: 600; cursor: pointer; transition: background-color 120ms; }
+.sc-actions .sc-next:hover, .sc-actions .sc-next:focus-visible { background: rgba(255,255,255,.75); }
+.sc-actions .sc-next:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .sc-actions .sc-next { transition: none; } }
+.sc-use { margin: 0 8px 4px; }

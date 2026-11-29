@@ -7,7 +7,8 @@ import { go } from '../nav.js';
 import { requireConsent, startRecorder } from '../recorder.js';
 import { loadSavedScripts, patchSavedScript, renderSavedLists, saveScriptAs } from '../screens/saved_scripts.js';
 import { CONFIG, RENDER, S } from '../state.js';
-import { caretToStart, closeModal, editedText, fillParagraphs, guardTitle, openModal, popIn, popOut, setEditable, showSavedTick, toast, withBusy } from '../ui.js';
+import { hideBanner, hideBasicNotice, showBanner, showBasicNotice, updateBlockedBanner } from './script_check_view.js';
+import { busy, caretToStart, closeModal, editedText, fillParagraphs, guardTitle, openModal, popIn, popOut, setEditable, showSavedTick, toast, withBusy } from '../ui.js';
 import { $, $$, clearErr, esc, fmtClock, fmtTime, showErr, wordsOf } from '../utils.js';
 
 /* ---------- Practice ---------- */
@@ -21,8 +22,236 @@ export function togglePause() {
   renderPractice();
   $('#recNote').textContent = T(S.rec && S.rec.paused ? 'practice.pausedNote' : 'practice.recordingFollow');
 }
+let checking = false, ownTrack = null, ownObserver = null, mineTrack = null, ownSpellcheck = null;
+export function flatModel(container) {
+  const paragraphs = container.id === 'mrBody' && !container.classList.contains('reader-editing') ? [...container.querySelectorAll('.para .ptxt')] : [...container.children];
+  const nodes = paragraphs.map(p => {
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), list = [];
+    while (walker.nextNode()) list.push(walker.currentNode);
+    return list;
+  });
+  const core = window.ScriptCheck.flatParts(nodes.map(list => list.map(node => node.data)));
+  return { text: core.text, offset(node, offset) {
+    const entry = core.entries.find(e => nodes[e.paragraph][e.index] === node);
+    return entry ? entry.start + Math.min(offset, entry.end - entry.start) : null;
+  }, map(offset) {
+    const entry = core.entries.find(e => offset <= e.end) || core.entries[core.entries.length - 1];
+    if (!entry) return null;
+    return { node: nodes[entry.paragraph][entry.index], offset: Math.max(0, Math.min(offset - entry.start, entry.end - entry.start)) };
+  } };
+}
+export function mineRange(model, item) {
+  const start = model.map(item.start), end = model.map(item.end);
+  if (!start || !end) return null;
+  const range = document.createRange(); range.setStart(start.node, start.offset); range.setEnd(end.node, end.offset); return range;
+}
+export function paintFlatMarks(container, prefix, items) {
+  if (!(window.CSS && CSS.highlights && window.Highlight)) return false;
+  const model = flatModel(container); let painted = 0;
+  for (const group of ['unsafe', 'spell', 'lang']) {
+    const ranges = (items || []).filter(item => window.ScriptCheck.kindGroup(item.kind) === group).map(item => mineRange(model, item)).filter(Boolean);
+    painted += ranges.length;
+    CSS.highlights.set(prefix + group, new Highlight(...ranges));
+  }
+  return painted > 0;
+}
+function paintMineMarks() { return paintFlatMarks($('#minePreview'), 'sc-', mineTrack?.items); }
+function syncMineTrack() {
+  if (!mineTrack) return;
+  if (window.CSS && CSS.highlights) CSS.highlights.delete('sc-hover');
+  const model = flatModel($('#minePreview'));
+  mineTrack.items = window.ScriptCheck.trackEdit(mineTrack.lastText, model.text, mineTrack.items).items;
+  mineTrack.lastText = model.text; paintMineMarks();
+  if (mineTrack.banner !== false) updateBlockedBanner({ findings: mineTrack.items, total: mineTrack.total });
+}
+function jumpMine(item) {
+  if (!item || !mineTrack) return;
+  const box = $('#minePreview'), range = mineRange(flatModel(box), item); if (!range) return;
+  mineTrack.lastPos = item.start;
+  if (!mineEditId) hoverIssues([item], true);
+  if (mineEditId) { box.focus({ preventScroll: true }); const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range); }
+  const rect = range.getBoundingClientRect(); let parent = box;
+  while (parent && parent !== document.body) {
+    const style = getComputedStyle(parent);
+    if (/(auto|scroll)/.test(style.overflowY) && parent.scrollHeight > parent.clientHeight) break;
+    parent = parent.parentElement;
+  }
+  const behavior = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  if (parent && parent !== document.body) { const bounds = parent.getBoundingClientRect(); parent.scrollBy({ top: rect.top + rect.height / 2 - bounds.top - parent.clientHeight / 2, behavior }); }
+  else window.scrollBy({ top: rect.top + rect.height / 2 - window.innerHeight / 2, behavior });
+}
+function syncOwnScroll() { const input = $('#ownText'), backdrop = $('#ownBackdrop'); backdrop.scrollTop = input.scrollTop; backdrop.scrollLeft = input.scrollLeft; }
+function copyOwnStyle() {
+  const input = $('#ownText'), backdrop = $('#ownBackdrop'), style = getComputedStyle(input);
+  for (const name of ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontStretch', 'lineHeight', 'letterSpacing', 'tabSize', 'wordSpacing', 'textTransform', 'textIndent', 'whiteSpace', 'scrollbarGutter', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'boxSizing']) backdrop.style[name] = style[name];
+}
+function renderOwnMarks() {
+  const input = $('#ownText'), backdrop = $('#ownBackdrop'); backdrop.replaceChildren();
+  if (!ownTrack?.items.length) {
+    if (ownSpellcheck !== null) { input.spellcheck = ownSpellcheck; ownSpellcheck = null; }
+    return;
+  }
+  if (ownSpellcheck === null) { ownSpellcheck = input.spellcheck; input.spellcheck = false; }
+  copyOwnStyle();
+  if (!ownObserver) { ownObserver = new ResizeObserver(() => { if (ownTrack?.items.length) { copyOwnStyle(); syncOwnScroll(); } }); ownObserver.observe(input); input.addEventListener('scroll', syncOwnScroll); }
+  const cpItems = ownTrack.items.map(item => ({ ...item, start: Array.from(input.value.slice(0, item.start)).length, end: Array.from(input.value.slice(0, item.end)).length }));
+  for (const segment of window.ScriptCheck.buildSegments(input.value, cpItems)) {
+    if (!segment.findings.length) { backdrop.appendChild(document.createTextNode(segment.text)); continue; }
+    const span = document.createElement('span'); span.className = 'sc-m ' + [...new Set(segment.findings.map(i => 'sc-g-' + window.ScriptCheck.kindGroup(ownTrack.items[i].kind)))].join(' ');
+    span.dataset.items = segment.findings.join(','); span.appendChild(document.createTextNode(segment.text)); backdrop.appendChild(span);
+  }
+  backdrop.appendChild(document.createTextNode('\u200b')); syncOwnScroll();
+}
+function jumpOwn(item) {
+  if (!item) return;
+  const input = $('#ownText'), index = ownTrack.items.indexOf(item);
+  ownTrack.lastPos = item.start; input.focus(); input.setSelectionRange(item.start, item.end);
+  const mark = [...$('#ownBackdrop').querySelectorAll('.sc-m')].find(span => span.dataset.items.split(',').includes(String(index)));
+  if (mark) { input.scrollTop = mark.offsetTop - input.clientHeight / 2; syncOwnScroll(); }
+}
+function hoverIssues(items, mine) {
+  if (mine) {
+    if (window.CSS && CSS.highlights && window.Highlight) {
+      const model = flatModel($('#minePreview'));
+      CSS.highlights.set('sc-hover', new Highlight(...(items || []).map(item => mineRange(model, item)).filter(Boolean)));
+    }
+  } else {
+    const indexes = (items || []).map(item => ownTrack?.items.indexOf(item)).filter(i => i >= 0).map(String);
+    $('#ownBackdrop').querySelectorAll('.sc-m').forEach(span => span.classList.toggle('sc-hover', span.dataset.items.split(',').some(i => indexes.includes(i))));
+  }
+}
+function navigateIssues(dir) {
+  const track = ownTrack || mineTrack; if (!track?.items.length) return;
+  let pos = track.lastPos ?? -1;
+  if (ownTrack) pos = $('#ownText').selectionStart ?? pos;
+  if (mineTrack) {
+    const selection = window.getSelection(), box = $('#minePreview');
+    if (selection?.rangeCount && box.contains(selection.anchorNode)) pos = flatModel(box).offset(selection.anchorNode, selection.anchorOffset) ?? pos;
+  }
+  const item = window.ScriptCheck.nextIssue(track.items, pos, dir);
+  if (ownTrack) jumpOwn(item); else jumpMine(item);
+}
+let checkKeyHandlerInstalled = false;
+function installCheckKeyHandler() {
+  if (checkKeyHandlerInstalled || typeof document === 'undefined') return;
+  checkKeyHandlerInstalled = true;
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'F8' || !(ownTrack || mineTrack)) return;
+    const target = event.target;
+    if (!['#ownText', '#minePreview', '#scriptCheckBanner'].some(selector => $(selector).contains(target))) return;
+    event.preventDefault(); navigateIssues(event.shiftKey ? -1 : 1);
+  });
+}
+function replaceIssues(row, suggestion, mine) {
+  const banner = $('#scriptCheckBanner'), rows = [...banner.querySelectorAll('li:not([hidden]) .sc-row')];
+  const current = rows.findIndex(node => node.dataset.rowKey === row.kind + ':' + row.key);
+  const nextKey = (rows[current + 1] || rows[current - 1])?.dataset.rowKey;
+  if (mine && !mineEditId) startMineEdit(S.texts.mine.id);
+  const editor = $(mine ? '#minePreview' : '#ownText');
+  for (const plan of window.ScriptCheck.replacementPlan(row, suggestion)) {
+    editor.focus(); let range;
+    if (mine) {
+      range = mineRange(flatModel(editor), plan); if (!range) continue;
+      const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range);
+    } else editor.setSelectionRange(plan.start, plan.end);
+    let inserted = false;
+    try { inserted = document.execCommand('insertText', false, plan.text); } catch (_) { /* use the DOM fallback */ }
+    if (!inserted) {
+      if (mine) { range.deleteContents(); range.insertNode(document.createTextNode(plan.text)); }
+      else editor.setRangeText(plan.text, plan.start, plan.end, 'end');
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }
+  const remaining = [...banner.querySelectorAll('li:not([hidden]) .sc-row')];
+  (remaining.find(node => node.dataset.rowKey === nextKey) || remaining[0] || editor).focus();
+}
+function checkSource() {
+  if (S.pickerTab === 'sample') return 'sample';
+  if (S.pickerTab === 'own') return 'write_own';
+  return S.texts.mine?.id ? 'my_script' : 'generated';
+}
+function clearMarks() {
+  ownTrack = null; $('#ownBackdrop').replaceChildren();
+  if (ownSpellcheck !== null) { $('#ownText').spellcheck = ownSpellcheck; ownSpellcheck = null; }
+  mineTrack = null;
+  if (window.CSS && CSS.highlights) ['unsafe', 'spell', 'lang', 'hover'].forEach(group => CSS.highlights.delete('sc-' + group));
+  hideBasicNotice();   // the notice belongs to the text checked last; applyCheck shows it again after onPass
+}
+function applyCheck(action, body, text, onPass) {
+  if (action === 'record' || action === 'record_basic') {
+    hideBanner(); clearMarks();
+    if (action === 'record') hideBasicNotice();
+    onPass();
+    if (action === 'record_basic') showBasicNotice();
+  } else if (action === 'blocked') {
+    clearMarks();
+    const mine = S.pickerTab === 'mine', container = $('#minePreview');
+    let findings = body.findings;
+    if (mine) {
+      container.hidden = false; const model = flatModel(container);
+      findings = window.ScriptCheck.flatOffsets(text, findings);
+      mineTrack = { items: findings, total: findings.length, lastText: model.text, lastPos: -1, original: { text, findings: body.findings, items: findings } };
+      paintMineMarks();
+    }
+    else {
+      const value = $('#ownText').value, leading = value.length - value.trimStart().length, map = window.ScriptCheck.cpToUtf16Index(text);
+      findings = findings.map(item => ({ ...item, start: leading + map(item.start), end: leading + map(item.end) }));
+      ownTrack = { items: findings, total: findings.length, lastValue: value }; renderOwnMarks();
+    }
+    installCheckKeyHandler();
+    showBanner('blocked', { findings, total: findings.length, canReplace: !mine || !!S.texts.mine?.id,
+      onHover: row => hoverIssues(row?.items, mine), onReplace: (row, suggestion) => replaceIssues(row, suggestion, mine), onNext: navigateIssues, onJump: row => {
+      if (mine) jumpMine(window.ScriptCheck.nextIssue(row.items, mineTrack.lastPos, 1));
+      else jumpOwn(window.ScriptCheck.nextIssue(row.items, $('#ownText').selectionEnd));
+    }, onEdit: () => {
+      if (mine) { if (S.texts.mine.id) startMineEdit(S.texts.mine.id); else container.focus(); }
+      else jumpOwn(ownTrack.items.reduce((first, item) => !first || item.start < first.start ? item : first, null));
+    } });
+  } else if (action === 'invalid') { clearMarks(); showBanner('invalid', { message: body && body.message }); }
+  else { clearMarks(); showBanner('error', { onRetry: () => checkScriptThen(onPass) }); }
+}
+export async function checkScriptThen(onPass) {
+  if (checking) return;
+  if (S.pickerTab === 'sample') {
+    // ADR-015 D2: Sample texts are written by the team and cannot be edited here
+    onPass(); return;
+  }
+  const text = S.texts[S.pickerTab]?.text, source = checkSource();
+  if (!text) return;
+  const key = window.ScriptCheck.checkKey(text, source);
+  S.scriptCheck ??= null;
+  if (S.scriptCheck?.key === key && ['record', 'record_basic'].includes(S.scriptCheck.action)) {
+    applyCheck(S.scriptCheck.action, S.scriptCheck.body, text, onPass); return;
+  }
+  hideBanner(); clearMarks();
+  checking = true; $('#useScript').disabled = true;
+  const done = busy(T('check.checkLanguage'), 0);
+  const timer = setTimeout(() => { if (checking) $('#busyText').textContent = T('check.checkSafety'); }, 600);
+  let res;
+  try {
+    const r = await api('/api/scripts/validate', { method: 'POST', json: { text, source } });
+    const body = await r.json().catch(() => null);
+    res = { ok: r.ok, status: r.status, body };
+  } catch (_) { res = { ok: false, status: 0, body: null }; }
+  finally { clearTimeout(timer); done(); checking = false; $('#useScript').disabled = !!S.rec || !(S.pickerTab === 'own' ? $('#ownText').value.trim() : S.texts[S.pickerTab]); }
+  if (S.pickerTab !== (source === 'write_own' ? 'own' : 'mine') || S.texts[S.pickerTab]?.text !== text || (source === 'write_own' && $('#ownText').value.trim() !== text)) return;
+  const action = window.ScriptCheck.nextAction(res);
+  if (['record', 'record_basic', 'blocked'].includes(action)) S.scriptCheck = { key, action, body: res.body };
+  applyCheck(action, res.body, text, onPass);
+}
+export function practiceAfterCheck() { checkScriptThen(() => goStep(2)); }
 export function goStep(i) {
   if (S.rec || i >= 3) return;
+  if (i === 1) hideBasicNotice();
+  if (i === 2 && S.choosing && S.pickerTab !== 'sample') {
+    if (S.pickerTab === 'own' && (!S.texts.own || S.texts.own.text !== $('#ownText').value.trim())) { useScript(); return; }
+    const text = S.texts[S.pickerTab]?.text;
+    if (!text) return;
+    const check = S.scriptCheck;
+    if (!check || check.key !== window.ScriptCheck.checkKey(text, checkSource()) || !['record', 'record_basic'].includes(check.action)) {
+      checkScriptThen(() => goStep(2)); return;
+    }
+  }
   const go = () => {
     S.choosing = i === 1; S.audio = null; renderPractice();
     const f = i === 1 ? $('[data-src=' + S.pickerTab + ']') : (S.voiceTab === 'rec' ? $('#recBtn') : $('#dropBtn'));
@@ -30,8 +259,9 @@ export function goStep(i) {
   };
   if (S.audio) openConfirmDialog(T('practice.stepBackT'), T('practice.stepBackD'), T('practice.discardOk'), go); else go();
 }
-export function selectPickerTab(k) { S.pickerTab = k; S.choosing = true; renderPractice(); }
+export function selectPickerTab(k) { clearMarks(); hideBanner(); S.pickerTab = k; S.choosing = true; renderPractice(); }
 export function pickSample() {
+  clearMarks(); hideBanner();
   const n = S.sampleN % SAMPLE_TEXTS.length, text = SAMPLE_TEXTS[n], label = 'Text ' + (n + 1);
   S.sampleN++; S.choosing = true;
   S.texts.sample = { title: T('practice.sampleTitle', { title: label }), short: label, text, topic: null };
@@ -43,6 +273,7 @@ export function pickSavedScript(id, byUser) {   // byUser: clicked in the list (
   const req = api('/api/scripts/' + encodeURIComponent(id));
   return (byUser ? withBusy(req, T('busy.loading')) : req).then(r => (r.ok ? r.json() : null)).then(s => {
     if (!s) return;
+    clearMarks(); hideBanner();
     if (mineEditId && mineEditId !== s.id) cancelMineEdit();   // another script picked: the open edit is dropped
     S.texts.mine = { id: s.id, title: s.title, short: s.title, text: s.body, topic: null };
     renderSavedLists();
@@ -61,7 +292,7 @@ function ownTextOrError() {
    With an unsaved edit on My script, the last saved version is used (after a notice). */
 export function useScript() {
   if (S.pickerTab === 'mine' && mineHasUnsavedEdit()) {
-    openConfirmDialog(T('reader.unsavedTitle'), T('reader.unsavedMsg'), T('reader.useLast'), () => { cancelMineEdit(); goStep(2); });
+    openConfirmDialog(T('reader.unsavedTitle'), T('reader.unsavedMsg'), T('reader.useLast'), () => { cancelMineEdit(); checkScriptThen(() => goStep(2)); });
     return;
   }
   if (S.pickerTab === 'mine' && mineEditId) cancelMineEdit();   // nothing changed: leave edit mode quietly
@@ -71,12 +302,19 @@ export function useScript() {
     const name = saved ? saved.title : T('practice.ownTitle');
     S.texts.own = { id: saved ? saved.id : null, title: name, short: name, text: v, topic: null };
   }
-  goStep(2);
+  checkScriptThen(() => goStep(2));
 }
 /* Save script (Own tab): asks for a name, then saves; the text stays in the box. */
 export function saveOwn() {
   const v = ownTextOrError(); if (!v) return;
-  saveScriptAs({ title: T('practice.ownTitle'), text: v }, true).then(j => {
+  saveScriptAs({ title: T('practice.ownTitle'), text: v }, true, { onRejected: findings => {
+    hideBanner(); clearMarks();
+    const value = $('#ownText').value, leading = value.length - value.trimStart().length, map = window.ScriptCheck.cpToUtf16Index(v);
+    if (value.trim() !== v) return false;
+    const items = findings.map(item => ({ ...item, start: leading + map(item.start), end: leading + map(item.end) }));
+    ownTrack = { items, total: items.length, lastValue: value, banner: false }; renderOwnMarks();
+    return items.length > 0;
+  } }).then(j => {
     if (j) S.ownSaved = { id: j.id, title: j.title, text: v };
   });
 }
@@ -94,7 +332,7 @@ export function renderPractice() {
   // from step 2: script on the left (the page scrolls it), Voice Input + speed pinned on the right
   $('#practiceWork').classList.toggle('split', cur !== 1);
   const own = S.pickerTab === 'own', ready = own ? !!$('#ownText').value.trim() : !!txt;
-  $('#useScript').disabled = !ready || !!S.rec;
+  $('#useScript').disabled = !ready || !!S.rec || checking;
   // step 1: Mine shows its text beside the list and Own is its own text box, so only Sample uses the big sheet
   $('#practiceWork').hidden = cur === 1 && S.pickerTab !== 'sample';
   if (S.pickerTab === 'mine') paintMinePreview();
@@ -187,8 +425,9 @@ function paintMinePreview() {
     $('#mineTitle').textContent = '';
     return;
   }
-  box.className = 'reader reader-wide'; box.innerHTML = sentHtml(mine.text); box.scrollTop = 0;
+  box.className = 'reader reader-wide'; fillParagraphs(box, mine.text); box.scrollTop = 0;
   $('#mineTitle').textContent = mine.title;
+  if (mineTrack) syncMineTrack();
 }
 /* The fold button tucks the list away so the text gets the whole width. */
 export function toggleMineList() {
@@ -212,6 +451,7 @@ function setMineEditing(on, after) {
   if (on) { tools.hidden = false; popIn(tools, { y: 4, duration: 220 }); } else popOut(tools, after);
 }
 export function startMineEdit(id) {
+  if (!mineTrack || S.texts.mine?.id !== id) { hideBanner(); clearMarks(); }
   const begin = () => {
     const mine = S.texts.mine;
     if (!mine || mine.id !== id) return;
@@ -219,7 +459,8 @@ export function startMineEdit(id) {
     $('#mineTitle').textContent = mine.title;
     fillParagraphs($('#minePreview'), mine.text);
     setMineEditing(true);
-    caretToStart($('#minePreview'));
+    if (mineTrack) { syncMineTrack(); jumpMine(window.ScriptCheck.nextIssue(mineTrack.items, -1, 1)); }
+    else caretToStart($('#minePreview'));
   };
   if (mineEditId) cancelMineEdit();
   if (S.texts.mine && S.texts.mine.id === id) begin(); else pickSavedScript(id, true).then(begin);
@@ -230,12 +471,16 @@ function mineHasUnsavedEdit() {
   return $('#mineTitle').innerText.replace(/\n/g, ' ').trim() !== mine.title || editedText($('#minePreview')) !== mine.text.trim();
 }
 export function cancelMineEdit() {
+  if (!mineTrack) { hideBanner(); clearMarks(); }
   if (!mineEditId) return;
+  if (mineTrack?.banner === false) clearMarks();
   mineEditId = null; shownMine = null;
+  if (mineTrack) { mineTrack.items = mineTrack.original.items.map(item => ({ ...item })); mineTrack.lastText = mineTrack.original.text.split(/\n\s*\n/).filter(p => p.trim()).join('\n\n'); mineTrack.lastPos = -1; }
   paintMinePreview();
   setMineEditing(false);
 }
 export function saveMineEdit() {
+  if (!mineTrack) { hideBanner(); clearMarks(); }
   const mine = S.texts.mine; if (!mineEditId || !mine) return;
   const title = $('#mineTitle').innerText.replace(/\n/g, ' ').trim(), text = editedText($('#minePreview')), err = $('#mineEditError');
   if (!title) { showErr(err, T('saved.errNameEmpty')); $('#mineTitle').focus(); return; }
@@ -244,18 +489,32 @@ export function saveMineEdit() {
   if (title !== mine.title) patch.title = title;
   if (text !== mine.text.trim()) patch.body = text;
   const id = mineEditId;
-  const finish = () => { mineEditId = null; shownMine = mine.id + mine.title + mine.text.length; paintMinePreview(); setMineEditing(false, () => showSavedTick($('#mineSavedTick'))); };
+  const finish = () => { mineEditId = null; shownMine = mine.id + mine.title + mine.text.length; paintMinePreview(); if (mineTrack) mineTrack.original = { text: mine.text, findings: [], items: mineTrack.items.map(item => ({ ...item })) }; setMineEditing(false, () => showSavedTick($('#mineSavedTick'))); };
   if (!Object.keys(patch).length) { finish(); return; }
-  patchSavedScript(id, patch, err).then(row => { if (row && mineEditId === id) finish(); });
+  patchSavedScript(id, patch, err, { onRejected: findings => {
+    if (mineEditId !== id || editedText($('#minePreview')) !== text) return false;
+    hideBanner(); clearMarks();
+    const items = window.ScriptCheck.flatOffsets(text, findings), model = flatModel($('#minePreview'));
+    mineTrack = { items, total: items.length, lastText: model.text, lastPos: -1, banner: false, original: { text, items } };
+    return paintMineMarks();
+  } }).then(row => { if (row && mineEditId === id) { if (mineTrack?.banner === false) clearMarks(); finish(); } });
 }
 export function setupMineTitle() {
+  $('#minePreview').addEventListener('input', () => { if (mineTrack && mineEditId) syncMineTrack(); });
   guardTitle($('#mineTitle'), () => CONFIG.SCRIPT_TITLE_MAX_CHARS, () => caretToStart($('#minePreview')));
 }
 RENDER.practice = function () {
   renderSavedLists(); paintFollowWpm(); renderPractice();
   loadSavedScripts().then(() => { if (S.screen === 'practice' && S.pickerTab === 'mine' && !S.texts.mine) paintMinePreview(); });   // the empty-state text depends on the list
 };
+let lastOwnValue;
 export function updateOwnCount() {
+  const value = $('#ownText').value;
+  if (ownTrack && ownTrack.lastValue !== value) {
+    ownTrack.items = window.ScriptCheck.trackEdit(ownTrack.lastValue, value, ownTrack.items).items; ownTrack.lastValue = value;
+    renderOwnMarks(); if (ownTrack.banner !== false) updateBlockedBanner({ findings: ownTrack.items, total: ownTrack.total });
+  } else if (!ownTrack && lastOwnValue !== undefined && lastOwnValue !== value) { hideBanner(); clearMarks(); hideBasicNotice(); }
+  lastOwnValue = value;
   const n = wordsOf($('#ownText').value);
   $('#ownCnt').textContent = T('practice.ownCounter', { n, max: CONFIG.OWN_MAX_WORDS });
 }

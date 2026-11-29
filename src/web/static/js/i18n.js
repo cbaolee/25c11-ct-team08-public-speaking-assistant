@@ -7,7 +7,7 @@ import { $$ } from './utils.js';
 export const TEXT = {
   app: { loading: 'Loading your practice…', name: 'Public Speaking Assistant', tagline: 'Read your script aloud. See exactly where to improve.' },
   busy: { saving: 'Saving…', sending: 'Sending the code…', deleting: 'Deleting…', loading: 'Loading…', signingIn: 'Logging in…', signingUp: 'Creating your account…', verifying: 'Checking the code…' },
-  common: { skip: 'Skip to content', back: 'Back', cancel: 'Cancel', save: 'Save', close: 'Close', play: 'Play', pause: 'Pause', delete: 'Delete', na: 'N/A' },
+  common: { skip: 'Skip to content', back: 'Back', cancel: 'Cancel', save: 'Save', done: 'Done', close: 'Close', play: 'Play', pause: 'Pause', delete: 'Delete', na: 'N/A' },
   /* Same slugs and labels as CATEGORY_SLUG_MAP (src/text_processing/contracts.py) and data/templates/<slug>/ */
   topics: { cinematography: 'Cinematography', gender_studies: 'Gender Studies', information_technology: 'Information Technology', learning_experiences: 'Learning Experiences', sports: 'Sports', wildlife: 'Wildlife' },
   nav: { label: 'Main', home: 'Home', script: 'Script', practice: 'Practice' },
@@ -104,8 +104,25 @@ export const TEXT = {
     regenHint: 'Attach a file to add material. To change the topic, start a New chat.',
     tryAgain: 'Try again'
   },
-  safety: { title: 'This material cannot be used', msg: 'It contains inappropriate or restricted language. Edit your text and try again.', ack: 'Edit my text' },
+  safety: { titleFlagged: 'the script name', more: 'and {n} more', marksHint: 'The blocked sentences are underlined in your text. Edit them and save again.', title: 'This material cannot be used', msg: 'It contains inappropriate or restricted language. Edit your text and try again.', ack: 'Edit my text' },
 
+  check: {
+    checkLanguage: 'Checking language…', checkSafety: 'Checking content safety…',
+    blockedTitle: "This script can't be used yet",
+    fixedProgress: '{fixed} of {total} fixed', allFixed: 'All marked issues are fixed. Choose Use this script to check again.',
+    countUnsafe1: '{n} possible safety issue', countUnsafeN: '{n} possible safety issues',
+    countSpelling1: '{n} possible spelling issue', countSpellingN: '{n} possible spelling issues',
+    countLang1: '{n} language issue', countLangN: '{n} language issues',
+    errorMsg: "We couldn't check this script. Check your connection and try again.",
+    useSuggestion: 'Use ‘{w}’', useSuggestionAria: 'Replace “{text}” with “{w}”',
+    nextIssue: 'Next issue', nextIssueHint: 'Next issue (F8)',
+    retry: 'Try again', edit: 'Edit script', viewMore: 'View more ({n})', viewLess: 'View less',
+    basicMsg: 'Only a basic safety check was done. The full content check is not available right now.',
+    closeNotice: 'Close notice', didYouMean: 'Did you mean: {list}',
+    kindUnsafe: 'Possibly unsafe content', kindMisspelled: 'Possible spelling mistake',
+    kindUnknown: 'Word not found in the dictionary', kindNonEnglish: 'Not an English word',
+    kindNonEnglishPassage: 'Not English', listLabel: 'Issues in this script'
+  },
   practice: {
     title: 'Practice', sub: 'Get your text, read it aloud, then record or upload your audio.', stepsLabel: 'Progress',
     step1: 'Choose text', step2: 'Record', step3: 'Review',

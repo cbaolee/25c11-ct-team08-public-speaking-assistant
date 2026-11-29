@@ -24,6 +24,8 @@
   --ok: #047857;   --ok-soft: #D1FAE5;
   --warn: #92400E; --warn-soft: #FEF3C7;
   --bad: #B91C1C;  --bad-soft: #FEE2E2;
+  /* script check labels, >= 4.5:1 on --bad-soft */
+  --chk-unsafe: #991B1B; --chk-spell: #9A3412; --chk-lang: #6D28D9;
   --warn-mark: #D97706;    /* strokes/bars only, never text */
 
   --serif: "EB Garamond", Garamond, Georgia, serif;

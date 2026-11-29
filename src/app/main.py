@@ -7,9 +7,10 @@ import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from time import perf_counter
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
+import httpx
 from fastapi import (
     BackgroundTasks,
     Depends,
@@ -68,6 +69,8 @@ from src.app.deps import (
     get_current_user,
     require_recording_consent,
 )
+from src.app.key_pool import KeyPool
+from src.app.rate_limit import SlidingWindowLimiter
 from src.app.routes import auth as auth_routes
 from src.app.routes import baselines, coach, practice
 from src.app.routes import profile as profile_routes
@@ -94,6 +97,14 @@ from src.text_processing.moderation import DEFAULT_LLAMA_GUARD_MODEL, ContentMod
 from src.text_processing.parser import DocumentParserError
 from src.text_processing.pipeline import ScriptGenerationPipeline
 from src.text_processing.sanitizer import sanitize_chunks, sanitize_text
+from src.text_processing.script_validation import (
+    OpenAIModerationClient,
+    ScriptValidationService,
+    ScriptValidator,
+    ValidationCache,
+    finding_dict,
+    layer1_findings,
+)
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 
@@ -190,6 +201,44 @@ def get_script_pipeline() -> ScriptGenerationPipeline:
         )
         _script_pipeline = ScriptGenerationPipeline(moderator=moderator)
     return _script_pipeline
+
+
+_script_validation_service: ScriptValidationService | None = None
+_script_validation_lock = threading.Lock()
+_validation_constants = CONSTANTS["script_validation"]
+_script_validation_limiter = SlidingWindowLimiter(
+    _validation_constants["requests_per_window"], _validation_constants["window_s"]
+)
+
+
+def get_script_validation_service() -> ScriptValidationService:
+    global _script_validation_service
+    with _script_validation_lock:
+        if _script_validation_service is None:
+            c = _validation_constants
+            pool = (KeyPool("openai", settings.openai_api_keys,
+                            cooldown_s=c["openai_rate_limited_cooldown_s"])
+                    if settings.openai_api_keys else None)
+            openai = (OpenAIModerationClient(pool, settings.openai_api_moderation_model,
+                                             httpx.Client(trust_env=False), c["openai_timeout_s"])
+                      if pool else None)
+            guard_model = settings.guard_model or DEFAULT_LLAMA_GUARD_MODEL
+            guard = (ContentModerator(enable_llama_guard=True, ollama_url=settings.ollama_host,
+                                      ollama_api_key=settings.ollama_api_key or None,
+                                      llama_guard_model=guard_model,
+                                      ollama_timeout_s=c["llama_guard_timeout_s"])
+                     if settings.ollama_host else None)
+            validator = ScriptValidator(get_script_pipeline().moderator, openai, guard)
+            _script_validation_service = ScriptValidationService(
+                validator, ValidationCache(c["cache_max_entries"], c["cache_ttl_s"]),
+                openai_model=settings.openai_api_moderation_model, guard_model=guard_model,
+            )
+        return _script_validation_service
+
+
+class ValidateScriptPayload(BaseModel):
+    text: str
+    source: Literal["my_script", "write_own", "generated"]
 
 
 class SaveScriptPayload(BaseModel):
@@ -1170,6 +1219,51 @@ def _save_script_row(repos: Repos, user_id: UUID, data: NewScript) -> tuple[Scri
     return repos.scripts.create_script(user_id, data), True
 
 
+@app.post("/api/scripts/validate")
+async def validate_script_endpoint(
+    payload: ValidateScriptPayload, user: Annotated[CurrentUser, Depends(get_current_user)],
+):
+    error = _validate_script(payload.text)
+    if error is not None:
+        return error
+    if not _script_validation_limiter.hit(user.id):
+        return _script_error(
+            429, "rate_limited", "Too many script checks. Please wait a moment and try again."
+        )
+    try:
+        service = get_script_validation_service()
+        result, cached = await run_in_threadpool(service.check, payload.text)
+    except Exception as exc:
+        logger.error("script validation unavailable: %s", type(exc).__name__)
+        return _script_error(
+            503, "script_validation_unavailable",
+            "The script check could not run. Please try again.",
+        )
+    return {**result.to_dict(), "cached": cached}
+
+
+def _script_rejected(
+    err: ScriptGenerationError, title: str | None, body: str | None
+) -> JSONResponse:
+    """422 `content_rejected` for a save or edit, with where Layer 1 blocked it (ADR-015 D7).
+
+    `findings` are per-sentence Layer 1 hits in the sanitized `body` (code point offsets, the
+    same shape as `/api/scripts/validate`). They are empty when only Llama Guard rejected the
+    text, because Layer 2 judges the whole text and cannot point at a sentence.
+    """
+    moderator = get_script_pipeline().moderator
+    findings = layer1_findings(body, moderator) if body else []
+    title_flagged = bool(title) and not moderator.check_text(title, use_layer2=False).allowed
+    return JSONResponse(
+        status_code=err.status_code,
+        content={
+            **err.to_dict(),
+            "findings": [finding_dict(f) for f in findings],
+            "title_flagged": title_flagged,
+        },
+    )
+
+
 @app.post("/api/scripts", status_code=201)
 async def create_saved_script_endpoint(
     payload: SaveScriptPayload,
@@ -1184,11 +1278,16 @@ async def create_saved_script_endpoint(
     if body_error is not None:
         return body_error
     # Only Layer 1 runs here; this is the explicit saved-script moderation contract.
-    get_script_pipeline().moderator.assert_safe(
-        f"{clean_title}\n{clean_body}",
-        user_id=str(user.id),
-        use_layer2=False,
-    )
+    try:
+        get_script_pipeline().moderator.assert_safe(
+            f"{clean_title}\n{clean_body}",
+            user_id=str(user.id),
+            use_layer2=False,
+        )
+    except ScriptGenerationError as err:
+        if err.error_code != "content_rejected":
+            raise
+        return _script_rejected(err, clean_title, clean_body)
     data = NewScript(
         title=clean_title,
         body=clean_body,
@@ -1297,7 +1396,12 @@ async def edit_saved_script_endpoint(
         logger.exception("Could not check script before edit")
         return _script_storage_unavailable()
     if checked:
-        get_script_pipeline().moderator.assert_safe("\n".join(checked), user_id=str(user.id))
+        try:
+            get_script_pipeline().moderator.assert_safe("\n".join(checked), user_id=str(user.id))
+        except ScriptGenerationError as err:
+            if err.error_code != "content_rejected":
+                raise
+            return _script_rejected(err, patch.title, patch.body)
     try:
         row = await run_in_threadpool(repos.scripts.update_script, user.id, script_id, patch)
     except ScriptDuplicateBodyError as err:
