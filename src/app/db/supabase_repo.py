@@ -52,7 +52,7 @@ MAX_BEYOND_ROWS = 1000
 STORAGE_LIST_PAGE = 100  # objects per Storage list call (and per remove call)
 MAX_STORAGE_LIST_CALLS = 1000  # guard against a listing that never ends
 
-SCRIPT_SUMMARY_COLUMNS = "id,title,body,created_at"
+SCRIPT_SUMMARY_COLUMNS = "id,title,body,created_at,version"  # version: 0015
 # PostgREST JSON paths ("alias:result->section->key") read the chart numbers inside result
 SESSION_SUMMARY_COLUMNS = ",".join(
     [
@@ -265,6 +265,7 @@ class SupabaseScriptRepo:
                 title=row["title"],
                 word_count=len(row["body"].split()),
                 created_at=row["created_at"],
+                version=row.get("version", 1),
             )
             for row in resp.data
         ]

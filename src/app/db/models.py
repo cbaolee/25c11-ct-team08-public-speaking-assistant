@@ -136,6 +136,7 @@ class ScriptSummary(BaseModel):
     title: str
     word_count: int
     created_at: datetime
+    version: int = 1  # sent back in If-Match by a rename from the list
 
 
 class ScriptPatch(BaseModel):
