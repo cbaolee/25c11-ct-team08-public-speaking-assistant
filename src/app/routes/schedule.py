@@ -21,6 +21,7 @@ from src.app.db.factory import Repos, get_repos
 from src.app.db.models import NewScheduleEvent, ScheduleEventPatch, ScheduleEventRow, StorageError
 from src.app.deps import CurrentUser, get_current_user
 from src.app.schedule import mailer, rules
+from src.app.write_safety import check_if_match, idempotent_write
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/schedule")
@@ -146,6 +147,7 @@ def _nested_event(row: ScheduleEventRow) -> dict:
             "days": row.repeat_days,
             "end": recurrence_end,
         },
+        "version": row.version,
         "schedule_set_at": row.schedule_set_at.isoformat(),
         "details_edited_at": row.details_edited_at.isoformat()
         if row.details_edited_at is not None
@@ -260,7 +262,7 @@ async def list_schedule(
     }
 
 
-@router.post("/events", status_code=201)
+@router.post("/events", status_code=201, dependencies=[Depends(idempotent_write)])
 async def create_event(
     payload: ScheduleEventPayload,
     user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -305,13 +307,14 @@ async def create_event(
     return _nested_event(row)
 
 
-@router.patch("/events/{event_id}/occurrences/{day}")
+@router.patch("/events/{event_id}/occurrences/{day}", dependencies=[Depends(idempotent_write)])
 async def patch_occurrence(
     event_id: UUID,
     day: dt.date,
     payload: ScheduleEventPatchPayload,
     user: Annotated[CurrentUser, Depends(get_current_user)],
     repos: Annotated[Repos, Depends(get_repos)],
+    if_match: Annotated[str | None, Header(alias="If-Match")] = None,
 ):
     if not await _allowed(repos, user.id):
         return _error(429, "rate_limited", "Too many schedule changes.")
@@ -321,6 +324,9 @@ async def patch_occurrence(
         return _error(503, "storage_unavailable", "The schedule could not be loaded.")
     if event is None or _occurrence(event, day) is None:
         return _error(404, "event_not_found", "The schedule event was not found.")
+    conflict = check_if_match(if_match, event.version, _nested_event(event))
+    if conflict is not None:
+        return conflict
     if payload.timezone is not None and not _valid_timezone(payload.timezone):
         return JSONResponse(
             status_code=422,
@@ -440,7 +446,11 @@ def _split_patch_payload(payload: ScheduleEventPatchPayload, merged: ScheduleEve
     }
 
 
-@router.delete("/events/{event_id}/occurrences/{day}", status_code=204)
+@router.delete(
+    "/events/{event_id}/occurrences/{day}",
+    status_code=204,
+    dependencies=[Depends(idempotent_write)],
+)
 async def delete_occurrence(
     event_id: UUID,
     day: dt.date,
@@ -481,7 +491,7 @@ async def delete_occurrence(
     return Response(status_code=204)
 
 
-@router.post("/checkins")
+@router.post("/checkins", dependencies=[Depends(idempotent_write)])
 async def checkin(
     payload: CheckinPayload,
     user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -516,7 +526,7 @@ async def checkin(
     return row.model_dump(mode="json")
 
 
-@router.post("/checkins/{event_id}/{day}/complete")
+@router.post("/checkins/{event_id}/{day}/complete", dependencies=[Depends(idempotent_write)])
 async def complete_checkin(
     event_id: UUID,
     day: dt.date,

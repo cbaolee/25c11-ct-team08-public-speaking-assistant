@@ -4,7 +4,7 @@ import logging
 from io import BytesIO
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, Header, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -22,6 +22,7 @@ from src.app.db.models import (
 )
 from src.app.deps import CurrentUser, get_current_user
 from src.app.routes.auth import sync_display_name
+from src.app.write_safety import check_if_match, idempotent_write
 
 logger = logging.getLogger(__name__)
 
@@ -202,13 +203,26 @@ async def delete_avatar(
     return {"avatar_url": None}
 
 
-@router.patch("/profile")
+@router.patch("/profile", dependencies=[Depends(idempotent_write)])
 async def update_profile(
     payload: ProfileUpdatePayload,
     user: Annotated[CurrentUser, Depends(get_current_user)],
     repos: Annotated[Repos, Depends(get_repos)],
     auth: Annotated[AuthProvider, Depends(get_auth)],
+    if_match: Annotated[str | None, Header(alias="If-Match")] = None,
 ):
+    if if_match is not None:
+        try:
+            current = await run_in_threadpool(repos.profiles.get_profile, user.id)
+        except StorageError:
+            logger.exception("Could not load profile before update")
+            return _unavailable()
+        if current is None:
+            return _not_found()
+        latest = await _to_payload(current, user, repos)
+        conflict = check_if_match(if_match, current.version, latest)
+        if conflict is not None:
+            return conflict
     sent = payload.model_dump(exclude_unset=True)
     if "target_accent" in sent and sent["target_accent"] is None:
         return _error(422, "invalid_profile", "The target accent cannot be empty.")
