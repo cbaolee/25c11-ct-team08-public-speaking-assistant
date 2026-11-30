@@ -155,6 +155,10 @@ exhausted_cooldown_s = 600
 
 [web]
 # Sent to the browser by GET /api/config. No secrets here.
+# Writes (POST, PUT, PATCH, DELETE) the browser sends at the same time. More wait in line in
+# the browser, and a small notice says how many are waiting. Must equal MAX_PARALLEL_WRITES in
+# state.js. A starting value, not measured.
+max_parallel_writes = 4
 # Range a user may pick from in Settings > Reading speed, in words per minute
 follow_wpm_min = 60
 follow_wpm_max = 240
