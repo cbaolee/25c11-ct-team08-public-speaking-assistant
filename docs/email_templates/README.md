@@ -1,6 +1,6 @@
 # Email templates
 
-The two emails Supabase Auth sends for this app. Both show a 6-digit code that the user types into the app; neither has a link. Supabase can only use these templates when the project has its own SMTP server (see [README.md, Email](../../README.md#email)).
+The two emails Supabase Auth sends for this app, and the Schedule reminder that the app sends itself. The two Auth emails show a 6-digit code that the user types into the app; neither has a link. Supabase can only use them when the project has its own SMTP server (see [README.md, Email](../../README.md#email)).
 
 | File | Supabase template | Subject |
 | --- | --- | --- |
@@ -39,3 +39,16 @@ The emails follow the app's look (tokens in `src/web/static/css/base.css`):
 - The code sits in the soft blue panel of the app's code field (`#EAF0FE`, border `#BBD0FB`); the expiry line is a warn pill (`#FEF3C7` / `#92400E`).
 - Tables and inline CSS only, at most 560 px wide, so the email looks the same in Gmail, Outlook and on phones.
 - No tracking links and no images.
+
+## Practice reminder (sent by the app)
+
+`practice_reminder.html` and `practice_reminder.txt` are **not** pasted into Supabase. `src/app/schedule/mailer.py` reads them, fills them with `string.Template` and sends one multipart email (text + HTML) through the app's SMTP settings (`SMTP_*`, `APP_URL` in `.env`), separate from Supabase Auth.
+
+| Subject | When |
+| --- | --- |
+| `Practice in 30 minutes: 10 min at 19:30` | timed session with a length |
+| `Practice in 30 minutes at 19:30` | timed session, any length |
+| `Practice today (all day): 10 min` | all-day session with a length (sent at 08:00) |
+| `Practice today (all day)` | all-day session, any length |
+
+Times are in the event's own time zone. Placeholders: `$greeting`, `$heading`, `$preheader`, `$when`, `$length`, `$category`, `$script`, `$note_row` (HTML) / `$note_line` (text), `$button`. The mailer escapes the display name, note and script title before they go into the HTML part. The **Open practice** button links to `{APP_URL}/?checkin=<event id>@<YYYY-MM-DD>`, which opens that day in Schedule after log in; without `APP_URL` there is no button. Same design rules as above; the session details sit in the soft blue panel.
