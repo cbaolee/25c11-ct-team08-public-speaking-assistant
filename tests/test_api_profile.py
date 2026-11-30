@@ -276,3 +276,12 @@ def test_patch_profile_saves_auto_speed(client):
     assert r.json()["preferences"]["follow_auto_speed"] is True
     bad = client.patch("/api/profile", json={"preferences": {"follow_auto_speed": 1}})
     assert bad.status_code == 422
+
+
+def test_patch_email_reminders(client, repos):
+    response = client.patch("/api/profile", json={"preferences": {"email_reminders": False}})
+    assert response.status_code == 200
+    assert repos.profiles.get_profile(TEST_USER_ID).preferences["email_reminders"] is False
+    assert client.patch(
+        "/api/profile", json={"preferences": {"email_reminders": "false"}}
+    ).status_code == 422

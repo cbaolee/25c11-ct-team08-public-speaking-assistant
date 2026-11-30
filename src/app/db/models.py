@@ -76,6 +76,7 @@ class UserPreferences(BaseModel):
     follow_wpm_min_choose: StrictInt | None = None  # the user's slider minimum
     follow_wpm_max_choose: StrictInt | None = None  # the user's slider maximum
     follow_auto_speed: StrictBool | None = None  # taps on the sentence being read set the speed
+    email_reminders: StrictBool | None = None  # Schedule reminder emails; missing = on
 
     @field_validator("follow_wpm", "follow_wpm_min_choose", "follow_wpm_max_choose")
     @classmethod

@@ -498,3 +498,25 @@ def test_schedule_reminder_profile_error_does_not_send_or_claim(monkeypatch):
     clock["now"] = datetime(2026, 12, 2, 21, 36, tzinfo=UTC)
     assert _run_reminders(client).json()["sent"] == 1
     assert sent == ["reminder@example.com"]
+
+
+def test_schedule_reminder_honors_preference_set_by_profile_api(monkeypatch):
+    monkeypatch.setattr(schedule.settings, "schedule_cron_secret", "correct-secret")
+    monkeypatch.setattr(schedule, "_now", lambda: datetime(2026, 12, 2, 12, 0, tzinfo=UTC))
+    repos = app.dependency_overrides[get_repos]()
+    repos.profiles.upsert_profile(
+        TEST_USER_ID, ProfileUpsert(target_accent="american", display_name="Test")
+    )
+    sent = []
+    monkeypatch.setattr(mailer, "send_reminder", lambda to, occ, name: sent.append(to))
+    client = TestClient(app)
+    assert client.patch(
+        "/api/profile", json={"preferences": {"email_reminders": False}}
+    ).status_code == 200
+    assert client.post("/api/schedule/events", json=_event()).status_code == 201
+    monkeypatch.setattr(schedule, "_now", lambda: datetime(2026, 12, 2, 21, 31, tzinfo=UTC))
+    response = client.post(
+        "/internal/schedule/reminders/run", headers={"X-Cron-Secret": "correct-secret"}
+    )
+    assert response.json() == {"sent": 0, "skipped": 0, "failed": 0}
+    assert sent == []
