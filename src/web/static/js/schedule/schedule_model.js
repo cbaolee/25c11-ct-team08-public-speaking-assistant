@@ -17,6 +17,29 @@ export function dayKey(ms) {
   const d = new Date(ms);
   return `${pad(d.getFullYear(), 4)}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+// Convert between an IANA zone's wall clock and UTC, choosing fold=0.
+function zonedParts(ms, tz) {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(ms);
+  return Object.fromEntries(parts.filter(p => p.type !== 'literal').map(p => [p.type, Number(p.value)]));
+}
+export function zoneOffsetMs(tz, utcMs) {
+  const p = zonedParts(utcMs, tz);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(utcMs / 1000) * 1000;
+}
+export function zonedDayKey(ms, tz) {
+  const p = zonedParts(ms, tz);
+  return `${pad(p.year, 4)}-${pad(p.month)}-${pad(p.day)}`;
+}
+export function zonedToUtc(day, hhmm, tz) {
+  const [y, m, d] = day.split('-').map(Number), [h, min] = hhmm.split(':').map(Number);
+  const wall = Date.UTC(y, m - 1, d, h, min);
+  const offsets = new Set([zoneOffsetMs(tz, wall - 2 * 86400000), zoneOffsetMs(tz, wall), zoneOffsetMs(tz, wall + 2 * 86400000)]);
+  const candidates = [...offsets].map(offset => wall - offset).sort((a, b) => a - b);
+  const exact = candidates.filter(ms => ms + zoneOffsetMs(tz, ms) === wall);
+  if (exact.length) return exact[0];
+  // In a gap, fold=0 uses the offset before the transition.
+  return candidates.find(ms => ms + zoneOffsetMs(tz, ms) > wall);
+}
 // Parse a local calendar date at midnight.
 export function parseDay(day) {
   const [y, m, d] = day.split('-').map(Number);
@@ -24,6 +47,7 @@ export function parseDay(day) {
 }
 // Combine an event's local date and time.
 export function eventStart(event) {
+  if (event.timezone) return zonedToUtc(event.date, event.all_day ? '00:00' : event.time, event.timezone);
   const [y, m, d] = event.date.split('-').map(Number);
   const [h, min] = event.all_day ? [0, 0] : event.time.split(':').map(Number);
   return new Date(y, m - 1, d, h, min).getTime();
@@ -61,9 +85,9 @@ export function expandOccurrences(events, range, done = {}) {
     while (day <= end && (!until || dayKey(day) <= until)) {
       const keyDay = dayKey(day);
       if (matchesDay(event, day)) {
-        const start = eventStart({ date: keyDay, time: event.time, all_day: event.all_day });
+        const start = eventStart({ date: keyDay, time: event.time, all_day: event.all_day, timezone: event.timezone });
         const key = `${event.id}@${keyDay}`;
-        if (start >= range.from && start < range.to) result.push({ key, event_id: event.id, day: keyDay, start,
+        if (event.timezone ? keyDay >= dayKey(range.from) && keyDay < dayKey(range.to) : start >= range.from && start < range.to) result.push({ ...(event.timezone ? { timezone: event.timezone } : {}), key, event_id: event.id, day: keyDay, start,
           all_day: event.all_day, duration_min: event.duration_min, category: event.category, color: event.color,
           script: event.script, note: event.note, sample: event.sample,
           checkin_at: done[key]?.checkin_at ?? null, done_at: done[key]?.done_at ?? null });
@@ -91,7 +115,8 @@ export function canEditDetails(occ, now) { return now < occ.start; }
 // Find the exclusive end of the check-in window.
 export function windowClosesAt(occ) {
   // A session belongs to its own day, so its window never crosses midnight.
-  return occ.all_day ? addDays(parseDay(occ.day), 1) : Math.min(occ.start + CHECKIN_WINDOW_H * 60 * 60 * 1000, addDays(parseDay(occ.day), 1));
+  const midnight = occ.timezone ? zonedToUtc(dayKey(addDays(parseDay(occ.day), 1)), '00:00', occ.timezone) : addDays(parseDay(occ.day), 1);
+  return occ.all_day ? midnight : Math.min(occ.start + CHECKIN_WINDOW_H * 60 * 60 * 1000, midnight);
 }
 // Determine a session's status at the supplied time.
 export function occurrenceStatus(occ, now) {
@@ -105,7 +130,7 @@ export function canCheckIn(occ, at) {
   return typeof at === 'number' && at >= occ.start && at < windowClosesAt(occ);
 }
 // Find the scheduled reminder time.
-export function reminderAt(occ) { return occ.all_day ? new Date(...occ.day.split('-').map((v, i) => Number(v) - (i === 1 ? 1 : 0)), ALL_DAY_REMINDER_HOUR).getTime() : occ.start - REMINDER_LEAD_MIN * 60000; }
+export function reminderAt(occ) { return occ.all_day && occ.timezone ? zonedToUtc(occ.day, `${pad(ALL_DAY_REMINDER_HOUR)}:00`, occ.timezone) : occ.all_day ? new Date(...occ.day.split('-').map((v, i) => Number(v) - (i === 1 ? 1 : 0)), ALL_DAY_REMINDER_HOUR).getTime() : occ.start - REMINDER_LEAD_MIN * 60000; }
 // Check whether there is enough lead time for a reminder.
 export function reminderSkipped(occ, createdAt) { return createdAt > reminderAt(occ); }
 export function reminderState(occ, event, now) {
@@ -126,8 +151,8 @@ export function normalizeRecurrence(recurrence) {
 export function validateEvent(input, now) {
   const errors = {}, dateValid = validDate(input.date);
   if (!dateValid || typeof input.all_day !== 'boolean' || (input.all_day ? input.time !== null : !validTime(input.time))) errors.start = 'invalid';
-  else if (input.all_day && input.date === dayKey(now)) errors.start = 'all_day_today';
-  else if (input.all_day ? input.date < dayKey(now) : eventStart(input) <= now) errors.start = 'past';
+  else if (input.all_day && input.date === (input.timezone ? zonedDayKey(now, input.timezone) : dayKey(now))) errors.start = 'all_day_today';
+  else if (input.all_day ? input.date < (input.timezone ? zonedDayKey(now, input.timezone) : dayKey(now)) : eventStart(input) <= now) errors.start = 'past';
   if (input.duration_min !== null && !DURATIONS_MIN.includes(input.duration_min)) errors.duration_min = 'invalid';
   if (!['any', ...SCHEDULE_CATEGORIES].includes(input.category)) errors.category = 'invalid';
   if (!SCHEDULE_COLORS.some(c => c.key === input.color)) errors.color = 'invalid';

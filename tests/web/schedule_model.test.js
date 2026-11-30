@@ -271,3 +271,29 @@ test('reminder state accounts for creation and detail edit boundaries', async ()
   assert.deepEqual(m.normalizeRecurrence({ kind: 'custom', days: [1], end: { kind: 'never' } }).days, [1]);
   assert.equal(m.validateEvent(event({ recurrence: { kind: 'custom', days: [1, 9], end: { kind: 'never' } } }), now).errors.days, 'empty');
 });
+
+
+test('IANA zones resolve gaps, overlaps and Vietnam local time', async () => {
+  const m = await model;
+  assert.equal(m.zonedToUtc('2027-03-28', '02:30', 'Europe/Berlin'), Date.parse('2027-03-28T01:30:00Z'));
+  assert.equal(m.zonedToUtc('2026-10-25', '02:30', 'Europe/Berlin'), Date.parse('2026-10-25T00:30:00Z'));
+  assert.equal(m.zonedToUtc('2026-11-25', '22:00', 'Asia/Ho_Chi_Minh'), Date.parse('2026-11-25T15:00:00Z'));
+  assert.equal(m.zoneOffsetMs('Asia/Ho_Chi_Minh', Date.parse('2026-11-25T15:00:00Z')), 7 * 3600000);
+  assert.equal(m.zonedDayKey(Date.parse('2026-11-25T17:30:00Z'), 'Asia/Ho_Chi_Minh'), '2026-11-26');
+});
+
+test('event zone controls occurrence day and midnight when browser zone differs', async () => {
+  const m = await model, previous = process.env.TZ;
+  try {
+    process.env.TZ = 'Europe/Berlin';
+    const e = event({ time: '22:00', timezone: 'Asia/Ho_Chi_Minh' });
+    const [o] = m.expandOccurrences([e], { from: m.parseDay('2026-11-25'), to: m.parseDay('2026-11-26') });
+    assert.equal(o.day, '2026-11-25');
+    assert.equal(o.timezone, e.timezone);
+    assert.equal(o.start, Date.parse('2026-11-25T15:00:00Z'));
+    assert.equal(m.windowClosesAt(o) - o.start, 2 * 3600000);
+    const all = { ...o, all_day: true };
+    assert.equal(m.reminderAt(all), Date.parse('2026-11-25T01:00:00Z'));
+    assert.equal(m.validateEvent(event({ date: '2026-11-26', all_day: true, time: null, timezone: e.timezone }), Date.parse('2026-11-25T18:00:00Z')).errors.start, 'all_day_today');
+  } finally { if (previous === undefined) delete process.env.TZ; else process.env.TZ = previous; }
+});

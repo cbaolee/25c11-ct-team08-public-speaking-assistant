@@ -7,12 +7,13 @@ import { addDays, parseDay, expandOccurrences, windowClosesAt, reminderAt, canEd
 import { remainingCount } from '../../src/web/static/js/schedule/schedule_store.js';
 
 const cases = JSON.parse(readFileSync(new URL('../fixtures/schedule_cases.json', import.meta.url)));
-for (const item of cases) test(item.name, () => {
+for (const item of cases) for (const zoned of [false, true]) test(`${item.name} (${zoned ? 'event zone' : 'browser zone'})`, () => {
   const previous = process.env.TZ;
   try {
-    process.env.TZ = item.event.timezone;
+    process.env.TZ = zoned ? 'UTC' : item.event.timezone;
     const event = { ...item.event, created_at: Date.parse(item.event.schedule_set_at),
       details_edited_at: item.event.details_edited_at === null ? null : Date.parse(item.event.details_edited_at) };
+    if (!zoned) delete event.timezone;
     const now = Date.parse(item.now);
     const done = Object.fromEntries(Object.entries(item.checkins || {}).map(([day, checkin]) => [
       `${event.id}@${day}`, { checkin_at: Date.parse(checkin.checkin_at), done_at: Date.parse(checkin.done_at) }
