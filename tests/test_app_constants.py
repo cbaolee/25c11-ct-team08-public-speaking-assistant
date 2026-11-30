@@ -262,3 +262,10 @@ def test_api_config_returns_feedback_limits():
         "send_cooldown_s",
         "send_timeout_ms",
     }
+
+
+def test_api_config_returns_app_version_and_env(tmp_path):
+    body = TestClient(main.app).get("/api/config").json()
+    assert body["app_version"] == main.read_app_version()
+    assert body["app_env"] == main.settings.app_env
+    assert main.read_app_version(tmp_path / "missing.toml") == "unknown"

@@ -6,6 +6,7 @@ import re
 import shutil
 import tempfile
 import threading
+import tomllib
 from contextlib import asynccontextmanager
 from pathlib import Path
 from time import perf_counter
@@ -154,6 +155,19 @@ from src.text_processing.script_validation import (
 )
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
+PYPROJECT_FILE = Path(__file__).resolve().parents[2] / "pyproject.toml"
+
+
+def read_app_version(path: Path = PYPROJECT_FILE) -> str:
+    """Version from pyproject.toml, shown in feedback reports; "unknown" if it cannot be read."""
+    try:
+        with path.open("rb") as handle:
+            return str(tomllib.load(handle)["project"]["version"])
+    except (OSError, KeyError, tomllib.TOMLDecodeError):
+        return "unknown"
+
+
+APP_VERSION = read_app_version()
 
 logger = logging.getLogger(__name__)
 
@@ -388,6 +402,8 @@ async def web_config() -> dict[str, Any]:
         "coach": {"max_focus_items": CONSTANTS["coach"]["max_focus_items"]},
         "retention": {"insufficient_days": CONSTANTS["retention"]["insufficient_days"]},
         "feedback": dict(CONSTANTS["feedback"]),
+        "app_version": APP_VERSION,
+        "app_env": settings.app_env,
     }
 
 

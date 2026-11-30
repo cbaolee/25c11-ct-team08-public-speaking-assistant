@@ -59,6 +59,7 @@ export function loadConfig() {
     CONFIG.COACH = { maxFocus: (c.coach || {}).max_focus_items ?? CONFIG.COACH.maxFocus };
     const fb = c.feedback || {};
     CONFIG.FEEDBACK = { minChars: fb.message_min_chars ?? CONFIG.FEEDBACK.minChars, maxChars: fb.message_max_chars ?? CONFIG.FEEDBACK.maxChars, sendsPerHour: fb.sends_per_hour ?? CONFIG.FEEDBACK.sendsPerHour, cooldownS: fb.send_cooldown_s ?? CONFIG.FEEDBACK.cooldownS, timeoutMs: fb.send_timeout_ms ?? CONFIG.FEEDBACK.timeoutMs };
+    CONFIG.APP = { version: c.app_version ?? CONFIG.APP.version, env: c.app_env ?? CONFIG.APP.env };
     const retry = c.retry || {};
     CONFIG.RETRY = { minRatio: retry.sentence_min_error_ratio ?? CONFIG.RETRY.minRatio, wordMax: retry.word_max_seconds ?? CONFIG.RETRY.wordMax, sentenceMax: retry.sentence_max_seconds ?? CONFIG.RETRY.sentenceMax, clipPad: retry.clip_pad_s ?? CONFIG.RETRY.clipPad };
     CONFIG.OWN_MAX_WORDS = c.own_max_words ?? CONFIG.OWN_MAX_WORDS;
