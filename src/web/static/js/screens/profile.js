@@ -16,7 +16,10 @@ RENDER.profile = function () {
     [T('profile.rowName'), S.user.name], [T('profile.rowGender'), p.gender || ns], [T('profile.rowAge'), p.age != null ? p.age : ns],
     [T('profile.rowAccent'), p.accent || ns]
   ];
-  $('#pfBaseline').textContent = S.baseline ? T('profile.rowBaselineDone', { date: fmtDayLong(S.baseline.ts) }) : T('profile.none');
+  const baselineCell = $('#pfBaseline');
+  if (!S.baselineLoaded) baselineCell.innerHTML = '<span class="skel skel-inline" aria-hidden="true"></span>';   // still loading in the background
+  else baselineCell.textContent = S.baseline ? T('profile.rowBaselineDone', { date: fmtDayLong(S.baseline.ts) }) : T('profile.none');
+  baselineCell.setAttribute('aria-busy', String(!S.baselineLoaded));
   $('#pfSummary').innerHTML = rows.map(r => '<tr><th scope="row">' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td></tr>').join('');
   renderBaseline();
 };
@@ -35,6 +38,7 @@ export function renderBaseline(sec, msg) {
   const st = $('#profileBaselineStatus');
   if (rec) { st.className = 'pill'; st.textContent = T('profile.recording'); }
   else if (msg) { st.className = 'pill warn'; st.textContent = msg; }
+  else if (!S.baselineLoaded) { st.className = 'pill'; st.innerHTML = '<span class="skel skel-inline" aria-hidden="true"></span>'; }
   else if (S.baseline) { st.className = 'pill ok'; st.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span></span>'; $('span', st).textContent = T('profile.saved', { date: fmtDayLong(S.baseline.ts) }); }
   else { st.className = 'pill'; st.textContent = T('profile.none'); }
 }

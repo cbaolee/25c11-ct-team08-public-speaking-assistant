@@ -22,21 +22,36 @@ export function sessionFromSummary(it) {
   };
 }
 /* Resolves when the list and the latest session's full scores are in (Home's hero needs both). */
+/* The promise settles after the first page (newest sessions first), so the App Loader waits for one
+   request only. The later pages and the full scores of the latest session load in the background,
+   and Home is drawn again when each one arrives. */
 export function loadHistory() {
   const user = S.user, items = [];
-  const page = (cursor, n) => api('/api/sessions?limit=' + CONFIG.HISTORY_PAGE_SIZE + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''))
-    .then(r => (r.ok ? r.json() : Promise.reject(new Error('history ' + r.status)))).then(d => {
-      if (S.user !== user) return null;
+  const fetchPage = cursor => api('/api/sessions?limit=' + CONFIG.HISTORY_PAGE_SIZE + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''))
+    .then(r => (r.ok ? r.json() : Promise.reject(new Error('history ' + r.status))));
+  const redrawHome = () => { if (S.user === user && S.screen === 'home') RENDER.home(); };
+  // Reuse the session objects already in S.sessions, so full scores loaded earlier are kept.
+  const applyItems = () => {
+    const byId = new Map(S.sessions.map(s => [s.id, s]));
+    const known = new Set(items.map(x => x.id));
+    S.sessions = items.map(x => byId.get(x.id) || sessionFromSummary(x)).concat(S.sessions.filter(s => !known.has(s.id)));   // keep sessions saved while loading
+  };
+  const loadRest = (cursor, pageIndex) => {
+    if (!cursor || pageIndex >= CONFIG.HISTORY_MAX_PAGES) return;
+    fetchPage(cursor).then(d => {
+      if (S.user !== user) return;
       items.push.apply(items, d.items || []);
-      return d.next_cursor && n + 1 < CONFIG.HISTORY_MAX_PAGES ? page(d.next_cursor, n + 1) : items;
-    });
-  return page(null, 0).then(list => {
-    if (!list || S.user !== user) return;
-    const known = new Set(list.map(x => x.id));
-    S.sessions = list.map(sessionFromSummary).concat(S.sessions.filter(s => !known.has(s.id)));   // keep sessions saved while loading
-    if (S.screen === 'home') RENDER.home();
+      applyItems(); redrawHome();
+      loadRest(d.next_cursor, pageIndex + 1);
+    }).catch(() => { if (S.user === user) toast(T('history.loadErr'), true); });
+  };
+  return fetchPage(null).then(d => {
+    if (S.user !== user) return;
+    items.push.apply(items, d.items || []);
+    applyItems(); redrawHome();
     const last = scored().slice(-1)[0];   // Home's "next step" advice needs the latest full scores
-    if (last && !last.an) return loadSessionDetail(last).then(() => { if (S.user === user && S.screen === 'home') RENDER.home(); }).catch(() => {});
+    if (last && !last.an) loadSessionDetail(last).then(redrawHome).catch(() => {});
+    loadRest(d.next_cursor, 1);
   }).catch(() => { if (S.user === user) toast(T('history.loadErr'), true); });
 }
 /* GET /api/sessions/{id}: full result (+ signed audio URL), or a compact one rebuilt from its mistakes. */
