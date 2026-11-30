@@ -695,10 +695,7 @@ class TestBoundedContextAndCompaction:
         )
         mock_client = MagicMock()
         mock_resp = MagicMock()
-        summary_json = (
-            '{"summary": "- Audience: grad students\\n'
-            '- Key focus: gene therapy safety"}'
-        )
+        summary_json = '{"summary": "- Audience: grad students\\n- Key focus: gene therapy safety"}'
         mock_resp.choices = [MagicMock(message=MagicMock(content=summary_json))]
         mock_resp.usage = MagicMock(total_tokens=180)
         mock_client.chat.completions.create.return_value = mock_resp
@@ -733,9 +730,7 @@ class TestBoundedContextAndCompaction:
             ContextEntry(
                 turn=1, source="chat", text="Target audience is 200 high school teachers."
             ),
-            ContextEntry(
-                turn=2, source="chat", text="Include 2024 UNESCO AI literacy benchmark."
-            ),
+            ContextEntry(turn=2, source="chat", text="Include 2024 UNESCO AI literacy benchmark."),
         ]
         summary, used_llm = compact_context_entries(
             "",
@@ -1156,9 +1151,7 @@ class TestContinuousGroqQA:
 
         bad_turn1_client = MagicMock()
         bad_turn1_resp = MagicMock()
-        bad_turn1_resp.choices = [
-            MagicMock(message=MagicMock(content="{malformed json truncated"))
-        ]
+        bad_turn1_resp.choices = [MagicMock(message=MagicMock(content="{malformed json truncated"))]
         bad_turn1_resp.usage = MagicMock(total_tokens=40)
         bad_turn1_client.chat.completions.create.return_value = bad_turn1_resp
 
@@ -1246,8 +1239,7 @@ class TestStepAndEtaTelemetry:
         assert done["progress"] == 100
         assert done["estimated_remaining_s"] == 0.0
         assert any(
-            s["key"] == "compacting_context" and s["state"] == "skipped"
-            for s in done["steps"]
+            s["key"] == "compacting_context" and s["state"] == "skipped" for s in done["steps"]
         )
 
     def test_script_job_state_exposes_steps_and_10s_buffered_eta(self) -> None:

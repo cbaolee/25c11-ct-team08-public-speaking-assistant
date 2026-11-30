@@ -86,16 +86,22 @@ def test_api_after_purge_keeps_existing_error_codes_and_drops_profile():
     now = [0.0]
     repos = build_memory_repos()
     provider = MemoryAuthProvider(
-        code_factory=lambda: "123456", clock=lambda: now[0],
+        code_factory=lambda: "123456",
+        clock=lambda: now[0],
         on_purge=repos.profiles.delete_profile,
     )
     main.app.dependency_overrides[get_auth] = lambda: provider
     main.app.dependency_overrides[get_repos] = lambda: repos
     client = TestClient(main.app)
-    r = client.post("/api/auth/signup", json={
-        "email": EMAIL, "password": PASSWORD, "target_accent": "American",
-        "consent_recording": True,
-    })
+    r = client.post(
+        "/api/auth/signup",
+        json={
+            "email": EMAIL,
+            "password": PASSWORD,
+            "target_accent": "American",
+            "consent_recording": True,
+        },
+    )
     user_id = UUID(r.json()["user_id"])
     assert repos.profiles.get_profile(user_id) is not None
     now[0] = TTL_S
@@ -105,8 +111,13 @@ def test_api_after_purge_keeps_existing_error_codes_and_drops_profile():
     reset_auth_limiters()  # sign up started the resend cooldown (real clock)
     resend = client.post("/api/auth/resend-otp", json={"email": EMAIL})
     assert resend.status_code == 200 and resend.json() == {"sent": True}  # hides existence
-    again = client.post("/api/auth/signup", json={
-        "email": EMAIL, "password": PASSWORD, "target_accent": "British",
-        "consent_recording": True,
-    })
+    again = client.post(
+        "/api/auth/signup",
+        json={
+            "email": EMAIL,
+            "password": PASSWORD,
+            "target_accent": "British",
+            "consent_recording": True,
+        },
+    )
     assert again.status_code == 201 and UUID(again.json()["user_id"]) != user_id

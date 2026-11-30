@@ -23,10 +23,15 @@ def client():
 
 
 def _login(client):
-    client.post("/api/auth/signup", json={
-        "email": EMAIL, "password": PASSWORD, "target_accent": "American",
-        "consent_recording": True,
-    })
+    client.post(
+        "/api/auth/signup",
+        json={
+            "email": EMAIL,
+            "password": PASSWORD,
+            "target_accent": "American",
+            "consent_recording": True,
+        },
+    )
     client.post("/api/auth/verify-otp", json={"email": EMAIL, "token": TEST_OTP})
     response = client.post("/api/auth/login", json={"email": EMAIL, "password": PASSWORD})
     assert response.status_code == 200

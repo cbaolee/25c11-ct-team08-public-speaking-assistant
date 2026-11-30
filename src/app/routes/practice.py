@@ -56,8 +56,10 @@ def _process(path, workdir, max_seconds, target_text):
         return stt.transcript, [], None
     statuses = {item.status for item in items}
     verdict = (
-        "not_yet" if statuses & {"sub", "del"}
-        else "close" if "near_miss" in statuses
+        "not_yet"
+        if statuses & {"sub", "del"}
+        else "close"
+        if "near_miss" in statuses
         else "correct"
     )
     return stt.transcript, items, verdict

@@ -113,9 +113,7 @@ def _has_low_variety(letters: str) -> bool:
 def _lacks_vowels(core: str, letters: str) -> bool:
     """T3: a long Latin word without a vowel; short all-caps ones pass as acronyms."""
     folded = "".join(
-        char
-        for char in unicodedata.normalize("NFD", letters)
-        if unicodedata.category(char) != "Mn"
+        char for char in unicodedata.normalize("NFD", letters) if unicodedata.category(char) != "Mn"
     )
     if not set(folded) <= ASCII_LETTERS or set(folded) & VOWELS:
         return False
@@ -247,10 +245,9 @@ def is_meaningless_document(texts: Iterable[str]) -> bool:
     non_space = sum(1 for ch in normalized if not _is_space(ch))
     if non_space >= FILE_NOISE_MIN_NON_SPACE:
         letter_chars = sum(1 for ch in normalized if _is_letter(ch))
-        if (
-            (letter_chars / non_space) < FILE_NOISE_MIN_LETTER_RATIO
-            and len(meaningful) < FILE_NOISE_SAFE_MEANINGFUL_WORDS
-        ):
+        if (letter_chars / non_space) < FILE_NOISE_MIN_LETTER_RATIO and len(
+            meaningful
+        ) < FILE_NOISE_SAFE_MEANINGFUL_WORDS:
             return True
 
     return False

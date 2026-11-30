@@ -376,6 +376,7 @@ def _post_eval(monkeypatch, baseline_profile: str | None, captured: dict):
     job = client.get(f"/api/evaluate/{response.json()['job_id']}")
     assert job.json()["status"] == "done"
     import httpx
+
     return httpx.Response(200, json=job.json()["result"])
 
 

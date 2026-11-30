@@ -16,11 +16,7 @@ CHUNK_BYTES = 1024 * 1024
 
 def too_large_message(max_bytes: int, *, audio: bool = False) -> str:
     """Text for the too_large error; audio files get a hint to send a compressed format."""
-    hint = (
-        "Please send the recording as MP3 or M4A."
-        if audio
-        else "Please choose a smaller file."
-    )
+    hint = "Please send the recording as MP3 or M4A." if audio else "Please choose a smaller file."
     return f"The file is too large (maximum {max_bytes // (1024 * 1024)} MB). {hint}"
 
 

@@ -17,5 +17,7 @@ def test_split_migration_copies_reminders():
         r"select n\.id, r\.occ_day, r\.status, r\.attempted_at, r\.sent_at\s*"
         r"from public\.schedule_reminders r\s*"
         r"where r\.event_id = p_event_id and r\.occ_day >= n\.start_date\s*"
-        r"on conflict do nothing", sql, re.IGNORECASE,
+        r"on conflict do nothing",
+        sql,
+        re.IGNORECASE,
     )

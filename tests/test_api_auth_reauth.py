@@ -23,13 +23,19 @@ def _auth():
 
 
 def _token(client) -> dict:
-    client.post("/api/auth/signup", json={
-        "email": EMAIL, "password": PASSWORD, "target_accent": "American",
-        "consent_recording": True,
-    })
-    assert client.post(
-        "/api/auth/verify-otp", json={"email": EMAIL, "token": TEST_OTP}
-    ).status_code == 200
+    client.post(
+        "/api/auth/signup",
+        json={
+            "email": EMAIL,
+            "password": PASSWORD,
+            "target_accent": "American",
+            "consent_recording": True,
+        },
+    )
+    assert (
+        client.post("/api/auth/verify-otp", json={"email": EMAIL, "token": TEST_OTP}).status_code
+        == 200
+    )
     token = client.post("/api/auth/login", json={"email": EMAIL, "password": PASSWORD})
     return {"Authorization": f"Bearer {token.json()['access_token']}"}
 

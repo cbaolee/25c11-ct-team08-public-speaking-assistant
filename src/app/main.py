@@ -178,18 +178,20 @@ app.add_middleware(BodySizeLimitMiddleware, max_bytes=max_request_bytes)
 
 # Only the app's own scripts run. Styles allow 'unsafe-inline' for the style="" attributes in
 # index.html. Audio and pictures come from signed Supabase Storage URLs (core and shards).
-CONTENT_SECURITY_POLICY = "; ".join([
-    "default-src 'self'",
-    "script-src 'self'",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' https://fonts.gstatic.com",
-    "img-src 'self' data: blob: https://*.supabase.co",
-    "media-src 'self' blob: https://*.supabase.co",
-    "connect-src 'self'",
-    "frame-ancestors 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-])
+CONTENT_SECURITY_POLICY = "; ".join(
+    [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com",
+        "img-src 'self' data: blob: https://*.supabase.co",
+        "media-src 'self' blob: https://*.supabase.co",
+        "connect-src 'self'",
+        "frame-ancestors 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+    ]
+)
 
 
 @app.middleware("http")
@@ -256,22 +258,43 @@ def get_script_validation_service() -> ScriptValidationService:
     with _script_validation_lock:
         if _script_validation_service is None:
             c = _validation_constants
-            pool = (KeyPool("openai", settings.openai_api_keys,
-                            cooldown_s=c["openai_rate_limited_cooldown_s"])
-                    if settings.openai_api_keys else None)
-            openai = (OpenAIModerationClient(pool, settings.openai_api_moderation_model,
-                                             httpx.Client(trust_env=False), c["openai_timeout_s"])
-                      if pool else None)
+            pool = (
+                KeyPool(
+                    "openai",
+                    settings.openai_api_keys,
+                    cooldown_s=c["openai_rate_limited_cooldown_s"],
+                )
+                if settings.openai_api_keys
+                else None
+            )
+            openai = (
+                OpenAIModerationClient(
+                    pool,
+                    settings.openai_api_moderation_model,
+                    httpx.Client(trust_env=False),
+                    c["openai_timeout_s"],
+                )
+                if pool
+                else None
+            )
             guard_model = settings.guard_model or DEFAULT_LLAMA_GUARD_MODEL
-            guard = (ContentModerator(enable_llama_guard=True, ollama_url=settings.ollama_host,
-                                      ollama_api_key=settings.ollama_api_key or None,
-                                      llama_guard_model=guard_model,
-                                      ollama_timeout_s=c["llama_guard_timeout_s"])
-                     if settings.ollama_host else None)
+            guard = (
+                ContentModerator(
+                    enable_llama_guard=True,
+                    ollama_url=settings.ollama_host,
+                    ollama_api_key=settings.ollama_api_key or None,
+                    llama_guard_model=guard_model,
+                    ollama_timeout_s=c["llama_guard_timeout_s"],
+                )
+                if settings.ollama_host
+                else None
+            )
             validator = ScriptValidator(get_script_pipeline().moderator, openai, guard)
             _script_validation_service = ScriptValidationService(
-                validator, ValidationCache(c["cache_max_entries"], c["cache_ttl_s"]),
-                openai_model=settings.openai_api_moderation_model, guard_model=guard_model,
+                validator,
+                ValidationCache(c["cache_max_entries"], c["cache_ttl_s"]),
+                openai_model=settings.openai_api_moderation_model,
+                guard_model=guard_model,
             )
         return _script_validation_service
 
@@ -315,16 +338,30 @@ async def web_config() -> dict[str, Any]:
             "chat_turn_step_durations_s": dict(CHAT_TURN_STEP_DURATIONS),
             "generate_stage_durations_s": script_stage_durations(5),
         },
-        "auth": {key: CONSTANTS["auth"][key] for key in (
-            "otp_length", "resend_cooldown_s", "unconfirmed_ttl_min"
-        )},
-        "retry": {key: CONSTANTS["retry"][key] for key in (
-            "sentence_min_error_ratio", "word_max_seconds", "sentence_max_seconds", "clip_pad_s"
-        )},
-        "evaluate_job": {key: CONSTANTS["evaluate_job"][key] for key in (
-            "poll_interval_ms", "max_wait_s", "stage_weights", "stt_estimate_tau_s",
-            "done_close_delay_ms", "announce_step_pct"
-        )},
+        "auth": {
+            key: CONSTANTS["auth"][key]
+            for key in ("otp_length", "resend_cooldown_s", "unconfirmed_ttl_min")
+        },
+        "retry": {
+            key: CONSTANTS["retry"][key]
+            for key in (
+                "sentence_min_error_ratio",
+                "word_max_seconds",
+                "sentence_max_seconds",
+                "clip_pad_s",
+            )
+        },
+        "evaluate_job": {
+            key: CONSTANTS["evaluate_job"][key]
+            for key in (
+                "poll_interval_ms",
+                "max_wait_s",
+                "stage_weights",
+                "stt_estimate_tau_s",
+                "done_close_delay_ms",
+                "announce_step_pct",
+            )
+        },
         "coach": {"max_focus_items": CONSTANTS["coach"]["max_focus_items"]},
         "retention": {"insufficient_days": CONSTANTS["retention"]["insufficient_days"]},
     }
@@ -763,16 +800,23 @@ async def evaluate_endpoint(
             shutil.rmtree(workdir, ignore_errors=True)
             return JSONResponse(
                 status_code=429,
-                content={"error_code": "rate_limited",
-                         "message": "An evaluation is already running."},
+                content={
+                    "error_code": "rate_limited",
+                    "message": "An evaluation is already running.",
+                },
             )
     except Exception:
         shutil.rmtree(workdir, ignore_errors=True)
         raise
 
     def evaluate(**callbacks):
-        return evaluate_session(audio_path=audio_path, script=script, baseline=baseline,
-                                vad_params=vad_params, **callbacks)
+        return evaluate_session(
+            audio_path=audio_path,
+            script=script,
+            baseline=baseline,
+            vad_params=vad_params,
+            **callbacks,
+        )
 
     def save(result):
         session_id = None
@@ -780,9 +824,15 @@ async def evaluate_endpoint(
         try:
             accent = _load_profile_accent(repos, user.id)
             session_id = _save_result_to_history(
-                repos=repos, user_id=user.id, script=script, result=result,
-                source_audio_path=audio_path, baseline_id=baseline_row.id if baseline_row else None,
-                script_id=script_row.id if script_row else None, topic=session_topic, accent=accent,
+                repos=repos,
+                user_id=user.id,
+                script=script,
+                result=result,
+                source_audio_path=audio_path,
+                baseline_id=baseline_row.id if baseline_row else None,
+                script_id=script_row.id if script_row else None,
+                topic=session_topic,
+                accent=accent,
             )
         except Exception:
             logger.exception("Failed to save evaluation result to session history")
@@ -896,9 +946,7 @@ async def generate_script_endpoint(
     # Order matters (ADR-015): bad input and a busy user are refused before anything is counted,
     # and the limits are counted before an upload is written to disk.
     validate_generate_input(clean_topic, duration_min, clean_feedback)
-    has_pdf = (
-        pdf is not None and (pdf.filename or "").lower().endswith(".pdf") and pdf.size != 0
-    )
+    has_pdf = pdf is not None and (pdf.filename or "").lower().endswith(".pdf") and pdf.size != 0
     reject_gibberish(user_feedback, raw_text, has_file=has_pdf)
     await run_in_threadpool(
         guard_category_generate,
@@ -1008,9 +1056,7 @@ def _validate_turn_text(text: str) -> None:
     if not text:
         return
     try:
-        validate_turn_text_length(
-            text, max_chars=max_turn_text_chars, max_words=composer_max_words
-        )
+        validate_turn_text_length(text, max_chars=max_turn_text_chars, max_words=composer_max_words)
     except DocumentParserError as exc:
         raise ScriptGenerationError(
             error_code=exc.error_code,
@@ -1094,9 +1140,9 @@ def _assert_chat_safe(moderator: Any, text: str, user_id: str, source: str) -> N
     except ScriptGenerationError as exc:
         if exc.error_code == "content_rejected":
             exc.extra = {
-                "findings": [] if source == "file" else [
-                    finding_dict(f) for f in layer1_findings(text, moderator)
-                ],
+                "findings": []
+                if source == "file"
+                else [finding_dict(f) for f in layer1_findings(text, moderator)],
                 "rejected_source": source,
             }
         raise
@@ -1831,7 +1877,8 @@ def _save_script_row(repos: Repos, user_id: UUID, data: NewScript) -> tuple[Scri
 
 @app.post("/api/scripts/validate")
 async def validate_script_endpoint(
-    payload: ValidateScriptPayload, user: Annotated[CurrentUser, Depends(get_current_user)],
+    payload: ValidateScriptPayload,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
 ):
     error = _validate_script(payload.text)
     if error is not None:
@@ -1846,7 +1893,8 @@ async def validate_script_endpoint(
     except Exception as exc:
         logger.error("script validation unavailable: %s", type(exc).__name__)
         return _script_error(
-            503, "script_validation_unavailable",
+            503,
+            "script_validation_unavailable",
             "The script check could not run. Please try again.",
         )
     return {**result.to_dict(), "cached": cached}
@@ -1997,9 +2045,7 @@ async def edit_saved_script_endpoint(
             if twin is not None and twin.id != script_id:
                 return _script_duplicate("script_duplicate_body", twin)
         if patch.title is not None:
-            twin = await run_in_threadpool(
-                repos.scripts.find_script_by_title, user.id, patch.title
-            )
+            twin = await run_in_threadpool(repos.scripts.find_script_by_title, user.id, patch.title)
             if twin is not None and twin.id != script_id:
                 return _script_duplicate("script_duplicate_title", twin)
     except StorageError:

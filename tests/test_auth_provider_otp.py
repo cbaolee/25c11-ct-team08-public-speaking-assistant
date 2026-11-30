@@ -118,8 +118,14 @@ def supabase(monkeypatch):
 
 def user(**kwargs):
     now = datetime.now(UTC)
-    values = dict(id=USER_ID, app_metadata={}, user_metadata={}, aud="authenticated",
-                  created_at=now, confirmation_sent_at=now)
+    values = dict(
+        id=USER_ID,
+        app_metadata={},
+        user_metadata={},
+        aud="authenticated",
+        created_at=now,
+        confirmation_sent_at=now,
+    )
     values.update(kwargs)
     return User(**values)
 
@@ -149,17 +155,21 @@ def test_creation_timestamps(supabase):
     client.sign_up.return_value = SimpleNamespace(user=account, session=None)
     assert not provider.sign_up(EMAIL, PASSWORD).created
     assert not _created_by_this_call(user(confirmation_sent_at=None))
-    assert not _created_by_this_call(SimpleNamespace(created_at=None, confirmation_sent_at=None,
-                                                     email_confirmed_at=None))
+    assert not _created_by_this_call(
+        SimpleNamespace(created_at=None, confirmation_sent_at=None, email_confirmed_at=None)
+    )
 
 
-@pytest.mark.parametrize(("error", "expected"), [
-    (AuthWeakPasswordError("weak", 422, ["length"]), WeakPasswordError),
-    (AuthApiError("exists", 422, "user_already_exists"), EmailTakenError),
-    (AuthApiError("rate", 429, "over_email_send_rate_limit"), AuthRateLimitedError),
-    (AuthRetryableError("timeout", 0), AuthUnavailableError),
-    (AuthApiError("bad", 400, "email_address_invalid"), InvalidEmailError),
-])
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (AuthWeakPasswordError("weak", 422, ["length"]), WeakPasswordError),
+        (AuthApiError("exists", 422, "user_already_exists"), EmailTakenError),
+        (AuthApiError("rate", 429, "over_email_send_rate_limit"), AuthRateLimitedError),
+        (AuthRetryableError("timeout", 0), AuthUnavailableError),
+        (AuthApiError("bad", 400, "email_address_invalid"), InvalidEmailError),
+    ],
+)
 def test_supabase_signup_errors(supabase, error, expected):
     provider, client = supabase
     client.sign_up.side_effect = error
@@ -198,10 +208,13 @@ def test_supabase_verify_and_resend(supabase):
         provider.resend_signup_otp(EMAIL)
 
 
-@pytest.mark.parametrize(("code", "expected"), [
-    ("email_not_confirmed", EmailNotConfirmedError),
-    ("invalid_credentials", InvalidCredentialsError),
-])
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        ("email_not_confirmed", EmailNotConfirmedError),
+        ("invalid_credentials", InvalidCredentialsError),
+    ],
+)
 def test_supabase_sign_in_errors(supabase, code, expected):
     provider, client = supabase
     client.sign_in_with_password.side_effect = AuthApiError("error", 400, code)
@@ -209,9 +222,9 @@ def test_supabase_sign_in_errors(supabase, code, expected):
         provider.sign_in(EMAIL, PASSWORD)
 
 
-@pytest.mark.parametrize("error", [
-    AuthRetryableError("timeout", 0), AuthApiError("down", 500, "internal")
-])
+@pytest.mark.parametrize(
+    "error", [AuthRetryableError("timeout", 0), AuthApiError("down", 500, "internal")]
+)
 def test_verify_outage(supabase, error):
     provider, client = supabase
     client.verify_otp.side_effect = error

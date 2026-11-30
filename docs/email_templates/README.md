@@ -1,6 +1,6 @@
 # Email templates
 
-The two emails Supabase Auth sends for this app, and the Schedule reminder that the app sends itself. The two Auth emails show a 6-digit code that the user types into the app; neither has a link. Supabase can only use them when the project has its own SMTP server (see [README.md, Email](../../README.md#email)).
+The two emails Supabase Auth sends for this app, and the Schedule reminder that the app sends itself. The two Auth emails show a 6-digit code that the user types into the app; neither has a link. Supabase can only use them when the project has its own SMTP server (see [architecture.md, 11.3 Email](../../architecture.md#113-email)).
 
 | File | Supabase template | Subject |
 | --- | --- | --- |

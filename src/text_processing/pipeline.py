@@ -144,15 +144,9 @@ class ScriptGenerationPipeline:
         else:
             self.template_store = template_store
         self.moderator = moderator if moderator is not None else ContentModerator()
-        self.template_engine = (
-            template_engine if template_engine is not None else TemplateEngine()
-        )
-        self.llm_generator = (
-            llm_generator if llm_generator is not None else ScriptGenerator()
-        )
-        self.session_store = (
-            session_store if session_store is not None else chat_session_store
-        )
+        self.template_engine = template_engine if template_engine is not None else TemplateEngine()
+        self.llm_generator = llm_generator if llm_generator is not None else ScriptGenerator()
+        self.session_store = session_store if session_store is not None else chat_session_store
         self.max_cache_size = max_cache_size
         self.max_jobs_capacity = DEFAULT_SCRIPT_JOBS_CAPACITY
         self._jobs: OrderedDict[str, ScriptJobState] = OrderedDict()
@@ -437,11 +431,7 @@ class ScriptGenerationPipeline:
         # Stage 5 & 6: Route between Template Branch (6T) and Free-Topic LLM Branch (6L)
         self._update_job(job_id, "generating", 60, stage="generating")
         template_doc = None
-        if (
-            not force_free_topic
-            and request.category
-            and request.category.strip().lower() != "free"
-        ):
+        if not force_free_topic and request.category and request.category.strip().lower() != "free":
             template_doc = self.template_store.get(request.topic)
             if template_doc is not None:
                 cat_norm = request.category.strip().lower()
@@ -493,9 +483,7 @@ class ScriptGenerationPipeline:
                         template_doc, chunks=chunks or None, **kwargs
                     )
                 except TypeError:
-                    result = self.template_engine.fill_template(
-                        template_doc, chunks=chunks or None
-                    )
+                    result = self.template_engine.fill_template(template_doc, chunks=chunks or None)
 
             client = getattr(self.template_engine, "client", None)
             if client is None:

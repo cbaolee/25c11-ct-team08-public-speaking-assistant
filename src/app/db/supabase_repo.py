@@ -330,7 +330,9 @@ class SupabaseSessionRepo:
 
     def list_sessions(self, user_id: UUID, limit: int, cursor: str | None) -> list[SessionSummary]:
         query = (
-            self._table().select(SESSION_SUMMARY_COLUMNS).eq("user_id", str(user_id))
+            self._table()
+            .select(SESSION_SUMMARY_COLUMNS)
+            .eq("user_id", str(user_id))
             .neq("status", "insufficient_audio")
         )
         resp = _execute(_newest_page(query, limit, cursor))

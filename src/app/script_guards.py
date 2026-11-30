@@ -47,9 +47,7 @@ def reject_gibberish(*texts: str, has_file: bool) -> None:
 def reject_meaningless_file(chunks: list[DocumentChunk]) -> None:
     """Raise 422 `gibberish_input` when an uploaded file's extracted text is meaningless."""
     if chunks and is_meaningless_document(c.content for c in chunks):
-        raise ScriptGenerationError(
-            "gibberish_input", MEANINGLESS_FILE_MESSAGE, status_code=422
-        )
+        raise ScriptGenerationError("gibberish_input", MEANINGLESS_FILE_MESSAGE, status_code=422)
 
 
 class CategoryDecisionStore:
@@ -138,9 +136,7 @@ def _uses_template_of_category(
     )
 
 
-def _has_decision(
-    session: ChatSessionState, category: str, *, verified_only: bool = False
-) -> bool:
+def _has_decision(session: ChatSessionState, category: str, *, verified_only: bool = False) -> bool:
     """Whether a decision for `category` covers the current session content."""
     slug = normalize_category_slug(category)
     return slug is not None and category_decisions.covers(
@@ -206,8 +202,10 @@ def guard_category_suggest(
     Otherwise, and for a different new prompt sent with such a file, the first prompt, the new
     prompt and the session chunks are scored together.
     """
-    trusted_file = bool(file_chunks) and session is not None and _has_decision(
-        session, category, verified_only=True
+    trusted_file = (
+        bool(file_chunks)
+        and session is not None
+        and _has_decision(session, category, verified_only=True)
     )
     if trusted_file and prompt in ("", session.initial_prompt):
         return "verified"

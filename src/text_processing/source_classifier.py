@@ -41,9 +41,7 @@ SourceCategory = Literal["source_material", "editing_instruction", "casual_chat"
 ClassifierLayer = Literal["deterministic", "semantic", "fallback"]
 
 _MIN_WORDS = int(CONSTANTS["script"].get("source_classifier_min_words", 6))
-_SEMANTIC_MIN_SCORE = float(
-    CONSTANTS["script"].get("source_classifier_semantic_min_score", 0.38)
-)
+_SEMANTIC_MIN_SCORE = float(CONSTANTS["script"].get("source_classifier_semantic_min_score", 0.38))
 _SEMANTIC_MARGIN = float(CONSTANTS["script"].get("source_classifier_semantic_margin", 0.05))
 
 _AUTO_REGEN_PREFIX = "write a fresh variation of this speech"

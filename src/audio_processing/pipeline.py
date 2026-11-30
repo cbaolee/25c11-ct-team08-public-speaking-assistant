@@ -162,6 +162,7 @@ def evaluate_session(
     should_cancel: Callable[[], bool] | None = None,
 ) -> EvaluationResultV2:
     """Run the whole scoring flow into an EvaluationResultV2 (ADR-004)."""
+
     def start_stage(key: str) -> None:
         if should_cancel is not None and should_cancel():
             raise EvaluationCancelled()

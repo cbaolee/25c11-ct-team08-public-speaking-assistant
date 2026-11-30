@@ -174,9 +174,7 @@ def validate_event(payload: dict, now: datetime) -> dict[str, str]:
         local_now = now.astimezone(zone)
         if all_day:
             if start_date <= local_now.date():
-                errors["start"] = (
-                    "all_day_today" if start_date == local_now.date() else "past"
-                )
+                errors["start"] = "all_day_today" if start_date == local_now.date() else "past"
         else:
             try:
                 hour, minute = map(int, start_time.split(":"))
@@ -212,9 +210,7 @@ def validate_event(payload: dict, now: datetime) -> dict[str, str]:
     script = payload.get("script") or {}
     if script.get("kind") not in {"free", "saved", "ai"}:
         errors["script"] = "invalid"
-    if script.get("kind") == "saved" and (
-        not script.get("script_id") or not script.get("title")
-    ):
+    if script.get("kind") == "saved" and (not script.get("script_id") or not script.get("title")):
         errors["script"] = "saved_missing"
     if script.get("kind") == "ai":
         if payload.get("duration_min") is None:

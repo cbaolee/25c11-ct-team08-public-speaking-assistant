@@ -74,6 +74,7 @@ def compute_script_job_remaining_s(
     )
     return round(rem + eta_buffer_s, 1)
 
+
 DurationMinutes = Literal[5, 10, 15, 20]
 ScriptSource = Literal["template", "llm"]
 CitationStatus = Literal["cited", "uncited"]
@@ -111,8 +112,13 @@ class ScriptGenerationError(Exception):
     - 'output_invalid': Generated script failed post-validation after retries (HTTP 422)
     """
 
-    def __init__(self, error_code: str, message: str, status_code: int = 422,
-                 extra: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        error_code: str,
+        message: str,
+        status_code: int = 422,
+        extra: dict[str, Any] | None = None,
+    ) -> None:
         super().__init__(message)
         self.error_code = error_code
         self.message = message

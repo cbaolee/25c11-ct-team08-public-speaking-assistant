@@ -33,10 +33,15 @@ def _auth():
 
 
 def _account(client) -> dict:
-    client.post("/api/auth/signup", json={
-        "email": EMAIL, "password": OLD_PASSWORD, "target_accent": "American",
-        "consent_recording": True,
-    })
+    client.post(
+        "/api/auth/signup",
+        json={
+            "email": EMAIL,
+            "password": OLD_PASSWORD,
+            "target_accent": "American",
+            "consent_recording": True,
+        },
+    )
     client.post("/api/auth/verify-otp", json={"email": EMAIL, "token": TEST_OTP})
     login = client.post("/api/auth/login", json={"email": EMAIL, "password": OLD_PASSWORD})
     assert login.status_code == 200
@@ -156,16 +161,21 @@ def test_supabase_reset_sets_password_then_signs_out_everywhere():
             user=SimpleNamespace(id=str(user_id)), session=SimpleNamespace(access_token="acc")
         )
 
-    assert _supabase(admin, verify_otp).reset_password_with_otp(EMAIL, "123456", NEW_PASSWORD) \
+    assert (
+        _supabase(admin, verify_otp).reset_password_with_otp(EMAIL, "123456", NEW_PASSWORD)
         == user_id
+    )
     assert calls == [("password", str(user_id), NEW_PASSWORD), ("sign_out", "acc", "global")]
 
 
-@pytest.mark.parametrize(("code", "status", "expected"), [
-    ("otp_expired", 403, "OtpExpiredError"),
-    ("invalid_otp", 400, "OtpInvalidError"),
-    ("unexpected_failure", 500, "AuthUnavailableError"),
-])
+@pytest.mark.parametrize(
+    ("code", "status", "expected"),
+    [
+        ("otp_expired", 403, "OtpExpiredError"),
+        ("invalid_otp", 400, "OtpInvalidError"),
+        ("unexpected_failure", 500, "AuthUnavailableError"),
+    ],
+)
 def test_supabase_reset_maps_code_errors(code, status, expected):
     def verify_otp(params):
         raise AuthApiError("error", status, code)

@@ -41,9 +41,7 @@ _MULTIHOP_MIN_RETRIEVAL_SCORE = float(
 )
 _RETRIEVAL_MIN_SCORE = float(CONSTANTS["script"].get("retrieval_min_score", 0.25))
 _MAX_EXCERPT_CHARS = int(CONSTANTS["script"].get("citation_max_excerpt_chars", 180))
-_MAX_SOURCES_PER_SENTENCE = int(
-    CONSTANTS["script"].get("citation_max_sources_per_sentence", 5)
-)
+_MAX_SOURCES_PER_SENTENCE = int(CONSTANTS["script"].get("citation_max_sources_per_sentence", 5))
 
 _STOPWORDS = frozenset(
     {
@@ -726,10 +724,7 @@ def _verify_with_nli(
     eligible_cids: set[int] = {c.chunk_id for c in candidates}
     if emb_model is not None and not type(emb_model).__name__.startswith("Mock"):
         try:
-            if (
-                sentence_embeddings is not None
-                and len(sentence_embeddings) == len(sentences)
-            ):
+            if sentence_embeddings is not None and len(sentence_embeddings) == len(sentences):
                 s_vecs = sentence_embeddings
             else:
                 s_vecs = retriever._encode(emb_model, sentences)
@@ -773,26 +768,21 @@ def _verify_with_nli(
         sim_matrix = s_vecs @ c_mat.T
 
     # Determine per-sentence candidate indices to avoid scoring unrelated chunks across sentences.
-    use_per_sent_cids = (
-        sentence_candidate_cids is not None
-        and len(sentence_candidate_cids) == len(sentences)
+    use_per_sent_cids = sentence_candidate_cids is not None and len(sentence_candidate_cids) == len(
+        sentences
     )
     all_c_indices = list(range(len(candidates)))
     per_sent_c_indices: list[list[int]] = []
     for s_idx in range(len(sentences)):
         if use_per_sent_cids:
             allowed_ids = sentence_candidate_cids[s_idx]  # type: ignore[index]
-            c_indices = [
-                c_idx for c_idx, ch in enumerate(candidates) if ch.chunk_id in allowed_ids
-            ]
+            c_indices = [c_idx for c_idx, ch in enumerate(candidates) if ch.chunk_id in allowed_ids]
         elif sim_matrix is not None:
             # On direct multi-sentence calls, skip chunks unrelated to this sentence (sim < 0.20);
             # single-sentence calls keep all paragraph-eligible chunks.
             if len(sentences) > 1:
                 c_indices = [
-                    c_idx
-                    for c_idx in all_c_indices
-                    if float(sim_matrix[s_idx, c_idx]) >= 0.20
+                    c_idx for c_idx in all_c_indices if float(sim_matrix[s_idx, c_idx]) >= 0.20
                 ]
             else:
                 c_indices = all_c_indices
@@ -980,9 +970,7 @@ def _verify_with_nli(
                 and max_contra_by_cid[top1.chunk_id] < contradiction_max
                 and max_contra_by_cid[top2.chunk_id] < contradiction_max
             ):
-                combined_premise = (
-                    f"{chunk_texts[top1.chunk_id]}\n\n{chunk_texts[top2.chunk_id]}"
-                )
+                combined_premise = f"{chunk_texts[top1.chunk_id]}\n\n{chunk_texts[top2.chunk_id]}"
                 multihop_pairs.append((combined_premise, sent))
                 multihop_cands.append((s_idx, top1, top2))
 
@@ -1334,9 +1322,7 @@ def align_script_citations(
         else None
     )
     chunks_by_id = {c.chunk_id: c for c in chunks}
-    existing_by_para = {
-        c.paragraph: c for c in (existing_citations or []) if c.status == "cited"
-    }
+    existing_by_para = {c.paragraph: c for c in (existing_citations or []) if c.status == "cited"}
     candidate_min_score = min(_RETRIEVAL_MIN_SCORE, min_support_score)
     per_sent_min_score = min(0.20, candidate_min_score)
 

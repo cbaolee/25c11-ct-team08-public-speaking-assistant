@@ -18,7 +18,10 @@ from src.app.main import app
 
 EMAIL = "again@example.com"
 FIRST = {
-    "email": EMAIL, "password": "password-1", "target_accent": "American", "consent_recording": True
+    "email": EMAIL,
+    "password": "password-1",
+    "target_accent": "American",
+    "consent_recording": True,
 }
 SECOND = {
     "email": EMAIL,

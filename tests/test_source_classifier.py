@@ -92,7 +92,7 @@ class TestClassifyUserMessage:
                 "bacteria convert hydrogen sulfide into organic nutrients."
             ),
             "The Saola was discovered in 1992 in Vu Quang Nature Reserve in Vietnam.",
-            'A 2021 clinical trial ( Patel et al., 2021 ) measured a 34% drop in recovery time.',
+            "A 2021 clinical trial ( Patel et al., 2021 ) measured a 34% drop in recovery time.",
         ],
     )
     def test_clearly_citable_source_material_is_accepted(self, msg: str) -> None:
