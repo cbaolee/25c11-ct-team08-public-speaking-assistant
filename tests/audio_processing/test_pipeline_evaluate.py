@@ -214,7 +214,7 @@ def test_insufficient_low_voiced_ratio(run):
     r = run(
         segments=(SpeechSegment(0.0, 1.0),),
         duration=10.0,
-        stt_exc=AssertionError("STT không được gọi khi voiced thấp"),
+        stt_exc=AssertionError("STT must not be called when voiced is low"),
     )  # 10% voiced
     assert r.status == "insufficient_audio" and r.reason == "low_voiced_ratio"
     assert r.stt is None

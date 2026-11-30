@@ -67,14 +67,14 @@ def compare(actual, expected, path="$"):
     """Recursive compare; return a list of mismatch descriptions (empty = match)."""
     if isinstance(expected, dict):
         if not isinstance(actual, dict) or set(actual) != set(expected):
-            return [f"{path}: khoá lệch"]
+            return [f"{path}: keys differ"]
         diffs = []
         for k in expected:
             diffs += compare(actual[k], expected[k], f"{path}.{k}")
         return diffs
     if isinstance(expected, list):
         if not isinstance(actual, list) or len(actual) != len(expected):
-            return [f"{path}: độ dài lệch"]
+            return [f"{path}: lengths differ"]
         diffs = []
         for i, (a, e) in enumerate(zip(actual, expected, strict=True)):
             diffs += compare(a, e, f"{path}[{i}]")

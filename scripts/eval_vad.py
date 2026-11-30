@@ -205,19 +205,19 @@ def format_report(report: Report, params: VadParams) -> str:
     lines = [
         f"VAD: threshold={params.threshold} min_speech={params.min_speech_duration_ms}ms "
         f"min_silence={params.min_silence_duration_ms}ms pad={params.speech_pad_ms}ms",
-        f"Pause gán tay: {report.n_reference} (dài >= {report.min_pause_s}s: {report.n_reference_long})"
-        f" | VAD báo (>= {report.min_pause_s}s): {report.n_predicted}",
+        f"Hand-labelled pauses: {report.n_reference} (length >= {report.min_pause_s}s: {report.n_reference_long})"
+        f" | VAD reported (>= {report.min_pause_s}s): {report.n_predicted}",
         f"Recall    : {report.n_found_long}/{report.n_reference_long} = {_pct(report.recall)}",
         f"Precision : {report.n_matched}/{report.n_predicted} = {_pct(report.precision)}",
-        f"Sai số độ dài (VAD − tay): trung bình {_sec(report.mean_duration_error_s)}, "
-        f"tuyệt đối {_sec(report.mean_abs_duration_error_s)} (trên {report.n_matched} cặp khớp)",
-        f"Sai số điểm đầu {_sec(report.mean_start_error_s)}, điểm cuối {_sec(report.mean_end_error_s)}",
+        f"Length error (VAD − hand): mean {_sec(report.mean_duration_error_s)}, "
+        f"absolute {_sec(report.mean_abs_duration_error_s)} (over {report.n_matched} matched pairs)",
+        f"Start error {_sec(report.mean_start_error_s)}, end error {_sec(report.mean_end_error_s)}",
     ]
     if report.missed:
-        lines.append("Bỏ sót (nhãn tay dài, VAD không có):")
+        lines.append("Missed (long hand label, not found by VAD):")
         lines += [f"  {p.start_s:8.3f} → {p.end_s:8.3f}  ({p.duration_s:.3f}s)" for p in report.missed]
     if report.false_alarms:
-        lines.append("Báo thừa (VAD có, không khớp nhãn tay):")
+        lines.append("False alarms (found by VAD, matching no hand label):")
         lines += [f"  {p.start_s:8.3f} → {p.end_s:8.3f}  ({p.duration_s:.3f}s)" for p in report.false_alarms]
     return "\n".join(lines)
 
@@ -295,7 +295,7 @@ def clock(seconds: float) -> str:
     return f"{minutes}:{secs:02d}.{ms:03d}"
 
 
-PAUSE_BUCKETS = [("dưới 0.5s", 0.0, 0.5), ("0.5–1s", 0.5, 1.0), ("1–2s", 1.0, 2.0), ("từ 2s", 2.0, float("inf"))]
+PAUSE_BUCKETS = [("under 0.5s", 0.0, 0.5), ("0.5–1s", 0.5, 1.0), ("1–2s", 1.0, 2.0), ("2s and over", 2.0, float("inf"))]
 
 
 def format_overview(overview: Overview, params: VadParams, *, min_pause_s: float,
@@ -304,26 +304,26 @@ def format_overview(overview: Overview, params: VadParams, *, min_pause_s: float
     lines = [
         f"VAD: threshold={params.threshold} min_speech={params.min_speech_duration_ms}ms "
         f"min_silence={params.min_silence_duration_ms}ms pad={params.speech_pad_ms}ms",
-        f"Thời lượng {clock(overview.duration_s)} | {len(overview.segments)} đoạn nói | "
-        f"thời gian nói {overview.speech_s:.1f}s ({_pct(ratio)}) | "
-        f"pause >= {min_pause_s}s: {len(overview.pauses)} | khoảng ngắt ngắn hơn: {len(overview.short_gaps)}",
+        f"Length {clock(overview.duration_s)} | {len(overview.segments)} speech segments | "
+        f"speaking time {overview.speech_s:.1f}s ({_pct(ratio)}) | "
+        f"pause >= {min_pause_s}s: {len(overview.pauses)} | shorter gaps: {len(overview.short_gaps)}",
     ]
     if not overview.segments:
-        lines.append("Không phát hiện đoạn nói nào (file im lặng, hoặc tham số quá chặt).")
+        lines.append("No speech segment found (silent file, or parameters too strict).")
     if overview.pauses:
         counts = [sum(1 for p in overview.pauses if low <= p.duration_s < high)
                   for _, low, high in PAUSE_BUCKETS]
-        lines.append("Phân bố độ dài pause: " + ", ".join(
+        lines.append("Pause length distribution: " + ", ".join(
             f"{name}: {count}" for (name, _, _), count in zip(PAUSE_BUCKETS, counts)))
-        lines.append("Pause (được tính điểm):")
+        lines.append("Pauses (scored):")
         lines += [f"  {i:>3}. {clock(p.start_s):>9} → {clock(p.end_s):>9}  dài {p.duration_s:.3f}s"
                   for i, p in enumerate(overview.pauses, start=1)]
     if overview.short_gaps:
-        lines.append("Khoảng ngắt ngắn hơn ngưỡng (không tính điểm, chỉ để tham khảo):")
+        lines.append("Gaps shorter than the threshold (not scored, for reference only):")
         lines += [f"       {clock(p.start_s):>9} → {clock(p.end_s):>9}  dài {p.duration_s:.3f}s"
                   for p in overview.short_gaps]
     if show_segments:
-        lines.append("Đoạn nói:")
+        lines.append("Speech segments:")
         lines += [f"  {i:>3}. {clock(s.start_s):>9} → {clock(s.end_s):>9}  dài {s.duration_s:.3f}s"
                   for i, s in enumerate(overview.segments, start=1)]
     return "\n".join(lines)
@@ -385,29 +385,29 @@ def _int_list(text: str) -> list[int]:
 
 def build_parser() -> argparse.ArgumentParser:
     default = VadParams()
-    p = argparse.ArgumentParser(description="Xem pause do VAD tìm ra, hoặc so với nhãn gán tay từ Audacity.")
-    p.add_argument("audio", type=Path, help="file âm thanh (wav/webm/mp3/...)")
+    p = argparse.ArgumentParser(description="View pauses found by VAD, or compare them with hand labels from Audacity.")
+    p.add_argument("audio", type=Path, help="audio file (wav/webm/mp3/...)")
     p.add_argument("labels", type=Path, nargs="?",
-                   help="file nhãn Audacity (.txt). Bỏ trống để chạy chế độ xem nhanh")
-    p.add_argument("--tag", default="p", help="nhãn dùng cho pause trong file nhãn (mặc định: p)")
-    p.add_argument("--min-pause", type=float, default=0.35, help="ngưỡng pause (giây)")
-    p.add_argument("--min-iou", type=float, default=0.5, help="IoU tối thiểu để coi là khớp (có nhãn)")
+                   help="Audacity label file (.txt). Leave empty to run quick view mode")
+    p.add_argument("--tag", default="p", help="label used for pauses in the label file (default: p)")
+    p.add_argument("--min-pause", type=float, default=0.35, help="pause threshold (seconds)")
+    p.add_argument("--min-iou", type=float, default=0.5, help="minimum IoU to count as a match (with labels)")
     p.add_argument("--show-short", type=float, default=0.10,
-                   help="(xem nhanh) hiển thị thêm các khoảng ngắt từ ngần này giây trở lên")
-    p.add_argument("--segments", action="store_true", help="(xem nhanh) in cả danh sách đoạn nói")
+                   help="(quick view) also show gaps of at least this many seconds")
+    p.add_argument("--segments", action="store_true", help="(quick view) also print the list of speech segments")
     p.add_argument("--threshold", type=float, default=default.threshold)
     p.add_argument("--min-speech-ms", type=int, default=default.min_speech_duration_ms)
     p.add_argument("--min-silence-ms", type=int, default=default.min_silence_duration_ms)
     p.add_argument("--pad-ms", type=int, default=default.speech_pad_ms)
-    p.add_argument("--sweep", action="store_true", help="thử lưới tham số thay vì một bộ")
+    p.add_argument("--sweep", action="store_true", help="try a grid of parameters instead of one set")
     p.add_argument("--pads", type=_int_list, default=[0, 10, 30])
     p.add_argument("--silences", type=_int_list, default=[100, 150, 250])
     p.add_argument("--min-speeches", type=_int_list, default=[250])
     p.add_argument("--csv", type=Path,
-                   help="ghi CSV: bảng điền kết quả nghe (xem nhanh, một bộ tham số), "
-                        "hoặc bảng so sánh tham số (--sweep)")
+                   help="write CSV: a sheet to fill in listening results (quick view, one parameter set), "
+                        "or a parameter comparison table (--sweep)")
     p.add_argument("--export-labels", type=Path,
-                   help="ghi pause VAD ra file nhãn để nhập vào Audacity (không dùng với --sweep)")
+                   help="write VAD pauses to a label file to import into Audacity (not with --sweep)")
     return p
 
 
@@ -421,7 +421,7 @@ def _write_rows(path: Path, columns: list[str], rows: list[dict]) -> None:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.sweep and args.export_labels:
-        print("--export-labels không dùng cùng --sweep")
+        print("--export-labels cannot be used with --sweep")
         return 2
 
     reference = load_labels(args.labels, args.tag) if args.labels else None
@@ -433,7 +433,7 @@ def main(argv: list[str] | None = None) -> int:
             master = decode_to_master(args.audio, Path(tmp), max_seconds=MAX_SECONDS,
                                       cap_margin_s=CAP_MARGIN_S, timeout_s=DECODE_TIMEOUT_S)
         except AudioRejected as error:
-            print(f"Không giải mã được file: [{error.code}] {error.message}")
+            print(f"Could not decode the file: [{error.code}] {error.message}")
             return 2
         for warning in master.warnings:
             print(f"[ffmpeg] {warning}")
@@ -457,7 +457,7 @@ def main(argv: list[str] | None = None) -> int:
             print(format_overview_table(rows) if reference is None else format_table(rows))
             if args.csv:
                 _write_rows(args.csv, columns, rows)
-                print(f"Đã ghi {len(rows)} dòng vào {args.csv}")
+                print(f"Wrote {len(rows)} rows to {args.csv}")
             return 0
 
         if reference is None:
@@ -469,14 +469,14 @@ def main(argv: list[str] | None = None) -> int:
             predicted = overview.pauses
             if args.csv:
                 write_check_sheet(args.csv, overview)
-                print(f"Đã ghi bảng kiểm tra vào {args.csv}")
+                print(f"Wrote the check sheet to {args.csv}")
         else:
             report, predicted = run_once(master, reference, base,
                                          min_pause_s=args.min_pause, min_iou=args.min_iou)
             print(format_report(report, base))
         if args.export_labels:
             write_labels(args.export_labels, predicted)
-            print(f"Đã ghi {len(predicted)} nhãn vào {args.export_labels}")
+            print(f"Wrote {len(predicted)} labels to {args.export_labels}")
     return 0
 
 

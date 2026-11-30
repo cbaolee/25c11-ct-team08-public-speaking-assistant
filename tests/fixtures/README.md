@@ -1,20 +1,20 @@
-# Fixture hợp đồng EvaluationResultV2
+# EvaluationResultV2 contract fixtures
 
-**DỮ LIỆU TỔNG HỢP, KHÔNG PHẢI KẾT QUẢ ĐO.** Không có audio thật, không có số đo.
+**SYNTHETIC DATA, NOT MEASURED RESULTS.** No real audio, no measurements.
 
-Nguồn: fixture `run` trong `tests/audio_processing/test_pipeline_evaluate.py` với STT, VAD,
-F0 và độ to giả. Các file là `EvaluationResultV2.model_dump(mode="json")` (ADR-004).
+Source: the `run` fixture in `tests/audio_processing/test_pipeline_evaluate.py` with fake STT, VAD,
+F0 and loudness. The files are `EvaluationResultV2.model_dump(mode="json")` (ADR-004).
 
-| File | Ca |
+| File | Case |
 |---|---|
-| `evaluation_ok.json` | Ca ok mặc định của `run` (đọc đúng kịch bản, không lỗi) |
-| `evaluation_ok_mixed.json` | Ca ok có `sub`, `del`, `ins`, `near_miss`, một filler STT, pause `hesitation` và `forgot_word`, contour/loudness có cả số lẫn `null` |
+| `evaluation_ok.json` | Default ok case of `run` (script read correctly, no errors) |
+| `evaluation_ok_mixed.json` | Ok case with `sub`, `del`, `ins`, `near_miss`, one STT filler, `hesitation` and `forgot_word` pauses, contour/loudness with both numbers and `null` |
 | `evaluation_insufficient.json` | `insufficient_audio`, `reason = low_voiced_ratio` |
 
-Sinh lại (sau khi đổi hợp đồng, rồi xem diff):
+Regenerate (after changing the contract, then review the diff):
 
 ```
 UPDATE_FIXTURES=1 uv run pytest -q tests/audio_processing/test_contract_fixture.py
 ```
 
-Test JS (`mapResult`, giai đoạn E4) đọc các file này làm đầu vào.
+The JS tests (`mapResult`, phase E4) read these files as input.
