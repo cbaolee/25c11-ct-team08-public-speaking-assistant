@@ -38,6 +38,7 @@ An AI coach for English learners: turn your own material into a presentation scr
 | **Saved Scripts** | Keep up to 10 named scripts and edit them. |
 | **Schedule** | Plan practice sessions on a month or week calendar, one-off or repeating. Check in when a session opens, get one reminder email before it, and see today's sessions and your weekly streak on Home. |
 | **Account & Profile** | Sign up with email code, reset a forgotten password, set display name, accent, avatar, microphone and reading speed. |
+| **Fast and safe saving** | The app opens on the first screen while the rest loads, and a reload draws Home from your browser at once. Saves, renames and deletes show at once and keep trying in the background, recordings are kept until they reach the server, and an edit made elsewhere is never overwritten without asking. |
 
 ## Tech Stack
 
@@ -117,7 +118,7 @@ Code layout, data model and design decisions: [architecture.md](architecture.md)
 | Document | Content |
 | --- | --- |
 | [Architecture](architecture.md) | Parts, pipelines, data, security, configuration, operations |
-| [Decision records](docs/adr/) | ADR-001 … ADR-018 |
+| [Decision records](docs/adr/) | ADR-001 … ADR-021 (ADR-019 is reserved) |
 | [Technical challenge analysis](docs/challenge_analysis.md) | The three technical challenges and how they are solved |
 | [Naming conventions](docs/conventions/naming_conventions.md) | Code, branch, commit and PR names |
 | [Naming glossary](docs/conventions/naming_glossary.md) | Names of UI parts |

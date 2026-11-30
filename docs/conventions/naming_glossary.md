@@ -36,15 +36,20 @@ Mục đích: chỉ Tường Vi và AI của Tường Vi gọi đúng một tên
 | **Generating Modal**   | (Schedule) Popup "Preparing your script" khi check in với AI script: tiến độ của job `/api/generate-script`, nút Cancel (huỷ poll, không cache, chưa bắt đầu check-in), Try again khi lỗi. Topic chọn ngẫu nhiên theo Category và Length (`pickTopic`); bản sinh lưu ở **AI Script Cache** `psa.schedule.ai.v1.<user id>` theo key buổi, dọn khi done, khi cửa sổ đóng, khi đăng xuất hoặc xoá tài khoản |
 | **Script Reader**      | Xem nội dung script (bấm vào thẻ script trong chat hoặc trong Saved Scripts). Nút Edit sửa tên và nội dung ngay trong popup, nút Save, Close và nút **⋯** mở **Reader Menu** (Save script / Copy / Download / Practice) |
 | **Evaluating Overlay** | Màn hình chờ chấm điểm, có nút Cancel |
-| **Eval Dock**          | Thẻ nhỏ góc trên bên phải (dưới top bar) khi chấm điểm chạy nền: thanh tiến độ và số %. Bấm vào thì thẻ rộng sang trái, hiện các bước đã/chưa chấm và nút Cancel |
+| **Eval Dock**          | Thẻ nhỏ góc trên bên phải (dưới top bar) khi chấm điểm chạy nền: thanh tiến độ và số %. Bấm vào thì thẻ rộng sang trái, hiện các bước đã/chưa chấm và nút Cancel. Khi job còn chờ trong hàng của server thì số % đổi thành **Queue Position** "Waiting · #n in line" (cả ở Evaluating Overlay; ADR-021) |
 | **Error Dialog**       | Báo lỗi, có nút Retry |
-| **Baseline Gate**      | Bắt ghi âm giọng mẫu trước khi dùng app (nút Log out hoặc bắt đầu ghi) |
-| **Baseline Recorder**  | Ghi lại giọng mẫu, mở từ Profile (nút Record again) |
+| **Baseline Gate**      | Bắt ghi âm giọng mẫu trước khi dùng app (nút Log out hoặc bắt đầu ghi). Gửi lỗi vì mạng hoặc server thì giữ bản ghi và nút chính thành **Try again** (gửi lại đúng bản đó, cả sau F5) |
+| **Baseline Recorder**  | Ghi lại giọng mẫu, mở từ Profile (nút Record again). Có **Try again** như Baseline Gate |
 | **Component Detail**   | Giải thích chi tiết một thành phần điểm, 4 tab A / F / P / S |
 | **Word Coach**         | Popup nhỏ mở khi bấm một từ sai, gần đúng hoặc thiếu trong Transcript View: nghe mẫu, nói lại từ hoặc câu đó và nhận kết quả (`word_coach.js`, `POST /api/practice/retry`) |
-| **App Loader**         | Màn chờ toàn trang "Loading your practice…": sau khi đăng nhập đúng (rõ dần từ Busy Overlay) hoặc khi tải lại trang đang đăng nhập, tới khi Home sẵn sàng |
-| **Busy Overlay**       | Lớp chờ khi đang làm một việc (ví dụ lưu, xoá, "Logging in…" lúc kiểm tra mật khẩu), có dòng chữ trạng thái |
-| **Toast**              | Thông báo ngắn tự ẩn ở góc màn hình |
+| **App Loader**         | Màn chờ toàn trang "Loading your practice…": sau khi đăng nhập đúng (rõ dần từ Busy Overlay) chỉ chờ profile, trang history đầu tiên và font; phần còn lại tải ngầm và hiện **Skeleton**. Khi tải lại trang (F5) có **Local Cache** của user thì chỉ hiện lúc đọc cache rồi vẽ Home ngay |
+| **Busy Overlay**       | Lớp chờ có dòng chữ trạng thái, chỉ dùng khi phải chờ server trả lời mới làm tiếp được: đăng nhập, đăng ký và xác minh mã ("Logging in…"), gửi mã và đặt lại hoặc đổi mật khẩu, đổi hoặc xoá avatar, Use this script (kiểm tra an toàn), lưu script mới và sửa nội dung script (server kiểm duyệt trước), mở một Saved Script, nghe lại baseline, mở Report lần đầu. Xoá và đổi tên script, xoá session, sửa profile và cài đặt tốc độ đọc không dùng nữa (Optimistic UI, ADR-020) |
+| **Toast**              | Thông báo ngắn tự ẩn ở góc màn hình. Cũng báo khi một thay đổi bị server từ chối và đã được hoàn tác ("Could not save your change, so it was undone.") |
+| **Skeleton**           | Khung xám nhấp nháy giữ chỗ cho phần đang tải ngầm (baseline ở Profile, danh sách Saved Scripts) |
+| **Write Queue Notice** | Viên nhỏ góc dưới bên trái "Saving… n more waiting" khi có hơn `max_parallel_writes` lệnh ghi cùng lúc (`write_queue.js`) |
+| **Conflict Dialog**    | Confirm Dialog "Changed somewhere else" khi server trả 409 `version_conflict`: nút **Keep mine** (gửi lại bản của mình) và **Keep the other one** (`chooseVersion` trong `sync.js`) |
+| **Pending Recording Dialog** | Confirm Dialog "A recording was not scored" sau đăng nhập hoặc F5 khi còn bản ghi Evaluate chưa gửi được: **Send again** / **Delete it** |
+| **Local Cache**        | IndexedDB `psa-cache` theo user (`local_cache.js`): dữ liệu Home, chi tiết Report, **Outbox** (lệnh ghi chưa có trả lời, `outbox.js`), bản ghi chưa upload. Dọn khi đăng xuất hoặc xoá tài khoản |
 | **Tooltip**            | Chú thích nhỏ hiện giá trị khi rê chuột lên biểu đồ |
 
 ## 3. Mã lỗi tài khoản
