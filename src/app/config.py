@@ -205,6 +205,12 @@ class Settings(BaseSettings):
     )
     app_env: str = "dev"
     schedule_cron_secret: str = ""
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    app_url: str = ""
 
     # Moderation Layer 2 (Ollama / OpenAI-compatible Llama-Guard endpoint)
     ollama_host: str = ""
@@ -248,6 +254,11 @@ class Settings(BaseSettings):
         if isinstance(value, (list, tuple)):
             return [str(k).strip() for k in value if str(k).strip()]
         return value
+
+    @field_validator("smtp_port", mode="before")
+    @classmethod
+    def _default_smtp_port(cls, value: object) -> object:
+        return 587 if value == "" else value
 
     @field_validator("supabase_url")
     @classmethod
