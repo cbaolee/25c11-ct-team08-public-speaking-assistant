@@ -119,7 +119,10 @@ export function userName(displayName, email) {
 }
 /* GET /api/profile -> S.user / S.profile / S.consent (the profile row is made at sign up). */
 export function applyProfile(p) {
-  S.user = { id: p.id, email: p.email, name: userName(p.display_name, p.email) };
+  const user = { id: p.id, email: p.email, name: userName(p.display_name, p.email) };
+  // Same account (a profile reload, a conflict answer): change the object in place. Background
+  // loads compare S.user with the object they started with, so a new one would drop their results.
+  if (S.user && S.user.id === p.id) Object.assign(S.user, user); else S.user = user;
   S.profile = { displayName: p.display_name || null, gender: p.gender || null, age: p.age != null ? p.age : null, accent: p.target_accent };
   S.profile.emailReminders = p.preferences?.email_reminders !== false;
   S.profile.version = Number.isInteger(p.version) ? p.version : 1;   // sent back in If-Match (profile_modal.js)
