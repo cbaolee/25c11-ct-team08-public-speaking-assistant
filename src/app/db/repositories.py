@@ -4,6 +4,7 @@ from uuid import UUID
 
 from src.app.db.models import (
     BaselineRow,
+    IdempotencyRecord,
     NewBaseline,
     NewScheduleEvent,
     NewScript,
@@ -120,6 +121,20 @@ class RateLimitRepo(Protocol):
     # Seconds until the current window of (bucket, key) ends, from 1 to window_s; window_s when
     # nothing is known about the window. Read only: it never counts a hit.
     def retry_after_s(self, bucket: str, key: str, window_s: int) -> int: ...
+
+
+# public.idempotency_keys on the core project (0015). A write sent again with the same key gets
+# the first answer back instead of running twice.
+class IdempotencyRepo(Protocol):
+    # Store (user_id, key) as "pending" and return None when the key is new. When the key is
+    # already stored, change nothing and return that row (pending or done).
+    def claim(self, user_id: UUID, key: str, request_hash: str) -> IdempotencyRecord | None: ...
+
+    # Keep the answer of a finished request: status becomes "done".
+    def complete(self, user_id: UUID, key: str, response_status: int, response: Any) -> None: ...
+
+    # Forget a pending key whose request failed before it changed anything, so a retry runs.
+    def release(self, user_id: UUID, key: str) -> None: ...
 
 
 # Schedule tables on the core project (ADR-016). The repo only stores and reads: the rules
