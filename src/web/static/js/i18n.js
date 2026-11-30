@@ -249,7 +249,7 @@ export const TEXT = {
 
   eval: {
     stages: { upload: 'Upload', decode: 'Decode audio', vad: 'Find speech', stt: 'Transcribe', align: 'Match words', fluency: 'Pace and pauses', pitch: 'Pitch and loudness', semantic: 'Meaning match', save: 'Save' },
-    percentLabel: '{n}% done', stepSkipped: 'Skipped', estimateNote: 'Transcription progress is estimated.',
+    percentLabel: '{n}% done', waiting: 'Waiting · #{n} in line',stepSkipped: 'Skipped', estimateNote: 'Transcription progress is estimated.',
     title: 'Analysing your recording',
     bgT: 'Your evaluation keeps running', bgD: 'You can keep using the app. Practice and recording open again when your report is ready. The progress card at the top right shows how far it is.',
     dockLabel: 'Evaluating',

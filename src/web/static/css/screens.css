@@ -882,6 +882,7 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 .ev-dock-label { font-weight: 600; font-size: 14px; }
 .ev-dock .ev-track { display: block; }
 .ev-dock-pct { font: 600 18px/1 var(--serif); font-variant-numeric: tabular-nums; }
+.ev-dock.is-waiting .ev-dock-pct { font-size: 13px; white-space: nowrap; }   /* "Waiting · #n in line" */
 .ev-dock-body { padding: 0 14px 12px; }
 .ev-dock-body .ev-steps { margin: 4px 0 10px; font-size: 14px; }
 .ev-dock-body .actions { justify-content: flex-end; margin-top: 0; }
