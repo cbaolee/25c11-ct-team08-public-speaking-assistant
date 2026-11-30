@@ -9,6 +9,7 @@
 /* Guide TOC: big headings sit at the left edge, the parts of "How to use this app" are indented a little */
 .g-toc a.g-toc-top { font-weight: 700; }
 .g-toc a.g-toc-sub { margin-left: 14px; font-weight: 500; }
+.g-toc-fb { margin-top: 6px; border-top: 1px solid rgba(255,255,255,.12); border-radius: 0 0 8px 8px !important; padding-top: 13px !important; }
 .g-body, .g-features { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .g-kicker { font: 700 12px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
 
@@ -72,6 +73,63 @@
 .g-dots button[aria-selected="true"] span { width: 26px; background: var(--accent); }
 .g-dots button:focus-visible { outline: 2px solid var(--accent); border-radius: 6px; }
 
+/* team + feedback */
+.g-team { padding: 28px; }
+.g-team h2 { font-family: var(--serif); font-size: 24px; font-weight: 600; line-height: 1.2; margin-bottom: 8px; }
+.fb-form { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; max-width: 680px; }
+.fb-form label { font: 600 14px var(--sans); margin-top: 4px; }
+.fb-form textarea { min-height: 130px; resize: vertical; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); font: 400 15px/1.5 var(--sans); color: var(--ink); background: var(--surface); }
+.fb-form textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.fb-form textarea[aria-invalid="true"] { border-color: var(--bad); }
+.fb-meta { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); }
+.fb-ctx { display: inline-flex; gap: 4px; align-items: center; }
+.fb-ctx::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.fb-count { font-variant-numeric: tabular-nums; }
+.fb-submit { margin-top: 6px; }
+#fbModal .box { max-width: 520px; }
+#fbModal .fb-form { margin-top: 12px; }
+#fbModal .fb-form label.fb-attach { display: flex; align-items: center; gap: 8px; font: 400 14px var(--sans); margin-top: 0; }
+#fbModal .fb-attach[hidden] { display: none; }
+/* Send button while the report is on its way: locked, with a small spinner before the text */
+.fb-form button.is-loading { display: inline-flex; align-items: center; gap: 8px; cursor: progress; }
+.fb-form button.is-loading::before { content: ''; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: fb-spin .8s linear infinite; }
+@keyframes fb-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .fb-form button.is-loading::before { animation-duration: 2.4s; } }
+
+/* Feedback Button: the small flag in the corner (right of Delete all) */
+.fb-actions, .composer .saved-head, .composer .saved-head .fb-actions { gap: 8px; align-items: center; flex-wrap: nowrap; }   /* .composer .row ends rows at the bottom; the Saved Menu head stays centred */
+.fb-btn { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; transition: color .15s, border-color .15s, background .15s, transform .15s; }
+.fb-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.fb-btn:hover { color: var(--bad); border-color: var(--bad); background: var(--bad-soft); transform: rotate(-8deg); }
+.fb-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Report Flag in the top right corner of a Home box (guide.js addFlag) */
+.has-fb-corner { position: relative; }
+.fb-btn.fb-corner { position: absolute; top: 12px; right: 12px; z-index: 2; }
+/* Composer: one line at the top right, Show my scripts, then the flag, then the Composer Fold. The row
+   always keeps the fold's room (components.css), so the first two never move when the fold shows. */
+.composer .fb-btn.composer-fb { width: 30px; height: 30px; flex: none; align-self: center; }
+/* Voice Input box in Practice: the flag sits in its top right corner, outside the grid */
+#pStep2:not(.prwork.split *) { position: relative; }   /* in the split view the box is sticky, which holds the flag too */
+#pStep2 .fb-btn.voice-fb { top: 12px; right: 12px; }
+#pStep2:not(.prwork.split *) .fb-btn.voice-fb { top: 0; right: 0; }
+@media (max-width: 900px) { .prwork.split #pStep2 { position: relative; } }
+/* Schedule: the flag ends the toolbar row (right column), the same in Week View and Month View */
+#screenSchedule .sch-fb { grid-column: 3; grid-row: 1; justify-self: end; }
+@media (max-width: 720px) { #screenSchedule .sch-fb { grid-column: 1; justify-self: end; } }   /* one column: same row as the view switch, at the right */
+/* Settings Modal: a detail pane's padding is on its scroll box, so its flag sits at the section's own corner */
+#settingsDetail > section > .fb-corner { top: 0; right: 0; }
+/* Component Detail scrolls inside its window: the flag sticks to the top right corner for every tab */
+#componentDetail .box > .fb-btn.fb-corner { position: sticky; top: 0; float: right; margin: -6px -8px 0 12px; }
+/* Practice, Text Picker: Use this script ends where Generate a script ends (the flag, 34px + 8px gap, is after it) */
+#pStep1Go #useScript { margin-right: 42px; }
+/* Assistant messages with buttons (guide.js flagChoiceBubbles): a smaller flag beside the "Assistant" line */
+.bubble.ai > .fb-btn.fb-corner { top: 8px; right: 8px; width: 28px; height: 28px; }
+.bubble.ai.has-fb-corner { padding-right: 44px; }
+#scriptReader .reader-tools .fb-btn { flex: none; align-self: center; }
+.sch-title .sch-title-fb { margin-left: auto; flex: none; }   /* Schedule popups: the flag ends the title row */
+.has-fb-corner > h2:first-of-type, .has-fb-corner > h3:first-of-type, .has-fb-corner > .sch-today-head,
+.has-fb-corner > h3:first-of-type + .cap { padding-right: 44px; }   /* a short heading: the caption under it reaches the flag too */
+
 @media (max-width: 1100px) {
   .g-slide { grid-template-columns: 1fr; }
   .g-cap { border-left: 0; border-top: 1px solid rgba(255,255,255,.08); padding: 18px 20px 30px; }
@@ -92,7 +150,7 @@
   padding: 4px max(16px, calc((100vw - 12px - 1120px) / 2)) 36px; }   /* 12px: the app's scrollbar. The content keeps one width (1120px, centred) and only the ivory band follows the window, so the Home folder's picture of this page fits any wide window */
 #screenGuide .g-band { margin: 0; padding: 40px 16px 28px; text-align: center; font-size: clamp(24px, 2.4vw, 30px); color: var(--app-ink); }
 #screenGuide .g-features { gap: 0; }
-#screenGuide .g-feat.panel { background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 30px 0 22px; }
+#screenGuide .g-feat.panel, #screenGuide .g-team.panel { background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 30px 0 22px; }
 #screenGuide .g-feat + .g-feat { border-top: 1px solid var(--line); }
 /* menu button (three lines) on the left edge; hovering it, or tabbing into it, slides the TOC out */
 .g-menu { position: fixed; left: 0; top: calc(var(--hh) + 16px); z-index: 40; }
@@ -145,4 +203,6 @@
 #screenGuide .g-band-sub { margin-top: 6px; font: 500 15px var(--sans); color: var(--app-ink); opacity: .75; }
 /* the line above the Feedback Form: bigger than a note, centred, on a soft band */
 /* the line above the Feedback Form reads like a walkthrough heading (.g-feat-head h2), at the left */
+.g-team-lead { margin: 0; font-family: var(--serif); font-size: 26px; font-weight: 600; line-height: 1.3; color: var(--ink); text-align: left; }
 /* the line and the form share one centred column; the line's text starts at the left */
+#screenGuide .g-team .g-team-lead, #screenGuide .g-team .fb-form { width: min(100%, 760px); max-width: none; margin-inline: auto; }

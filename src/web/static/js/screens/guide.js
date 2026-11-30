@@ -1,9 +1,11 @@
-/* Guide screen: one Feature Carousel per part of the app and a Guide TOC.
+/* Guide screen: one Feature Carousel per part of the app, a Guide TOC, and the Feedback Form at the end.
    Every slide shows copies of app parts drawn with sample data (guide_snapshots.js), plus a looping finger
    that shows what to do. The copies live in a shadow root that uses the app's own CSS, so they look the
    same and their ids never clash with the real page. Every user sees the same pictures. */
 import { GUIDE_SNAPSHOTS } from '../guide_snapshots.js';
+import { T } from '../i18n.js';
 import { RENDER, S } from '../state.js';
+import { initFeedbackForms, openReport as openFeedbackModal, showGuideContext } from '../modals/feedback_form.js';
 import { endLeaving, go } from '../nav.js';
 import { $, $$ } from '../utils.js';
 
@@ -634,6 +636,7 @@ function releaseMenu() {
 }
 RENDER.guide = function () {
   if (!flying) slideMenuIn();   // after a paper flight it comes in when the flight ends
+  showGuideContext();
   if (!guideBuilt) buildGuide();
 };
 
@@ -651,3 +654,81 @@ window.addEventListener('scroll', () => {
   $$('.g-feat, .g-part').forEach(s => { if (s.getBoundingClientRect().top < window.innerHeight * 0.4) cur = s.id; });
   $$('.g-toc a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + cur));
 }, { passive: true });
+
+/* ---------- 6. Feedback Form and Report Modal (modals/feedback_form.js) ---------- */
+initFeedbackForms();
+/* The Report Modal offers to attach the open report's session_id or the open script's name (not ticked by default) */
+function openReport(where) {
+  const sc = S.readerScript;
+  if (where.startsWith('Report') && S.currentSession) openFeedbackModal(where, { sessionId: S.currentSession.id });
+  else if (where.startsWith('Script Reader') && sc) openFeedbackModal(where, { scriptTitle: sc.cardName || sc.title });
+  else openFeedbackModal(where);
+}
+$('#histFbBtn').addEventListener('click', () => openReport('Home › History'));
+$('#pickerFbBtn').addEventListener('click', () => openReport('Practice › Text Picker'));
+$('#voiceFbBtn').addEventListener('click', () => openReport('Practice › Voice Input'));
+$('#schFbBtn').addEventListener('click', () => openReport('Schedule'));
+/* Script Reader: view or edit mode, both from the Script Studio and from Saved Scripts */
+$('#readerFbBtn').addEventListener('click', () => openReport('Script Reader' + ($('#mrSave').hidden ? '' : ' › Edit')));
+$('#savedMenuFbBtn').addEventListener('click', () => openReport('Script Studio › Saved Menu'));
+$('#composerFbBtn').addEventListener('click', () => openReport('Script Studio › Composer'));
+
+/* Report Flag in the top right corner of every other Home box. Some boxes are drawn again by their
+   screen code (innerHTML), so the flag is put back each time it goes missing. */
+const FLAG_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>';
+function boxName(box, where, fixed) {
+  const h = $('h2, h3', box), name = (typeof fixed === 'function' ? fixed() : fixed) || (h && h.textContent.trim());
+  return name && name !== where ? where + ' › ' + name : where;
+}
+/* fixed: a set box name, for boxes whose first heading is not their name (Report Overview: the verdict) */
+function addFlag(box, where, fixed) {
+  where = where || 'Home';
+  if ($(':scope > .fb-corner', box)) return;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'fb-btn fb-corner'; b.title = T('feedback.flag'); b.innerHTML = FLAG_SVG;
+  b.addEventListener('click', e => { e.stopPropagation(); openReport(boxName(box, where, fixed)); });
+  const label = () => b.setAttribute('aria-label', T('feedback.flagWith', { name: boxName(box, where, fixed) }));   // headings get their text later (i18n)
+  ['focus', 'mouseenter'].forEach(ev => b.addEventListener(ev, label));
+  label(); requestAnimationFrame(label);
+  box.classList.add('has-fb-corner');
+  box.append(b);
+}
+$$('#schTodayPanel, #latestPanel, #screenHome .chartbox').forEach(box => {
+  addFlag(box);
+  new MutationObserver(() => addFlag(box)).observe(box, { childList: true });
+});
+addFlag($('#screenProfile .profile-card'), 'Profile');
+/* Schedule popups: Day Drawer (the day's sessions) and the practice event form (new or edit) */
+[['#schDayDrawer', () => 'Schedule › Day Drawer'], ['#schEventModal', () => 'Schedule › ' + $('#schEventTitle').textContent.trim()]].forEach(([sel, where]) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'fb-btn sch-title-fb'; b.title = T('feedback.flag'); b.innerHTML = FLAG_SVG;
+  b.setAttribute('aria-label', T('feedback.flagWindow'));
+  b.addEventListener('click', () => openReport(where()));
+  $(sel + ' .sch-title').append(b);
+});
+/* Script Studio: every Assistant message that has buttons to choose from (Script Bubble, template
+   choices, Generate, Retry) gets a flag. Bubbles are added and redrawn all the time, so the feed is watched. */
+const chatFeed = $('#chatFeed');
+function flagChoiceBubbles() {
+  $$('.bubble.ai', chatFeed).forEach(b => {
+    if (!$('button:not(.fb-corner)', b)) return;
+    addFlag(b, 'Script Studio', () => ($('.fcard', b) ? 'Script Bubble' : 'Assistant message'));
+  });
+}
+if (chatFeed) { flagChoiceBubbles(); new MutationObserver(flagChoiceBubbles).observe(chatFeed, { childList: true, subtree: true }); }
+/* Report: Overview (with the Coach Bubble), Key Numbers, Score Card, and the Report State that replaces
+   them when the audio could not be scored. RENDER.report draws them again for each session. */
+addFlag($('#volBox .chartbox'), 'Report');
+/* Component Detail: one flag on the window's corner, the same for every tab; it names the open tab */
+addFlag($('#componentDetail .box'), 'Report', () => {
+  const tab = $('#mpartTabs [aria-selected="true"]');
+  return 'Component Detail' + (tab ? ' › ' + tab.textContent.trim() : '');
+});
+$('#componentDetail .box').prepend($('#componentDetail .box > .fb-corner'));   // first, so it can stick to the top while the window scrolls
+[['#repOverview', 'Overview'], ['#repKeyNumbers', 'Key Numbers'], ['#repScoreCard', 'Score Card'], ['#repState', 'Report State']].forEach(([sel, name]) => {
+  const box = $(sel);
+  addFlag(box, 'Report', name);
+  new MutationObserver(() => addFlag(box, 'Report', name)).observe(box, { childList: true });
+});
+/* Settings Modal: the list and each detail pane have their own flag, so it slides with its pane */
+$$('#settingsList, #settingsDetail > section').forEach(pane => addFlag(pane, 'Settings'));

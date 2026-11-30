@@ -228,7 +228,7 @@
     <section class="panel hist" id="histSection" aria-labelledby="histH">
       <div class="row between">
         <h2 id="histH" data-t="history.title"></h2>
-        <div class="row fb-actions"><button class="btn btn-danger-ghost btn-sm" type="button" id="delAll" data-t="history.deleteAll"></button></div>
+        <div class="row fb-actions"><button class="btn btn-danger-ghost btn-sm" type="button" id="delAll" data-t="history.deleteAll"></button><button class="fb-btn" type="button" id="histFbBtn" aria-label="Report a problem with History" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button></div>
       </div>
       <p class="note" data-t="history.sub"></p>
       <div class="tablewrap">
@@ -260,12 +260,12 @@
         <div class="studio-saved">
           <button class="csel-btn studio-saved-btn" type="button" id="studioSavedButton" aria-expanded="false" aria-controls="studioSavedMenu"><span class="v" data-t="saved.showMine"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
           <div class="studio-saved-menu" id="studioSavedMenu" hidden>
-            <div class="row between saved-head"><strong id="studioSavedTitle" data-t="saved.title"></strong><span class="row fb-actions"><span class="pill num" id="studioSavedCount"></span></span></div>
+            <div class="row between saved-head"><strong id="studioSavedTitle" data-t="saved.title"></strong><span class="row fb-actions"><span class="pill num" id="studioSavedCount"></span><button class="fb-btn" type="button" id="savedMenuFbBtn" aria-label="Report a problem with Saved Scripts" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button></span></div>
             <ul class="saved-list" id="studioSavedList" aria-labelledby="studioSavedTitle"></ul>
             <p class="note saved-empty" id="studioSavedEmpty" data-t="saved.empty" hidden></p>
           </div>
         </div>
-       
+        <button class="fb-btn composer-fb" type="button" id="composerFbBtn" aria-label="Report a problem with the Composer" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button>
         <button class="composer-fold" type="button" id="composerFold" aria-controls="composerInput" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
       </div>
       <div class="row">
@@ -298,7 +298,7 @@
           <button type="button" role="tab" id="pickerSampleTab" data-src="sample" data-t="practice.tabSample"></button>
           <button type="button" role="tab" id="pickerOwnTab" data-src="own" data-t="practice.tabOwn"></button>
         </div>
-        <div class="row fb-actions"><button class="btn" type="button" id="goScript" data-t="practice.makeScript"></button></div>
+        <div class="row fb-actions"><button class="btn" type="button" id="goScript" data-t="practice.makeScript"></button><button class="fb-btn" type="button" id="pickerFbBtn" aria-label="Report a problem with the Text Picker" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button></div>
       </div>
       <div id="scriptCheckBanner" class="sc-banner" role="alert" tabindex="-1" hidden></div>
       <p id="scriptCheckStatus" class="sc-status" role="status" aria-live="polite"></p>
@@ -334,7 +334,7 @@
     <div class="prwork" id="practiceWork">
     <div id="pStep2" class="prbar" hidden>
       <div id="basicCheckNotice" class="sc-notice" role="status" hidden></div>
-     
+      <button class="fb-btn fb-corner voice-fb" type="button" id="voiceFbBtn" aria-label="Report a problem with Voice Input" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button>
       <div class="seg" role="tablist" data-t-aria="practice.voiceTitle" data-tab-static>
         <button type="button" role="tab" id="voiceRecordTab" aria-selected="true" data-t="practice.tabRec"></button>
         <button type="button" role="tab" id="voiceUploadTab" aria-selected="false" data-t="practice.tabUp"></button>
@@ -408,7 +408,7 @@
   <div class="head"><div class="sch-title"><h1 id="schHeading" tabindex="-1" data-t="schedule.title"></h1></div><p class="sub" data-t="schedule.intro"></p></div>
   <div class="panel sch-panel">
     <div id="schError" class="sch-error" role="alert" hidden><span id="schErrorText"></span><button id="schErrorRetry" class="btn btn-sm" type="button" data-t="schedule.tryAgain"></button></div>
-    <div class="sch-toolbar"><div id="schViewToggle" class="sch-view-switch sch-view-toggle sch-still" role="radiogroup" data-t-aria="schedule.viewLabel"></div><div class="sch-month-nav"><button class="btn btn-sm sch-chevron" type="button" id="schPrev" data-t-aria="schedule.previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><span class="sch-month-wrap"><button class="btn btn-sm" type="button" id="schMonth" aria-expanded="false" aria-controls="schMonthPicker"></button><span id="schMonthLive" class="sr-only" aria-live="polite"></span><span class="sch-monthpicker" id="schMonthPicker" role="group" data-t-aria="schedule.chooseMonthYear" hidden></span></span><button class="btn btn-sm sch-chevron" type="button" id="schNext" data-t-aria="schedule.nextMonth"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button></div></div>
+    <div class="sch-toolbar"><div id="schViewToggle" class="sch-view-switch sch-view-toggle sch-still" role="radiogroup" data-t-aria="schedule.viewLabel"></div><div class="sch-month-nav"><button class="btn btn-sm sch-chevron" type="button" id="schPrev" data-t-aria="schedule.previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><span class="sch-month-wrap"><button class="btn btn-sm" type="button" id="schMonth" aria-expanded="false" aria-controls="schMonthPicker"></button><span id="schMonthLive" class="sr-only" aria-live="polite"></span><span class="sch-monthpicker" id="schMonthPicker" role="group" data-t-aria="schedule.chooseMonthYear" hidden></span></span><button class="btn btn-sm sch-chevron" type="button" id="schNext" data-t-aria="schedule.nextMonth"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button></div><button class="fb-btn sch-fb" type="button" id="schFbBtn" aria-label="Report a problem with Schedule" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button></div>
     <div class="sch-legend" id="schLegend"></div><div class="sch-weekdays" id="schWeekdays"></div><div class="sch-grid" id="schGrid"></div><div id="schWeek" class="sch-week" hidden></div><div id="schEmpty" class="sch-empty" hidden><p data-t="schedule.empty"></p></div>
   </div>
 </section>
@@ -427,6 +427,7 @@
       <a href="#gSchedule" class="g-toc-sub"><span class="g-n">4</span>Schedule</a>
       <a href="#gProfile" class="g-toc-sub"><span class="g-n">5</span>Profile &amp; Settings</a>
       <a href="#gScore" class="g-toc-top">How we evaluate</a>
+      <a href="#gTeam" class="g-toc-fb"><span class="g-n">?</span>Feedback</a>
     </nav>
     </div>
     <div class="g-body">
@@ -494,6 +495,19 @@
             <p class="gs-eg"><b>Example:</b> 9 of 10 sentences pass: <b>90</b>.</p>
           </article>
         </div>
+      </div></div>
+      </section>
+      <section id="gTeam" class="g-part" aria-labelledby="gTeamH">
+        <div class="g-band"><h2 id="gTeamH">From the team</h2><p class="g-band-sub">Team 08, Computational Thinking, HCMUS</p></div>
+        <div class="g-sheet"><div class="panel g-team">
+        <p class="g-team-lead">Found a bug or have an idea? Tell us below. Your message goes straight to the team. You can also use the flag button in the corner of a screen or window.</p>
+        <form class="fb-form" id="guideFbForm" novalidate>
+          <label for="guideFbMsg" data-t="feedback.label"></label>
+          <textarea id="guideFbMsg" data-t-ph="feedback.guidePlaceholder" placeholder="What happened, or what would make the app better?"></textarea>
+          <div class="fb-meta"><span class="fb-ctx"><span data-t="feedback.sentWith"></span> <span id="guideFbCtx"></span></span><span class="fb-count" aria-live="polite"></span></div>
+          <div class="ferr" role="alert"></div>
+          <div class="row fb-submit"><button class="btn btn-primary" type="submit" data-t="feedback.sendGuide"></button></div>
+        </form>
       </div></div>
       </section>
     </div>
@@ -685,6 +699,18 @@
 <p id="schEditRepeat" data-t="schedule.editRepeat" hidden></p><div id="schRepeatFields"><span class="sch-field-label" id="schRepeatLabel" data-t="schedule.repeat"></span><div id="schRepeat" class="sch-segments" role="radiogroup" aria-labelledby="schRepeatLabel" aria-describedby="schRepeatError"></div><div class="ferr" id="schRepeatError" role="alert"></div><fieldset id="schDays" hidden aria-describedby="schDaysError"><legend data-t="schedule.repeatOn"></legend><div id="schDayChecks" class="sch-checks" role="group" aria-describedby="schDaysError"></div><div class="ferr" id="schDaysError" role="alert"></div></fieldset><div id="schEndsField" hidden><span class="sch-field-label" id="schEndsLabel" data-t="schedule.ends"></span><div id="schEnds" class="sch-segments" role="radiogroup" aria-labelledby="schEndsLabel"></div><div id="schUntilField" hidden><label for="schUntil" data-t="schedule.until"></label><div class="sch-datepicker" id="schUntilPicker"><button id="schUntil" class="sch-picker-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="schUntilPopup" aria-describedby="schUntilSummary schUntilError"></button><div id="schUntilPopup" class="sch-popover" role="dialog" data-t-aria="schedule.chooseDate" hidden></div></div><div class="ferr" id="schUntilError" role="alert"></div></div><div id="schCountField" hidden><label for="schCount" data-t="schedule.numberSessions"></label><input id="schCount" type="number" min="1" max="99" step="1" inputmode="numeric" aria-describedby="schCountHelp schCountError"><p class="note" id="schCountHelp" data-t="schedule.countHelp"></p><div class="ferr" id="schCountError" role="alert"></div></div><p class="note" id="schUntilSummary" aria-live="polite"></p></div></div><p class="note" id="schReminder"></p><div class="actions sch-form-actions"><button class="btn btn-record sch-delete" type="button" id="schDelete" data-t="schedule.delete" hidden></button><button class="btn" type="button" data-close data-t="common.cancel"></button><button class="btn btn-primary" type="submit" data-t="schedule.save"></button></div></form></div></div>
 <div class="mbg" id="schGenModal" role="dialog" aria-modal="true" aria-labelledby="schGenTitle"><div class="box"><div class="sch-title"><h2 id="schGenTitle" data-t="schedule.genTitle"></h2></div><p id="schGenProgress" role="status" aria-live="polite"></p><div class="actions"><button class="btn" type="button" id="schGenCancel" data-t="common.cancel"></button><button class="btn btn-primary" type="button" id="schGenRetry" data-t="schedule.genRetry" hidden></button><button class="btn" type="button" id="schGenClose" data-t="common.close" hidden></button></div></div></div>
 
+<div class="mbg" id="fbModal" role="dialog" aria-modal="true" aria-labelledby="fbModalH"><div class="box">
+  <h2 id="fbModalH" data-t="feedback.title"></h2>
+  <p class="note" data-t="feedback.modalNote"></p>
+  <form class="fb-form" id="fbModalForm" novalidate>
+    <label for="fbModalMsg" data-t="feedback.label"></label>
+    <textarea id="fbModalMsg" data-t-ph="feedback.modalPlaceholder" placeholder="What happened? What did you expect to happen?"></textarea>
+    <div class="fb-meta"><span class="fb-ctx"><span data-t="feedback.sentWith"></span> <span id="fbModalCtx"></span></span><span class="fb-count" aria-live="polite"></span></div>
+    <label class="fb-attach" id="fbModalAttach" hidden><input type="checkbox" id="fbModalAttachChk"> <span id="fbModalAttachLabel"></span></label>
+    <div class="ferr" role="alert"></div>
+    <div class="actions"><button class="btn" type="button" data-close data-t="common.cancel"></button><button class="btn btn-primary" type="submit" data-t="feedback.send"></button></div>
+  </form>
+</div></div>
 
 <div class="mbg" id="confirmDialog" role="alertdialog" aria-modal="true" aria-labelledby="mcfTitle" aria-describedby="mcfMsg"><div class="box">
   <h2 id="mcfTitle"></h2>
@@ -793,7 +819,7 @@
       <button class="btn btn-primary" type="button" id="mrSave" data-t="common.save" hidden></button>
       <button class="btn" type="button" data-close data-t="common.close"></button>
       <button class="btn iconbtn reader-more-btn" type="button" id="mrMoreButton" aria-haspopup="menu" aria-expanded="false" aria-controls="mrMenu" data-t-aria="reader.more" data-t-title="reader.more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-     
+      <button class="fb-btn" type="button" id="readerFbBtn" aria-label="Report a problem with the Script Reader" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button>
     </div>
   </div>
   <div class="ferr reader-error" id="mrError" role="alert"></div>
