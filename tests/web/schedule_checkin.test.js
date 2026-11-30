@@ -23,10 +23,10 @@ test('completion requires a context and a scored successful evaluation', async (
   assert.equal(shouldClearOnLeave(true, false), false);
 });
 test('on-time check-in remains done when evaluation finishes after midnight', async () => {
-  const model = await load('schedule_model.js'), store = await load('schedule_store.js');
+  const model = await load('schedule_model.js');
   const event = { id: 'late', date: '2026-11-25', time: '22:00', duration_min: 10, note: '', recurrence: { kind: 'none', days: [], until: null }, sample: false };
   const start = new Date(2026, 10, 25).getTime();
-  const state = store.markDone({ version: 1, events: [event], done: {} }, 'late@2026-11-25', { checkin_at: new Date(2026, 10, 25, 23, 50).getTime(), done_at: new Date(2026, 10, 26, 0, 20).getTime() });
+  const state = { events: [event], done: { 'late@2026-11-25': { checkin_at: new Date(2026, 10, 25, 23, 50).getTime(), done_at: new Date(2026, 10, 26, 0, 20).getTime() } } };
   const [occ] = model.expandOccurrences(state.events, { from: start, to: model.addDays(start, 1) }, state.done);
   assert.equal(model.occurrenceStatus(occ, state.done[occ.key].done_at), 'done');
 });

@@ -1,3 +1,5 @@
+import { clearScheduleCache } from '../schedule/schedule_data.js';
+import { refreshScheduleView } from '../screens/schedule.js';
 import { MIN_PASSWORD, RESET_ERR, api, deleteAccount, readJson, resetPassword, sendResetCode } from '../api.js';
 import { T } from '../i18n.js';
 import { openAuth } from './auth_panel.js';
@@ -19,6 +21,7 @@ let current = null;   // open detail screen, or null when the list is shown
 
 export function openSettings() {
   showList(false);
+  $('#emailReminders').checked = S.profile?.emailReminders !== false;
   openModal('settingsModal');
 }
 
@@ -249,6 +252,11 @@ function confirmDelete() {
       return;
     }
     $('#delPassword').value = '';
+    if (S.user?.id) {
+      try { localStorage.removeItem('psa.schedule.ai.v1.' + S.user.id); } catch (_) {}
+      try { localStorage.removeItem('psa.schedule.view.v1.' + S.user.id); } catch (_) {}
+    }
+    clearScheduleCache();
     clearChatHistory(S.user && S.user.id);   // logout(true) keeps the chat, a deleted account must not
     dropFollowWpm(S.user && S.user.id);
     window.MicDevice.saveMicId(S.user && S.user.id, '');
@@ -260,6 +268,16 @@ function confirmDelete() {
 export function setupSettings() {
   $$('[data-settings]').forEach(b => { b.onclick = () => showPane(b.getAttribute('data-settings')); });
   $$('[data-settings-back]').forEach(b => { b.onclick = () => showList(true); });
+  $('#emailReminders').onchange = async e => {
+    const input = e.currentTarget, user = S.user, previous = S.profile.emailReminders, value = input.checked;
+    input.disabled = true;
+    try {
+      const response = await api('/api/profile', { method: 'PATCH', json: { preferences: { email_reminders: value } } });
+      if (!response.ok) throw new Error('save failed');
+      if (S.user === user) { S.profile.emailReminders = value; refreshScheduleView(); }
+    } catch (_) { if (S.user === user) { input.checked = previous; toast(T('settings.saveError'), true); } }
+    finally { input.disabled = false; }
+  };
   $('#permSave').onclick = savePermissions;
   $('#mpForgot').onclick = sendCode;
   $('#mpCodeResend').onclick = sendCode;

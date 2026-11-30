@@ -74,23 +74,6 @@ test('motivation follows done, streak, open window, missed day and empty plan pr
   assert.equal(m.motivationKey({ ...base, status: 'none', missed_yesterday: true }), 'pickUp'); assert.equal(m.motivationKey({ ...base, status: 'none' }), 'plan'); assert.equal(m.motivationKey({ ...base, status: 'upcoming' }), null);
 });
 
-test('sample schedule shows all four states relative to now', async () => {
-  const m = await model, seed = m.seedSchedule(now), occurrences = m.expandOccurrences(seed.events, { from: t(1), to: t(30) }, seed.done);
-  assert.equal(seed.events.every(e => e.sample), true);
-  assert.deepEqual(occurrences.map(o => m.occurrenceStatus(o, now)), ['done', 'missed', 'active', 'upcoming']);
-  assert.equal(occurrences[2].day, '2026-11-25'); assert.equal(occurrences[3].day, '2026-11-26');
-});
-
-test('seed keeps all four states around midnight and the week boundary', async () => {
-  const m = await model;
-  for (const instant of [t(23, 0, 2), t(29, 23, 58), t(25, 0, 30)]) {
-    const seed = m.seedSchedule(instant), items = m.expandOccurrences(seed.events, { from: m.addDays(m.startOfWeek(instant), -7), to: m.addDays(instant, 2) }, seed.done);
-    assert.deepEqual(items.map(o => m.occurrenceStatus(o, instant)), ['done', 'missed', 'active', 'upcoming']);
-    assert.equal(items[2].day, m.dayKey(instant));
-    assert.ok(items[0].start < m.startOfWeek(instant) && items[1].start < m.startOfWeek(instant));
-    assert.ok(items.every(o => o.sample));
-  }
-});
 test('today summary chooses status priority and nearest or last occurrence', async () => {
   const m = await model, missed = occ(t(25, 7), null, 'missed'), done1 = occ(t(25, 8), t(25, 8, 5), 'done1'), done2 = occ(t(25, 9), t(25, 9, 5), 'done2'), active = occ(t(25, 12), null, 'active'), soon = occ(t(25, 15), null, 'soon'), later = occ(t(25, 16), null, 'later');
   assert.equal(m.todaySummary([missed], now).status, 'missed');

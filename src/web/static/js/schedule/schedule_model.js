@@ -229,31 +229,3 @@ export function motivationKey(summary) {
   if (summary.status === 'none') return 'plan';
   return null;
 }
-// Create sample sessions relative to the supplied time.
-export function seedSchedule(now) {
-  const today = parseDay(dayKey(now)), lastMonday = addDays(startOfWeek(now), -7);
-  // Clamp the active session to 00:00 so it stays today.
-  const activeDate = new Date(Math.max(today, now - 60 * 60000));
-  activeDate.setMinutes(Math.floor(activeDate.getMinutes() / 5) * 5, 0, 0);
-  const active = Math.max(today, activeDate.getTime());
-  const specs = [
-    [addDays(lastMonday, 1), 19, 0, 10, 'Read the introduction slowly.'],
-    [addDays(lastMonday, 3), 19, 0, 15, 'Practice a clear ending.'],
-    [active, new Date(active).getHours(), new Date(active).getMinutes(), 10, 'Practice a short opening.'],
-    [addDays(today, 1), 19, 0, 20, 'Rehearse the main points.'],
-  ];
-  const events = specs.map(([day, h, min, duration, note], i) => ({
-    id: `sample-${i + 1}`,
-    date: dayKey(day),
-    time: `${pad(h)}:${pad(min)}`, all_day: false, category: 'any', color: DEFAULT_COLOR, script: { kind: 'free' }, details_edited_at: null,
-    duration_min: duration,
-    note,
-    recurrence: { kind: 'none', days: [], end: { kind: 'never' } },
-    created_at: now - 14 * 24 * 60 * 60 * 1000,
-    sample: true,
-  }));
-  const first = events[0], start = eventStart(first);
-  return { events, done: { [`${first.id}@${first.date}`]: {
-    checkin_at: start + 5 * 60000, done_at: start + 20 * 60000,
-  } } };
-}

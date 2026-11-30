@@ -1,3 +1,5 @@
+import { takeCheckinLink } from '../schedule/schedule_link.js';
+import { openScheduleLink } from '../screens/schedule.js';
 import { AUTH_ERR, EMAIL_RE, MIN_PASSWORD, api, readJson, storeAuth } from '../api.js';
 import { T } from '../i18n.js';
 import { loadBaseline, openBaselineGate } from '../modals/baseline_gate.js';
@@ -117,6 +119,7 @@ export function userName(displayName, email) {
 export function applyProfile(p) {
   S.user = { id: p.id, email: p.email, name: userName(p.display_name, p.email) };
   S.profile = { displayName: p.display_name || null, gender: p.gender || null, age: p.age != null ? p.age : null, accent: p.target_accent };
+  S.profile.emailReminders = p.preferences?.email_reminders !== false;
   S.consent = !!p.consent_recording;
   S.avatar = p.avatar_url || null;
   applyFollowWpm(p.preferences);
@@ -175,7 +178,9 @@ export function startSession(fresh) {
         if (cur) slideIn(cur, 1, 120);
         if (S.screen === 'home') heroLightsOn();
         if (fresh) toast(T('auth.okLogin'));
-        if (needGate === true) openBaselineGate();
+        const followLink = () => { let link; try { link = takeCheckinLink(window.sessionStorage); } catch (_) {} if (link) openScheduleLink(link); };
+        if (needGate === true) { S.afterBaseline = followLink; openBaselineGate(); }
+        else followLink();
       };
       requestAnimationFrame(() => requestAnimationFrame(reveal));
       setTimeout(reveal, 200);

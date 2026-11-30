@@ -374,7 +374,7 @@ export const TEXT = {
     micGone: 'The chosen microphone was not found. Using the default microphone.',
     test: 'Test microphone', testing: 'Say a few words...', testOk: 'The microphone is working.', ok: 'Audio settings saved.'
   },
-  settings: { title: 'Settings', back: 'Back', permissions: 'Permissions', audio: 'Audio', speed: 'Reading speed', password: 'Change password', delete: 'Delete account' },
+  settings: { emailReminders: 'Email reminders', emailRemindersHelp: 'One email 30 minutes before each scheduled session (08:00 for all-day sessions).', saveError: 'Could not save this setting. Try again.', title: 'Settings', back: 'Back', permissions: 'Permissions', audio: 'Audio', speed: 'Reading speed', password: 'Change password', delete: 'Delete account' },
   del: {
     title: 'Delete account', sub: 'This permanently deletes your account with all your recordings, your baseline, your scripts and your practice history. It cannot be undone.',
     password: 'Enter your current password to confirm', agree: 'Agree',
@@ -484,6 +484,7 @@ export const TEXT = {
   chart: { table: 'View as table', time: 'Time', value: 'Value', type: 'Type', minutes: 'Minutes' }
 };
 TEXT.schedule = {
+  linkGone: 'This scheduled session is no longer available.',
   chooseDate: 'Choose date',
   chooseTime: 'Choose time',
   pickerHour: 'Hour',

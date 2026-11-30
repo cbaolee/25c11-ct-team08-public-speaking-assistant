@@ -742,3 +742,17 @@ export function renderTodayPanel() {
 }
 
 configureCheckIn({ getSchedule, refresh: async () => { invalidate(); todayRequested = null; await loadVisible(); renderTodayPanel(); if (S.modal.includes('schDayDrawer')) openDay(selectedDay); } });
+
+export async function openScheduleLink({ eventId, day }) {
+  go('schedule');
+  month = new Date(parseDay(day));
+  render();
+  const result = await loadVisible();
+  if (!result.ok) return;
+  const key = `${eventId}@${day}`;
+  if (occurrencesBetween(parseDay(day), addDays(parseDay(day), 1)).some(o => o.key === key)) openDay(day, key);
+  else toast(T('schedule.linkGone'));
+}
+export function refreshScheduleView() {
+  if (S.modal.includes('schDayDrawer')) openDay(selectedDay);
+}

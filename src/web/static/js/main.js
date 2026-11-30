@@ -1,3 +1,4 @@
+import { stashCheckinLink } from './schedule/schedule_link.js';
 import './state.js';
 import './i18n.js';
 import './data.js';
@@ -320,6 +321,7 @@ export function init() {
   // meanwhile, so the Landing page does not flash before Home.
   dropOldStoredTokens();
   showAppLoader(true);
+  try { stashCheckinLink(window.location, window.history, window.sessionStorage); } catch (_) {}
   refreshAuth().then(ok => { if (ok) startSession(false); else showAppLoader(false); }, () => showAppLoader(false));
 }
 loadConfig().then(init);

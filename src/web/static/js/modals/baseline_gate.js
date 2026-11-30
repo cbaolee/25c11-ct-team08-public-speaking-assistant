@@ -1,3 +1,4 @@
+import { clearScheduleCache } from '../schedule/schedule_data.js';
 import { api, readJson, storeAuth } from '../api.js';
 import { hideTip } from '../charts.js';
 import { T } from '../i18n.js';
@@ -122,7 +123,7 @@ export function onGatePause() {
 export function onGateAgree() {
   if (S.grec) { S.grec.stop(false); return; }
   if (S.baselineGate && S.baselineGate.busy) return;
-  if (S.baselineGate && S.baselineGate.saved) { closeModal('baselineGate', false); focusHeading(); return; }
+  if (S.baselineGate && S.baselineGate.saved) { closeModal('baselineGate', false); focusHeading(); const cb = S.afterBaseline; S.afterBaseline = null; if (cb) cb(); return; }
   requireConsent(() => {
     S.grec = startRecorder({
       lvl: $('#baselineGateLevel'), max: CONFIG.BASELINE_SECONDS, onTick: s => renderGate(s),
@@ -145,6 +146,11 @@ export function onGateAgree() {
   });
 }
 export function logout(expired) {
+  if (!expired && S.user?.id) {
+    try { localStorage.removeItem('psa.schedule.ai.v1.' + S.user.id); } catch (_) {}
+    try { localStorage.removeItem('psa.schedule.view.v1.' + S.user.id); } catch (_) {}
+  }
+  clearScheduleCache(); S.afterBaseline = null;
   if (!expired) clearChatHistory(S.user && S.user.id);   // session expiry keeps the chat for the next login
   if (!expired) api('/api/auth/logout', { method: 'POST' }).catch(() => {});   // revokes the session and deletes the refresh cookie
   storeAuth(null);
