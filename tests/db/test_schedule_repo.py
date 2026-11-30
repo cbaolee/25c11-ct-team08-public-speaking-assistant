@@ -135,6 +135,24 @@ def test_split_event_ends_the_old_one_and_adds_the_new_one(repo):
     assert repo.count_events(USER_A) == 2
 
 
+def test_split_event_copies_reminders_from_cut_day(repo):
+    old = repo.create_event(USER_A, _event())
+    cut_day = DAY + timedelta(days=2)
+    for day, status in [(DAY, "skipped"), (cut_day, "sent"),
+                        (cut_day + timedelta(days=1), "failed")]:
+        assert repo.claim_reminder(old.id, day, status, NOW)
+    repo.set_reminder_status(old.id, cut_day, "sent", NOW + timedelta(minutes=1))
+
+    _, new = repo.split_event(USER_A, old.id, cut_day - timedelta(days=1),
+                              _event(start_date=cut_day))
+    reminders = repo.list_reminders(USER_A, DAY, cut_day + timedelta(days=1))
+    copied = [row for row in reminders if row.event_id == new.id]
+    originals = [row for row in reminders if row.event_id == old.id and row.occ_day >= cut_day]
+    assert len(copied) == len(originals) == 2
+    assert all(row.model_copy(update={"event_id": old.id}) in originals for row in copied)
+    assert all(row.occ_day >= cut_day for row in copied)
+
+
 def test_split_event_without_a_new_event_only_cuts(repo):
     old = repo.create_event(USER_A, _event())
     rows = repo.split_event(USER_A, old.id, DAY + timedelta(days=3), None)

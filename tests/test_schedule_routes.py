@@ -450,6 +450,35 @@ def _run_reminders(client):
     )
 
 
+def test_reminder_not_sent_again_after_splitting_series(monkeypatch):
+    monkeypatch.setattr(schedule.settings, "schedule_cron_secret", "correct-secret")
+    clock = {"now": datetime(2026, 12, 1, 12, 0, tzinfo=UTC)}
+    monkeypatch.setattr(schedule, "_now", lambda: clock["now"])
+    auth = app.dependency_overrides[get_auth]()
+    monkeypatch.setattr(auth, "email_for_user", lambda user_id: "reminder@example.com")
+    sent = []
+    monkeypatch.setattr(mailer, "send_reminder", lambda to, occ, name: sent.append(to))
+    client = TestClient(app)
+    event = _event()
+    event["recurrence"] = {"kind": "daily", "days": [], "end": {"kind": "never"}}
+    created = client.post("/api/schedule/events", json=event)
+    assert created.status_code == 201
+    event_id = created.json()["id"]
+
+    clock["now"] = datetime(2026, 12, 3, 21, 30, tzinfo=UTC)
+    first = _run_reminders(client)
+    assert first.status_code == 200 and first.json()["sent"] == 1
+    clock["now"] = datetime(2026, 12, 3, 21, 31, tzinfo=UTC)
+    patched = client.patch(
+        f"/api/schedule/events/{event_id}/occurrences/2026-12-03", json={"note": "x"}
+    )
+    assert patched.status_code == 200, patched.json()
+    assert len(patched.json()["events"]) == 2
+    second = _run_reminders(client)
+    assert second.status_code == 200 and second.json()["sent"] == 0
+    assert sent == ["reminder@example.com"]
+
+
 def test_schedule_reminder_sends_for_all_day_event(monkeypatch):
     monkeypatch.setattr(schedule.settings, "schedule_cron_secret", "correct-secret")
     clock = {"now": datetime(2026, 12, 1, 12, 0, tzinfo=UTC)}

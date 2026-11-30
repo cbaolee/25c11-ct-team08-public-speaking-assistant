@@ -515,7 +515,16 @@ class MemoryScheduleRepo:
             cut = {"end_kind": "until", "end_until": end_until, "end_count": None}
             old = ScheduleEventRow.model_validate(row.model_dump() | cut | {"updated_at": _now()})
             self._state.schedule_events[event_id] = old
-            return [old] if new_event is None else [old, self._new_row(user_id, new_event)]
+            if new_event is None:
+                return [old]
+            new = self._new_row(user_id, new_event)
+            for reminder in list(self._state.schedule_reminders.values()):
+                if reminder.event_id == event_id and reminder.occ_day >= new.start_date:
+                    key = (new.id, reminder.occ_day)
+                    self._state.schedule_reminders.setdefault(
+                        key, reminder.model_copy(update={"event_id": new.id}, deep=True)
+                    )
+            return [old, new]
 
     def list_checkins(
         self, user_id: UUID, from_day: date, to_day: date

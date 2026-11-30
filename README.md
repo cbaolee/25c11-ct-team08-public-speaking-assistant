@@ -124,6 +124,7 @@ Only needed when `SUPABASE_URL` is set.
    | `0011_auth_rate_limits.sql` | required, any time | Table `auth_rate_limits`, function `hit_rate_limit` and an hourly pg_cron cleanup job: attempt limits of sign-up codes, password reset and re-auth, shared by every server worker. Enable `pg_cron` first. Until it has run, the backend lets every attempt through and logs a warning, so only Supabase Auth's own limits apply. |
    | `0012_schedule.sql` | required, any time | Schedule events, check-ins and reminder claims on `psc-main`, with RLS and no policies. `session_id` has no foreign key because sessions may live in a shard. **Not yet run on Supabase.** |
    | `0013_schedule_reminder_cron.sql` | required, any time | Runs `POST /internal/schedule/reminders/run` every five minutes with `pg_cron` and `pg_net`. URL and secret come from Vault. **Not yet run on Supabase.** |
+   | `0014_split_keeps_reminders.sql` | required, after 0012 | Preserves reminder claims when splitting a series. **Not yet run on Supabase.** |
 
    On every **shard project** (ADR-012) run `db/migration_shard/0001_sessions.sql` (once), then `migration_shard/0002_purge_insufficient_sessions.sql` (enable pg_cron first), then list the shards in `SUPABASE_SHARDS`.
 
