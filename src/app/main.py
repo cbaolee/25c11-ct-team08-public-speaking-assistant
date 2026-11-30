@@ -671,6 +671,48 @@ async def get_session(
     return data
 
 
+@app.get("/api/sessions/{session_id}/audio")
+async def get_session_audio(
+    session_id: UUID,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    repos: Annotated[Repos, Depends(get_repos)],
+):
+    """Return a new short-lived signed URL for a session's recording.
+
+    The browser keeps the report details in its cache, so it only needs a fresh URL when the old
+    one has expired. The session is looked up for the caller only. `Cache-Control: no-store`
+    keeps the URL out of browser and proxy caches.
+    404 `session_audio_not_found`: no such session for this user, or no audio stored for it.
+    503 `session_storage_unavailable`: database or storage could not be reached.
+    """
+    no_store = {"Cache-Control": "no-store"}
+    try:
+        row = await run_in_threadpool(repos.sessions.get_session, user.id, session_id)
+        if row is None or row.is_compact or not row.audio_path:
+            return JSONResponse(
+                status_code=404,
+                content={"error": "session_audio_not_found"},
+                headers=no_store,
+            )
+        url = await run_in_threadpool(
+            repos.files.create_signed_url,
+            user.id,
+            settings.audio_bucket,
+            row.audio_path,
+            settings.signed_url_ttl_s,
+        )
+    except StorageError:
+        logger.exception("Could not create signed URL for session %s", session_id)
+        return JSONResponse(
+            status_code=503,
+            content={"error": "session_storage_unavailable"},
+            headers=no_store,
+        )
+    return JSONResponse(
+        content={"url": url, "expires_in": settings.signed_url_ttl_s}, headers=no_store
+    )
+
+
 async def _run_or_error(func, *args):
     """Run a blocking call in the thread pool and return its result or the exception it raised."""
     try:
