@@ -21,6 +21,8 @@ import './screens/practice.js';
 import './screens/schedule.js';
 import './screens/report.js';
 import './screens/profile.js';
+import './screens/guide.js';
+import './scrollbar_tint.js';
 import './modals/profile_modal.js';
 import './modals/settings_modal.js';
 import { api, dropOldStoredTokens, refreshAuth } from './api.js';
@@ -180,6 +182,7 @@ export function init() {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const a = b.getAttribute('data-act'); closeUserMenu(true);
     if (a === 'profile') go('profile');
+    else if (a === 'guide') go('guide');
     else if (a === 'settings') openSettings();
     else if (a === 'logout') logout();
   });

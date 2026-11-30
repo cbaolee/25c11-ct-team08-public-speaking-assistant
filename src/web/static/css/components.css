@@ -122,12 +122,12 @@ button.fcard-open:hover { border-color: var(--accent); box-shadow: inset 0 0 0 1
 .reader .note { font-size: 14px; line-height: 1.5; }
 .box.reader-box { max-width: min(1100px, 96vw); height: 92vh; height: 92dvh; max-height: calc(100dvh - 32px); display: flex; flex-direction: column; overflow: hidden; }
 .box.reader-box .reader { flex: 1; min-height: 0; width: 100%; }
-.skel { height: 12px; border-radius: 6px; margin: 10px 0; background: linear-gradient(90deg, #EEF1F5 25%, #E3E7EE 50%, #EEF1F5 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
+.skel { height: 12px; border-radius: 6px; margin: 10px 0; background: linear-gradient(90deg, var(--paper) 25%, var(--line) 50%, var(--paper) 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 .skel-inline { display: inline-block; width: 9em; max-width: 100%; margin: 0; vertical-align: middle; }
 .saved-skel { list-style: none; padding: 6px 4px; }
 @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
-.composer { background: #FAF7F0; border: 1px solid var(--line); border-radius: var(--r-panel); padding: 14px 16px; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
+.composer { background: var(--sheet); border: 1px solid var(--line); border-radius: var(--r-panel); padding: 14px 16px; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
 .composer .row { align-items: flex-end; }
 .composer { position: relative; }
 /* text box height is set by fitComposer() (1.5 to 5.5 lines); a small transition makes it grow softly */
@@ -137,7 +137,7 @@ button.fcard-open:hover { border-color: var(--accent); box-shadow: inset 0 0 0 1
 /* Send: icon only, the same line icon style as Home / Script / Practice in the top bar */
 #screenScriptStudio .composer .composer-send svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* fold arrow at the top right of the composer: down = fold to 1.5 lines, up = unfold */
-.composer-fold { position: absolute; top: 8px; right: 10px; z-index: 1; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 50%;
+.composer-fold { position: absolute; top: 50%; right: 0; transform: translateY(-50%); z-index: 1; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 50%;
   background: #fff; color: var(--muted); cursor: pointer; transition: color .15s, border-color .15s; }
 .composer-fold:hover { color: var(--accent); border-color: var(--accent-line); }
 .composer-fold[hidden] { display: none; }
@@ -158,7 +158,7 @@ button.fcard-open:hover { border-color: var(--accent); box-shadow: inset 0 0 0 1
   #screenScriptStudio .composer .iconbtn.composer-send.is-regen { width: 44px; padding: 0; }
 }
 .fchip { display: inline-flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-pill); padding: 3px 4px 3px 12px; font: 500 14px var(--sans); margin-bottom: 10px; }
-.composer > .row:has(#composerTopic) { padding-right: 36px; }   /* room for the fold arrow at the top right */
+.composer > .row:has(#composerTopic) { position: relative; padding-right: 42px; }   /* room for the fold arrow, at the end of this row */
 /* Category / Duration row: labels centred on the selects, and the selects a little shorter than the 44px buttons */
 .composer > .row:has(#composerTopic) { align-items: center; }
 .composer > .row:has(#composerTopic) .csel-btn, .composer > .row:has(#composerTopic) select { min-height: 38px; padding-top: 7px; padding-bottom: 7px; }

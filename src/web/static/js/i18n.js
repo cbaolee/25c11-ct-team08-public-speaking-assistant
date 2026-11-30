@@ -11,7 +11,7 @@ export const TEXT = {
   /* Same slugs and labels as CATEGORY_SLUG_MAP (src/text_processing/contracts.py) and data/templates/<slug>/ */
   topics: { cinematography: 'Cinematography', gender_studies: 'Gender Studies', information_technology: 'Information Technology', learning_experiences: 'Learning Experiences', sports: 'Sports', wildlife: 'Wildlife' },
   nav: { label: 'Main', home: 'Home', script: 'Script', practice: 'Practice', schedule: 'Schedule' },
-  top: { login: 'Log in', signup: 'Sign up', profile: 'Profile', settings: 'Settings', logout: 'Log out' },
+  top: { login: 'Log in', signup: 'Sign up', profile: 'Profile', guide: 'Guide', settings: 'Settings', logout: 'Log out' },
 
   landing: {
     title: 'Read your script aloud. See exactly where to improve.',
@@ -44,6 +44,7 @@ export const TEXT = {
   },
 
   home: {
+    guideHint: 'Click here', guideHintHover: 'Click here to see the Guide',
     greetMorning: 'Good morning, {name}', greetAfternoon: 'Good afternoon, {name}', greetEvening: 'Good evening, {name}',
     summaryNew: 'Pick a script, read it aloud and get your first report.',
     summaryWeek: '{n} sessions this week · latest score {score}', summaryWeekOne: '1 session this week · latest score {score}', summaryIdle: 'No practice this week yet · latest score {score}',
