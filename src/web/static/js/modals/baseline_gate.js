@@ -11,6 +11,7 @@ import { resetBaselineAudio } from '../screens/profile.js';
 import { clearChatHistory } from '../screens/script_studio.js';
 import { revokeAudio, stopPlayback } from '../screens/report.js';
 import { localCache } from '../local_cache.js';
+import { stopWrites } from '../sync.js';
 import { CONFIG, RENDER, S } from '../state.js';
 import { closeModal, focusHeading, openModal, toast } from '../ui.js';
 import { $, esc, fmtDayLong, fmtTime } from '../utils.js';
@@ -159,6 +160,7 @@ export function logout(expired) {
     try { localStorage.removeItem('psa.schedule.view.v1.' + S.user.id); } catch (_) {}
   }
   clearScheduleCache(); S.afterBaseline = null;
+  stopWrites();   // unsent writes leave with the user's cache below
   localCache.clearUser(S.user && S.user.id);   // on every way out, so the next person on this browser never sees it
   if (!expired) clearChatHistory(S.user && S.user.id);   // session expiry keeps the chat for the next login
   if (!expired) api('/api/auth/logout', { method: 'POST' }).catch(() => {});   // revokes the session and deletes the refresh cookie

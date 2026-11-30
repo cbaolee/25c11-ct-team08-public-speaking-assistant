@@ -2,10 +2,11 @@ import { api } from '../api.js';
 import { sh } from '../data.js';
 import { T } from '../i18n.js';
 import { localCache } from '../local_cache.js';
+import { syncWrite } from '../sync.js';
 import { go } from '../nav.js';
 import { revokeAudio } from '../screens/report.js';
 import { CONFIG, RENDER, S } from '../state.js';
-import { busy, toast, withBusy } from '../ui.js';
+import { busy, toast } from '../ui.js';
 import { $, esc, fmtDay, fmtDayLong, fmtTime, scored } from '../utils.js';
 
 /* ---------- History from the server (F2): GET /api/sessions, /api/sessions/{id}, DELETE ---------- */
@@ -98,13 +99,24 @@ function applyDetail(s, d, audioUrl) {
     audioUrl, detailAt: Date.now() });
   if (d.topic) s.title = d.topic;
 }
+/* The session leaves the screen at once; the outbox sends the DELETE in the background.
+   Resolves true once the server has it, false when it refused (the session is then put back,
+   so the caller only has to draw Home again and say so). */
 export function deleteSession(id) {
-  return withBusy(api('/api/sessions/' + encodeURIComponent(id), { method: 'DELETE' }), T('busy.deleting')).then(r => {
-    if (!r.ok && r.status !== 404) throw new Error('delete ' + r.status);   // 404: already gone
-    localCache.deleteDetail(S.user && S.user.id, id);
-    S.sessions.filter(x => x.id === id).forEach(revokeAudio);
-    S.sessions = S.sessions.filter(x => x.id !== id);
-    if (S.currentSession && S.currentSession.id === id) S.currentSession = null;
+  const s = S.sessions.find(x => x.id === id);
+  S.sessions = S.sessions.filter(x => x.id !== id);
+  const wasCurrent = !!(S.currentSession && S.currentSession.id === id);
+  if (wasCurrent) S.currentSession = null;
+  return syncWrite({ method: 'DELETE', url: '/api/sessions/' + encodeURIComponent(id) }).then(result => {
+    if (result.cancelled) return true;   // logged out meanwhile
+    if (result.ok || result.status === 404) {   // 404: already gone
+      localCache.deleteDetail(S.user && S.user.id, id);
+      if (s) revokeAudio(s);
+      return true;
+    }
+    if (s && !S.sessions.some(x => x.id === id)) S.sessions = S.sessions.concat(s).sort((a, b) => b.ts - a.ts);   // undo
+    if (s && wasCurrent && !S.currentSession) S.currentSession = s;
+    return false;
   });
 }
 

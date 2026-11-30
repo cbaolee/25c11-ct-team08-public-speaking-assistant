@@ -1,6 +1,7 @@
 import { api, readJson } from '../api.js';
 import { T } from '../i18n.js';
 import { localCache } from '../local_cache.js';
+import { chooseVersion, syncWrite } from '../sync.js';
 import { openConfirmDialog } from '../modals/confirm.js';
 import { pickSavedScript, renderPractice, startMineEdit } from '../screens/practice.js';
 import { closeReaderIfShowing, markReaderRejected, openReader, refreshReader } from '../screens/script_reader.js';
@@ -181,7 +182,10 @@ export function saveScriptAs(sc, askName, opts) {
     : Promise.resolve((sc.cardName || sc.title || '').slice(0, CONFIG.SCRIPT_TITLE_MAX_CHARS));
   return named.then(name => {
     const sentBody = sc.text;
-    return withBusy(api('/api/scripts', { method: 'POST', json: { title: name, body: sentBody } }), T('busy.saving')).then(readJson).then(({ ok, j }) => {
+    // The server checks the text (moderation, duplicates) before it keeps it, so the user waits
+    // for that answer; the outbox only makes the retries safe (one Idempotency-Key).
+    return withBusy(syncWrite({ method: 'POST', url: '/api/scripts', body: { title: name, body: sentBody }, resource: 'scripts:new' }), T('busy.saving')).then(({ ok, json: j, cancelled }) => {
+      if (cancelled) return null;
       if (!ok) {
         const code = j && j.error_code;
         if (code === 'script_limit_reached') { openListFull(); loadSavedScripts(); return null; }
@@ -193,14 +197,21 @@ export function saveScriptAs(sc, askName, opts) {
       toast(T('saved.saved', { title: j.title }));
       loadSavedScripts();
       return j;
-    }).catch(() => { toast(T('eval.errNet'), true); return null; });
+    });
   });
 }
 
 /* PATCH a saved script with what changed ({ title?, body? }). Resolves with the new row, or null with the error shown
-   in `errorBox`. Every place that shows the script is updated (both lists, Practice, the reader, chat bubbles). */
+   in `errorBox`. Every place that shows the script is updated (both lists, Practice, the reader, chat bubbles).
+   A rename alone is shown at once and sent in the background (undone if the server refuses it).
+   A new text waits for the server, which checks it first (moderation, duplicates). */
 export function patchSavedScript(id, patch, errorBox, opts) {
-  return withBusy(api('/api/scripts/' + encodeURIComponent(id), { method: 'PATCH', json: patch }), T('busy.saving')).then(readJson).then(({ ok, j }) => {
+  const item = (S.savedScripts || []).find(x => x.id === id);
+  if (!('body' in patch) && 'title' in patch && item) return renameInBackground(item, patch.title);
+  const op = { method: 'PATCH', url: '/api/scripts/' + encodeURIComponent(id), body: patch, ifMatch: item ? item.version : undefined };
+  return withBusy(sendScriptPatch(op), T('busy.saving')).then(({ ok, json: j, conflict, cancelled }) => {
+    if (cancelled) return null;
+    if (conflict) return null;   // sendScriptPatch already asked which version to keep
     if (!ok) {
       if (j && j.error_code === 'content_rejected') showRejection(j, patch.body || '', opts && opts.onRejected);
       else if (openDuplicateNotice(j)) { /* notice shown */ }
@@ -210,11 +221,41 @@ export function patchSavedScript(id, patch, errorBox, opts) {
     applyEdit(j, 'body' in patch);
     toast(T('saved.edited'));
     return j;
-  }).catch(() => { showErr(errorBox, T('eval.errNet')); return null; });
+  });
+}
+/* Sends a script PATCH; on 409 version_conflict asks which copy to keep, then sends mine again
+   over the latest version, or shows theirs. */
+function sendScriptPatch(op) {
+  return syncWrite(op).then(result => {
+    if (!result.conflict || !result.latest) return result;
+    return chooseVersion(T('sync.whatScript')).then(choice => {
+      if (choice === 'mine') return sendScriptPatch(Object.assign({}, op, { ifMatch: result.latest.version }));
+      applyEdit(result.latest, true);
+      toast(T('sync.theirsKept'));
+      return result;
+    });
+  });
+}
+function renameInBackground(item, title) {
+  const before = { title: item.title, version: item.version };
+  const mine = S.texts.mine && S.texts.mine.id === item.id ? S.texts.mine : null;
+  const reader = S.readerScript && S.readerScript.savedId === item.id ? S.readerScript : null;
+  // The text does not change; it is only needed by the places that show it (Practice, the reader).
+  const local = { id: item.id, title, word_count: item.word_count, body: mine ? mine.text : reader ? reader.text : undefined };
+  applyEdit(local, false);
+  toast(T('saved.edited'));
+  const op = { method: 'PATCH', url: '/api/scripts/' + encodeURIComponent(item.id), body: { title }, ifMatch: before.version };
+  sendScriptPatch(op).then(({ ok, json: j, conflict, cancelled }) => {
+    if (cancelled || conflict) return;
+    if (ok) { const row = (S.savedScripts || []).find(x => x.id === item.id); if (row && j) row.version = j.version; return; }
+    applyEdit(Object.assign({}, local, { title: before.title }), false);   // undo
+    if (!openDuplicateNotice(j)) toast((j && j.message) || T('sync.undone'), true);
+  });
+  return Promise.resolve(local);
 }
 function applyEdit(row, bodyChanged) {
   const item = (S.savedScripts || []).find(x => x.id === row.id);
-  if (item) { item.title = row.title; item.word_count = row.word_count; }
+  if (item) { item.title = row.title; item.word_count = row.word_count; if (row.version != null) item.version = row.version; }
   const mine = S.texts.mine;
   if (mine && mine.id === row.id) { mine.title = mine.short = row.title; mine.text = row.body; }
   refreshReader(row);
@@ -228,23 +269,36 @@ function applyEdit(row, bodyChanged) {
 export function deleteSavedScript(id, card) {
   const row = (S.savedScripts || []).find(s => s.id === id);
   openConfirmDialog(T('saved.deleteTitle'), T('saved.deleteMsg', { title: row ? row.title : '' }), T('common.delete'), () => {
-    withBusy(api('/api/scripts/' + encodeURIComponent(id), { method: 'DELETE' }), T('busy.deleting')).then(r => {
-      if (!r.ok) { toast(T('eval.errServer'), true); return; }
-      if (S.texts.mine && S.texts.mine.id === id) S.texts.mine = null;
-      if (S.ownSaved && S.ownSaved.id === id) S.ownSaved = null;
-      closeReaderIfShowing(id);
-      forgetSavedScript(id);
-      toast(T('saved.deleted'));
-      foldAway(card, () => {
-        // drop the row here first, so the lists redraw as they already look (no cards rising in again)
-        S.savedScripts = (S.savedScripts || []).filter(s => s.id !== id);
-        S.savedScriptTotal = Math.max(0, S.savedScriptTotal - 1);
-        const key = listKey(S.savedScripts);
-        $$('.saved-list').forEach(list => { list._shown = key; });
-        renderSavedLists();
+    // Shown at once; the outbox sends it in the background and the delete is undone if refused.
+    const before = { list: (S.savedScripts || []).slice(), total: S.savedScriptTotal, mine: S.texts.mine, own: S.ownSaved };
+    if (S.texts.mine && S.texts.mine.id === id) S.texts.mine = null;
+    if (S.ownSaved && S.ownSaved.id === id) S.ownSaved = null;
+    closeReaderIfShowing(id);
+    toast(T('saved.deleted'));
+    const removed = new Promise(done => foldAway(card, () => {
+      // drop the row here first, so the lists redraw as they already look (no cards rising in again)
+      S.savedScripts = (S.savedScripts || []).filter(s => s.id !== id);
+      S.savedScriptTotal = Math.max(0, S.savedScriptTotal - 1);
+      const key = listKey(S.savedScripts);
+      $$('.saved-list').forEach(list => { list._shown = key; });
+      renderSavedLists();
+      if (S.screen === 'practice') renderPractice();
+      done();
+    }));
+    syncWrite({ method: 'DELETE', url: '/api/scripts/' + encodeURIComponent(id) }).then(result => removed.then(() => {
+      if (result.cancelled) return;
+      if (result.ok || result.status === 404) {   // 404: already gone, which is what the user wanted
+        forgetSavedScript(id);
         loadSavedScripts().then(() => { if (S.screen === 'practice') renderPractice(); });
-      });
-    }).catch(() => toast(T('eval.errNet'), true));
+        return;
+      }
+      S.savedScripts = before.list; S.savedScriptTotal = before.total;   // undo
+      if (!S.texts.mine) S.texts.mine = before.mine;
+      if (!S.ownSaved) S.ownSaved = before.own;
+      renderSavedLists();
+      if (S.screen === 'practice') renderPractice();
+      toast(T('sync.undone'), true);
+    }));
   });
 }
 /* A deleted card fades out where it is; then its space closes, so only the cards below slide up. */

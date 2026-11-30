@@ -208,6 +208,14 @@ export const TEXT = {
     useLast: 'Use the last saved version'
   },
 
+  /* Background writes (sync.js): the screen changes at once, the server catches up */
+  sync: {
+    conflictTitle: 'Changed somewhere else', conflictMsg: '{what} was changed in another tab or device while you edited it. Which version do you want to keep?',
+    keepMine: 'Keep mine', keepTheirs: 'Keep the other one',
+    undone: 'Could not save your change, so it was undone.', theirsKept: 'Kept the other version.',
+    whatScript: 'This script', whatProfile: 'Your profile', whatSettings: 'Your settings'
+  },
+
   /* Saved Scripts: the user's own list on Practice (My script) and in Script Studio (Show my scripts) */
   saved: {
     title: 'My scripts', count: '{n} / {max}', countLong: '{n} / {max} scripts saved', words: '{n} words', showMine: 'Show my scripts',
@@ -524,7 +532,7 @@ TEXT.schedule = {
   deleteSingleQuestion: 'Delete this practice event?',
   deleteFollowingQuestion: 'Delete this session and the ones after it?',
   updated: 'Practice event updated',
-  limitReached: 'You already have the maximum number of planned events. Delete one to add another.', eventGone: 'This session no longer exists.', errRateLimited: 'Too many changes in a short time. Wait a moment and try again.', errNetwork: 'Cannot reach the server. Check your connection.', errServer: 'The schedule could not be saved or loaded.', tryAgain: 'Try again',
+  limitReached: 'You already have the maximum number of planned events. Delete one to add another.', eventGone: 'This session no longer exists.', conflictWhat: 'This practice event', errRateLimited: 'Too many changes in a short time. Wait a moment and try again.', errNetwork: 'Cannot reach the server. Check your connection.', errServer: 'The schedule could not be saved or loaded.', tryAgain: 'Try again',
   title: 'Schedule', intro: 'Plan practice sessions and check in when they start.', newEvent: 'New practice event',
   scriptLabel: 'Script', scriptFree: 'Free choice', scriptSaved: 'Saved script', scriptAi: 'AI generated', scriptAiLine: 'AI script', scriptTitle: 'Script: {title}', savedSelect: 'Choose a saved script', savedPlaceholder: 'Choose a saved script', savedLoading: 'Loading saved scripts...', savedEmpty: 'You have no saved scripts yet.', savedError: 'Could not load saved scripts.', savedUnavailable: '{title} (no longer available)', retry: 'Retry', aiHelp: 'A script is written for you when you check in. Pick a length and a category.', aiNeedsLength: 'Pick a length for an AI script.', aiNeedsCategory: 'Pick a category for an AI script.', savedMissing: 'Choose a saved script.',
   pickerMonth: 'Month',

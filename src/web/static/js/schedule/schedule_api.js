@@ -1,4 +1,5 @@
 import { api, readJson } from '../api.js';
+import { syncWrite } from '../sync.js';
 
 const fields = ['date', 'time', 'all_day', 'duration_min', 'category', 'color', 'script', 'note', 'recurrence'];
 export function fromServerEvent(event) {
@@ -24,10 +25,22 @@ async function request(url, options) {
     return ok ? { ok: true, data: j } : { ok: false, status, code: j?.error_code, fields: j?.fields, message: j?.message };
   } catch (e) { return { ok: false, status: 0, code: 'network', fields: undefined, message: '' }; }
 }
+/* Writes go through the outbox (sync.js): one Idempotency-Key, retried when the network or the
+   server fails for a moment, If-Match when the event's version is known. The screen still waits
+   for the answer: the server computes splits and locks that the screen then shows. */
+async function write(url, method, json, version) {
+  const result = await syncWrite({ method, url, body: json, ifMatch: version });
+  if (result.cancelled) return { ok: false, status: 0, code: 'network', fields: undefined, message: '' };
+  const j = result.json;
+  if (result.ok) return { ok: true, data: result.status === 204 ? null : j };
+  const failed = { ok: false, status: result.status, code: j?.error_code, fields: j?.fields, message: j?.message };
+  if (result.conflict) failed.latest = result.latest;   // 409 version_conflict: the event as stored now
+  return failed;
+}
 const occurrenceUrl = (id, day) => `/api/schedule/events/${encodeURIComponent(id)}/occurrences/${encodeURIComponent(day)}`;
 export const loadRange = (fromDay, toDay) => request(`/api/schedule?from=${encodeURIComponent(fromDay)}&to=${encodeURIComponent(toDay)}`);
-export const createEvent = input => request('/api/schedule/events', { method: 'POST', json: input });
-export const editOccurrence = (id, day, changes) => request(occurrenceUrl(id, day), { method: 'PATCH', json: changes });
-export const deleteFromOccurrence = (id, day) => request(occurrenceUrl(id, day), { method: 'DELETE' });
-export const checkIn = (event_id, day) => request('/api/schedule/checkins', { method: 'POST', json: { event_id, day } });
-export const complete = (id, day, session_id) => request(`/api/schedule/checkins/${encodeURIComponent(id)}/${encodeURIComponent(day)}/complete`, { method: 'POST', json: { session_id } });
+export const createEvent = input => write('/api/schedule/events', 'POST', input);
+export const editOccurrence = (id, day, changes, version) => write(occurrenceUrl(id, day), 'PATCH', changes, version);
+export const deleteFromOccurrence = (id, day) => write(occurrenceUrl(id, day), 'DELETE');
+export const checkIn = (event_id, day) => write('/api/schedule/checkins', 'POST', { event_id, day });
+export const complete = (id, day, session_id) => write(`/api/schedule/checkins/${encodeURIComponent(id)}/${encodeURIComponent(day)}/complete`, 'POST', { session_id });
