@@ -226,6 +226,46 @@ def test_get_session_uses_the_stored_path_when_it_differs(session_api):
     assert body["result"]["pitch_detail"]["contour_st"] is not None
 
 
+def test_session_audio_returns_a_new_signed_url(session_api):
+    repos, _ = session_api
+    row = _create_session(repos, USER_A, files=True)
+
+    response = TestClient(main.app).get(f"/api/sessions/{row.id}/audio")
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    body = response.json()
+    assert body["url"].startswith("memory://")
+    assert body["expires_in"] == settings.signed_url_ttl_s
+    assert set(body) == {"url", "expires_in"}   # no audio_path or user_id
+
+
+@pytest.mark.parametrize("owner,files", [(USER_B, True), (USER_A, False)])
+def test_session_audio_404_for_other_user_or_no_audio(session_api, owner, files):
+    repos, _ = session_api
+    row = _create_session(repos, owner, files=files)
+
+    response = TestClient(main.app).get(f"/api/sessions/{row.id}/audio")
+
+    assert response.status_code == 404
+    assert response.json() == {"error": "session_audio_not_found"}
+
+
+def test_session_audio_503_when_storage_fails(session_api, monkeypatch):
+    repos, _ = session_api
+    row = _create_session(repos, USER_A, files=True)
+
+    def broken(*args, **kwargs):
+        raise StorageError("down")
+
+    monkeypatch.setattr(repos.files, "create_signed_url", broken)
+
+    response = TestClient(main.app).get(f"/api/sessions/{row.id}/audio")
+
+    assert response.status_code == 503
+    assert response.json() == {"error": "session_storage_unavailable"}
+
+
 def test_get_full_session_restores_series_and_returns_signed_audio_url(session_api):
     repos, _ = session_api
     row = _create_session(repos, USER_A, files=True)
