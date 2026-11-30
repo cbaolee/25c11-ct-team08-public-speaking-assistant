@@ -968,3 +968,7 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 #composerEditor { flex: 1; min-width: 160px; }
 #composerEditor textarea { width: 100%; min-width: 0; }
 #composerBackdrop { overflow: auto; }
+
+/* ---------- write queue notice: shows while writes wait for a free slot (write_queue.js) ---------- */
+.write-queue-note { position: fixed; left: 16px; bottom: 24px; z-index: 199; max-width: calc(100vw - 32px); padding: 8px 14px; border-radius: 999px; background: var(--ink); color: #fff; border: 1px solid rgba(255, 255, 255, .2); font: 500 14px/1.4 var(--sans); box-shadow: var(--shadow-pop); pointer-events: none; }
+.write-queue-note[hidden] { display: none; }

@@ -8,7 +8,8 @@ export const CONFIG = {
   RETRY: { minRatio: 0.30, wordMax: 6, sentenceMax: 30, clipPad: 0.15 }, // fallback mirrors app_constants.toml [retry]
   OWN_MAX_WORDS: 1500,                 // max words in "write my own text"
   BASELINE_MIN_SECONDS: 10,            // shortest baseline accepted (the backend also rejects audio with too little speech)
-  MAX_AUDIO_SECONDS: 1920,              // practice recording stops itself here (server: [audio] max_audio_seconds)
+  MAX_PARALLEL_WRITES: 4,               // writes sent at once; more wait in write_queue.js ([web] max_parallel_writes)
+  MAX_AUDIO_SECONDS: 1920,             // practice recording stops itself here (server: [audio] max_audio_seconds)
   BASELINE_SECONDS: 30,                // length of the baseline recording (lower it for quick demos)
   SPEAKING_WPM_FOR_ESTIMATE: 145,      // midpoint of the 130-160 target, only used for "about 0:25" hints
   FOLLOW_LEAD_S: 1.0,                  // seconds before the highlight reaches the first sentence while recording
