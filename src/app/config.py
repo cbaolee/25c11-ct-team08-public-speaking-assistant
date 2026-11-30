@@ -204,6 +204,7 @@ class Settings(BaseSettings):
         default_factory=_from_toml_optional("script", "groq_compaction_model", "openai/gpt-oss-20b")
     )
     app_env: str = "dev"
+    schedule_cron_secret: str = ""
 
     # Moderation Layer 2 (Ollama / OpenAI-compatible Llama-Guard endpoint)
     ollama_host: str = ""

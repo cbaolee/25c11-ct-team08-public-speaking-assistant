@@ -32,6 +32,7 @@ Public Speaking Coach is a web app that helps English learners prepare and pract
 | **Saved Scripts**     | Up to 10 named scripts per user, editable, shared by Practice and Script Studio. Practising a script does not save it.                                                                                        |
 | **Follow-along**      | While recording, the current sentence is highlighted at a chosen speed. Tapping a sentence moves the highlight there; with Auto speed on, the taps also set the speed. Range and Auto speed are in Settings. |
 | **Profile**           | Display name, accent, recording consent, profile picture and reading-speed preferences, stored per account. Recording consent is required to sign up; while it is off in Settings, practice and recording are locked and past reports stay readable. |
+| **Schedule (demo)**   | Plan practice sessions on a month or week calendar (time or all day, length, category, script: free choice, a saved script or one generated at check-in, colour, repeat with an end). A session can be checked in from its start until 6 hours later (never past midnight); it counts as done when the practice started from Check in is evaluated with a score. Home shows today's sessions and a weekly streak. **Demo only:** everything is kept in this browser (localStorage), and the reminder email 30 minutes before is only a preview; nothing is sent. |
 | **Account**           | Email + password with email verification. _Forgot password?_ sends a code by email; the new password ends every session. Changing the password or deleting the account asks for the current password; deleting removes recordings, baseline, scripts and history. The login lasts in an HttpOnly cookie that page scripts cannot read. Settings > Audio picks the microphone (kept in this browser). |
 
 ## Tech Stack
@@ -89,6 +90,7 @@ Database and storage variables:
 | `APP_ENV`              | Yes                 | `dev` locally. Any other value disables the temporary dev user.                                                                                                                                                 |
 | `SUPABASE_URL`         | No                  | Project URL `https://<ref>.supabase.co` from _Project Settings → API_, **without** `/rest/v1/` (the server refuses to start with it). Empty in `dev` = in-memory storage and accounts, data is lost on restart. |
 | `SUPABASE_SERVICE_KEY` | With `SUPABASE_URL` | Server-side key (`service_role` / `secret`). Full database access: keep it private.                                                                                                                             |
+| `SCHEDULE_CRON_SECRET` | Schedule cron | Shared secret for `X-Cron-Secret` on `POST /internal/schedule/reminders/run`; keep it empty locally unless testing the reminder job. |
 | `DEV_USER_ID`          | Integration tests   | UUID of a first test user, only read by integration tests. The app itself uses real log in (`/api/auth/*`).                                                                                                     |
 | `DEV2_USER_ID`         | Integration tests   | UUID of a second test user, only read by integration tests.                                                                                                                                                     |
 
@@ -116,8 +118,17 @@ Only needed when `SUPABASE_URL` is set.
    | `0009_purge_unconfirmed_accounts.sql` | required, any time | pg_cron job (every 15 min) that deletes accounts whose email is still unconfirmed 60 minutes after the last code (must match `app_constants.toml` `[auth] unconfirmed_ttl_min`); accounts with files in Storage are skipped. Enable `pg_cron` first. Until it has run, unconfirmed accounts stay even though the "Check your email" step says they are deleted (ADR-011). |
    | `0010_accounts.sql` | any time | Table `accounts` (which shard holds each user's sessions); existing users get `core` |
    | `0011_auth_rate_limits.sql` | required, any time | Table `auth_rate_limits`, function `hit_rate_limit` and an hourly pg_cron cleanup job: attempt limits of sign-up codes, password reset and re-auth, shared by every server worker. Enable `pg_cron` first. Until it has run, the backend lets every attempt through and logs a warning, so only Supabase Auth's own limits apply. |
+   | `0012_schedule.sql` | required, any time | Schedule events, check-ins and reminder claims on `psc-main`, with RLS and no policies. `session_id` has no foreign key because sessions may live in a shard. **Not yet run on Supabase.** |
+   | `0013_schedule_reminder_cron.sql` | required, any time | Runs `POST /internal/schedule/reminders/run` every five minutes with `pg_cron` and `pg_net`. URL and secret come from Vault. **Not yet run on Supabase.** |
 
    On every **shard project** (ADR-012) run `db/migration_shard/0001_sessions.sql` (once), then `migration_shard/0002_purge_insufficient_sessions.sql` (enable pg_cron first), then list the shards in `SUPABASE_SHARDS`.
+
+   For Schedule reminders, enable `pg_cron` and `pg_net` on `psc-main`, then create two Vault secrets:
+
+   - `schedule_app_url`: deployed app origin, without a trailing slash.
+   - `schedule_cron_secret`: the same value as `SCHEDULE_CRON_SECRET` on the app.
+
+   Run `0012_schedule.sql`, deploy the reminder endpoint, and then run `0013_schedule_reminder_cron.sql`. Check the job with `select * from cron.job where jobname = 'schedule_reminders';` and its runs with `select * from cron.job_run_details order by start_time desc limit 20;`. The `Applied:` line must remain `not yet run on Supabase` until a team member actually applies the migration.
 
    Deploy a backend version only after the migrations it needs have run.
 2. **Create test users** on `psc-main` only: _Authentication → Users → Add user_. Put the first UUID in `DEV_USER_ID` and the second in `DEV2_USER_ID`.
@@ -173,6 +184,7 @@ microphone on `localhost` or HTTPS.
 4. **Practice**: choose a saved script, your own text or a sample, then record (pause and resume allowed) or upload your voice.
 5. **Report**: scores for accuracy, fluency, pronunciation and meaning, with every marked word. An evaluation longer than 5 seconds continues in the background and the report is offered when ready.
    Home and History keep your sessions; the 10 newest keep their audio and charts.
+6. **Schedule** (demo): add a practice session from a day on the calendar; when it opens, use **Check in** (on Home or in the day panel) to practise it.
 
 A demo needs Internet access (Supabase, speech-to-text, Groq) and the Supabase project must not be paused.
 
@@ -207,10 +219,10 @@ A demo needs Internet access (Supabase, speech-to-text, Groq) and the Supabase p
 │   │   └── main.py                # FastAPI app: evaluate, scripts, session history, config
 │   ├── audio_processing/          # Evaluate and Baseline Pipeline
 │   ├── text_processing/           # Script Pipeline
-│   └── web/                       # index.html, CSS, ES modules
+│   └── web/                       # index.html, CSS, ES modules (static/js/schedule/: Schedule demo)
 ├── tests/
 │   ├── db/                        # Repository and session helper tests
-│   └── web/                       # Node tests for evaluate_client.js
+│   └── web/                       # Node tests for the browser modules (evaluate client, schedule, ...)
 ├── .env.example
 ├── .gitattributes
 ├── .gitignore

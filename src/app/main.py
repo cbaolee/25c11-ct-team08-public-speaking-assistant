@@ -86,6 +86,7 @@ from src.app.rate_limit import SlidingWindowLimiter
 from src.app.routes import auth as auth_routes
 from src.app.routes import baselines, coach, practice
 from src.app.routes import profile as profile_routes
+from src.app.routes import schedule as schedule_routes
 from src.app.script_guards import (
     guard_category_generate,
     guard_category_message_file,
@@ -218,6 +219,8 @@ app.mount("/static", RevalidatedStaticFiles(directory=WEB_DIR / "static"), name=
 templates = Jinja2Templates(directory=WEB_DIR / "templates")
 app.include_router(auth_routes.router)
 app.include_router(profile_routes.router)
+app.include_router(schedule_routes.router)
+app.include_router(schedule_routes.cron_router)
 app.include_router(baselines.router)
 app.include_router(practice.router)
 app.include_router(coach.router)

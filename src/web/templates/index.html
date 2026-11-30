@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="/static/css/components.css">
 <link rel="stylesheet" href="/static/css/screens.css">
 <link rel="stylesheet" href="/static/css/auth_otp.css">
+<link rel="stylesheet" href="/static/css/schedule.css">
 </head>
 <body>
 <a class="skip" href="#main" data-t="common.skip"></a>
@@ -28,6 +29,7 @@
       <button type="button" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 10v9h12v-9"/></svg><span data-t="nav.home"></span></button>
       <button type="button" data-go="scriptStudio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/></svg><span data-t="nav.script"></span></button>
       <button type="button" data-go="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span data-t="nav.practice"></span></button>
+      <button type="button" data-go="schedule"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/></svg><span data-t="nav.schedule"></span></button>
     </nav>
     <div class="acct" id="userMenuButton">
       <div class="row" id="guestBtns">
@@ -205,6 +207,7 @@
     </div>
     <button class="hero-more" type="button" id="homeMore"><span id="homeMoreText"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
   </div>
+  <section class="panel sch-today" id="schTodayPanel" aria-labelledby="schTodayH"></section>
   <p class="home-later" id="homeEmpty" hidden></p>
   <div class="home-data" id="homeData">
     <h2 class="home-sec" data-t="home.progressTitle"></h2>
@@ -276,6 +279,7 @@
 
 <!-- PRACTICE -->
 <section class="screen" id="screenPractice" aria-labelledby="practiceH">
+  <div id="schBanner" role="status" hidden class="sch-banner"></div>
   <div class="head practice-head"><h1 id="practiceH" data-t="practice.title"></h1>
   <ol class="steps" id="steps" data-t-aria="practice.stepsLabel">
     <li id="st1"><button type="button" data-step="1"><span class="n">1</span><span data-t="practice.step1"></span></button></li>
@@ -392,6 +396,14 @@
       <div class="panel" id="repKeyNumbers"></div>
       <div class="panel" id="repScoreCard"></div>
     </aside>
+  </div>
+</section>
+
+<section class="screen" id="screenSchedule" aria-labelledby="schHeading">
+  <div class="head"><div class="sch-title"><h1 id="schHeading" tabindex="-1" data-t="schedule.title"></h1><span class="badge-demo" data-t="schedule.demo"></span></div><p class="sub" data-t="schedule.intro"></p></div>
+  <div class="panel sch-panel">
+    <div class="sch-toolbar"><div id="schViewToggle" class="sch-view-switch sch-view-toggle sch-still" role="radiogroup" data-t-aria="schedule.viewLabel"></div><div class="sch-month-nav"><button class="btn btn-sm sch-chevron" type="button" id="schPrev" data-t-aria="schedule.previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><span class="sch-month-wrap"><button class="btn btn-sm" type="button" id="schMonth" aria-expanded="false" aria-controls="schMonthPicker"></button><span id="schMonthLive" class="sr-only" aria-live="polite"></span><span class="sch-monthpicker" id="schMonthPicker" role="group" data-t-aria="schedule.chooseMonthYear" hidden></span></span><button class="btn btn-sm sch-chevron" type="button" id="schNext" data-t-aria="schedule.nextMonth"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button></div><button class="btn btn-ghost" type="button" id="schReset" data-t="schedule.reset"></button></div>
+    <div class="sch-legend" id="schLegend"></div><div class="sch-weekdays" id="schWeekdays"></div><div class="sch-grid" id="schGrid"></div><div id="schWeek" class="sch-week" hidden></div><div id="schEmpty" class="sch-empty" hidden><p data-t="schedule.empty"></p></div>
   </div>
 </section>
 
@@ -570,6 +582,15 @@
   <p id="msMarksHint" data-t="safety.marksHint" hidden></p>
   <div class="actions"><button class="btn btn-primary" type="button" data-close data-t="safety.ack"></button></div>
 </div></div>
+
+<div class="mbg sch-drawer" id="schDayDrawer" role="dialog" aria-modal="true" aria-labelledby="schDayTitle"><div class="box"><div class="sch-title"><h2 id="schDayTitle"></h2><span class="badge-demo" data-t="schedule.demo"></span></div><div id="schDayList"></div><div class="actions"><button class="btn btn-primary" type="button" id="schDayNew" data-t="schedule.newEvent"></button><button class="btn" type="button" data-close data-t="common.close"></button></div></div></div>
+<div class="mbg" id="schEventModal" role="dialog" aria-modal="true" aria-labelledby="schEventTitle"><div class="box sch-form"><div class="sch-title"><h2 id="schEventTitle" data-t="schedule.newEvent"></h2><span class="badge-demo" data-t="schedule.demo"></span></div><form id="schForm" novalidate>
+<label for="schDate" data-t="schedule.date"></label><div class="sch-datepicker" id="schDatePicker"><button id="schDate" class="sch-picker-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="schDatePopup" aria-describedby="schStartError"></button><div id="schDatePopup" class="sch-popover" role="dialog" data-t-aria="schedule.chooseDate" hidden></div></div><div class="sch-switch-row"><span id="schAllDayLabel" data-t="schedule.allDay"></span><button id="schAllDay" class="sch-switch" type="button" role="switch" aria-checked="false" aria-labelledby="schAllDayLabel"><span></span></button></div><label id="schTimeLabel" for="schTime" data-t="schedule.time"></label><div class="sch-timepicker" id="schTimePicker"><button id="schTime" class="sch-picker-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="schTimePopup" aria-describedby="schStartError"></button><div id="schTimePopup" class="sch-popover" role="dialog" data-t-aria="schedule.chooseTime" hidden></div></div><p class="note" id="schLockNote" hidden></p><div class="ferr" id="schStartError" role="alert"></div>
+<label for="schLength" data-t="schedule.length"></label><select id="schLength" aria-describedby="schLengthError"></select><div class="ferr" id="schLengthError" role="alert"></div>
+<label for="schCategory" data-t="schedule.category"></label><select id="schCategory" aria-describedby="schCategoryError"></select><div class="ferr" id="schCategoryError" role="alert"></div><span class="sch-field-label" id="schScriptLabel" data-t="schedule.scriptLabel"></span><div id="schScript" class="sch-segments" role="radiogroup" aria-labelledby="schScriptLabel" aria-describedby="schScriptError"></div><p class="note" id="schScriptHelp" data-t="schedule.aiHelp" hidden></p><div id="schSavedField" hidden><label for="schSavedSelect" data-t="schedule.savedSelect"></label><select id="schSavedSelect" aria-describedby="schSavedStatus schScriptError"></select><p class="note" id="schSavedStatus" role="status"></p><button class="btn btn-sm" type="button" id="schSavedRetry" data-t="schedule.retry" hidden></button></div><div class="ferr" id="schScriptError" role="alert"></div><span class="sch-field-label" id="schColorLabel" data-t="schedule.colour"></span><div id="schColor" class="sch-segments sch-colors" role="radiogroup" aria-labelledby="schColorLabel" aria-describedby="schColorError"></div><div class="ferr" id="schColorError" role="alert"></div><label for="schNote" data-t="schedule.note"></label><textarea id="schNote" aria-describedby="schNoteCount schNoteError"></textarea><div id="schNoteCount" aria-live="polite"></div><div class="ferr" id="schNoteError" role="alert"></div>
+<p id="schEditRepeat" data-t="schedule.editRepeat" hidden></p><div id="schRepeatFields"><span class="sch-field-label" id="schRepeatLabel" data-t="schedule.repeat"></span><div id="schRepeat" class="sch-segments" role="radiogroup" aria-labelledby="schRepeatLabel" aria-describedby="schRepeatError"></div><div class="ferr" id="schRepeatError" role="alert"></div><fieldset id="schDays" hidden aria-describedby="schDaysError"><legend data-t="schedule.repeatOn"></legend><div id="schDayChecks" class="sch-checks" role="group" aria-describedby="schDaysError"></div><div class="ferr" id="schDaysError" role="alert"></div></fieldset><div id="schEndsField" hidden><span class="sch-field-label" id="schEndsLabel" data-t="schedule.ends"></span><div id="schEnds" class="sch-segments" role="radiogroup" aria-labelledby="schEndsLabel"></div><div id="schUntilField" hidden><label for="schUntil" data-t="schedule.until"></label><div class="sch-datepicker" id="schUntilPicker"><button id="schUntil" class="sch-picker-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="schUntilPopup" aria-describedby="schUntilSummary schUntilError"></button><div id="schUntilPopup" class="sch-popover" role="dialog" data-t-aria="schedule.chooseDate" hidden></div></div><div class="ferr" id="schUntilError" role="alert"></div></div><div id="schCountField" hidden><label for="schCount" data-t="schedule.numberSessions"></label><input id="schCount" type="number" min="1" max="99" step="1" inputmode="numeric" aria-describedby="schCountHelp schCountError"><p class="note" id="schCountHelp" data-t="schedule.countHelp"></p><div class="ferr" id="schCountError" role="alert"></div></div><p class="note" id="schUntilSummary" aria-live="polite"></p></div></div><p class="note" id="schReminder"></p><div class="actions sch-form-actions"><button class="btn btn-record sch-delete" type="button" id="schDelete" data-t="schedule.delete" hidden></button><button class="btn" type="button" data-close data-t="common.cancel"></button><button class="btn btn-primary" type="submit" data-t="schedule.save"></button></div></form></div></div>
+<div class="mbg" id="schGenModal" role="dialog" aria-modal="true" aria-labelledby="schGenTitle"><div class="box"><div class="sch-title"><h2 id="schGenTitle" data-t="schedule.genTitle"></h2><span class="badge-demo" data-t="schedule.demo"></span></div><p id="schGenProgress" role="status" aria-live="polite"></p><div class="actions"><button class="btn" type="button" id="schGenCancel" data-t="common.cancel"></button><button class="btn btn-primary" type="button" id="schGenRetry" data-t="schedule.genRetry" hidden></button><button class="btn" type="button" id="schGenClose" data-t="common.close" hidden></button></div></div></div>
+<div class="mbg" id="schEmailModal" role="dialog" aria-modal="true" aria-labelledby="schEmailTitle"><div class="box"><div class="sch-title"><h2 id="schEmailTitle" data-t="schedule.emailTitle"></h2><span class="badge-demo" data-t="schedule.demo"></span></div><div class="sch-email" id="schEmailBody"></div><p class="note" id="schEmailFooter"></p><div class="actions"><button class="btn" type="button" data-close data-t="common.close"></button></div></div></div>
 
 <div class="mbg" id="confirmDialog" role="alertdialog" aria-modal="true" aria-labelledby="mcfTitle" aria-describedby="mcfMsg"><div class="box">
   <h2 id="mcfTitle"></h2>

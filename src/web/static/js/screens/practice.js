@@ -216,7 +216,10 @@ export async function checkScriptThen(onPass) {
   applyCheck(action, res.body, text, onPass);
 }
 export function practiceAfterCheck() { checkScriptThen(() => goStep(2)); }
+let practiceSourceLock = null;
+export function setPracticeSourceLock(lock) { practiceSourceLock = lock; }
 export function goStep(i) {
+  if (i === 1 && practiceSourceLock) { toast(practiceSourceLock.message); return; }
   if (S.rec || i >= 3) return;
   if (i === 1) hideBasicNotice();
   if (i === 2 && S.choosing && S.pickerTab !== 'sample') {
@@ -235,7 +238,7 @@ export function goStep(i) {
   };
   if (S.audio) openConfirmDialog(T('practice.stepBackT'), T('practice.stepBackD'), T('practice.discardOk'), go); else go();
 }
-export function selectPickerTab(k) { clearMarks(); hideBanner(); S.pickerTab = k; S.choosing = true; renderPractice(); }
+export function selectPickerTab(k) { if (practiceSourceLock) return; clearMarks(); hideBanner(); S.pickerTab = k; S.choosing = true; renderPractice(); }
 export function pickSample() {
   clearMarks(); hideBanner();
   const n = S.sampleN % SAMPLE_TEXTS.length, text = SAMPLE_TEXTS[n], label = 'Text ' + (n + 1);
@@ -325,7 +328,7 @@ export function renderPractice() {
   }
   $('#sampleBtn').textContent = T(S.texts.sample ? 'practice.sampleAnother' : 'practice.sampleBtn');
   updateOwnCount();
-  $$('[data-src]').forEach(b => { b.disabled = !!S.rec; });        // the text must not change while recording
+  $$('[data-src]').forEach(b => { b.disabled = !!S.rec || !!practiceSourceLock; });        // the text must not change while recording
   $('#sampleBtn').disabled = !!S.rec; $('#ownSave').disabled = !!S.rec || !$('#ownText').value.trim();   // like Use this script
   if (S.rec && S.follow) paintFollow();
   // voice tabs
@@ -356,7 +359,7 @@ export function renderPractice() {
     const li = $('#st' + i);
     li.className = i < cur ? 'done' : i === cur ? 'cur' : '';
     if (i === cur) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
-    $('button', li).disabled = !!S.rec || !reach[i - 1] || i === cur;
+    $('button', li).disabled = !!S.rec || !reach[i - 1] || i === cur || (i === 1 && !!practiceSourceLock);
   });
   const changed = shownStep !== null && shownStep !== cur;
   moveStepPill(changed);
@@ -923,6 +926,7 @@ export function finishEvalReal(j, txt, background) {
     ses = Object.assign({ id: j.saved && j.session_id ? j.session_id : 'local-' + S.nextId++, audioUrl: URL.createObjectURL(S.audio.blob || S.audio.file), fresh: true, remote: !!j.saved }, base);
     if (j.saved) S.sessions.push(ses);   // D-06: only saved sessions are in History (they come back after F5)
   }
+  document.dispatchEvent(new CustomEvent('psc:evaluation-complete', { detail: { status: m.sc.status, overall: m.sc.overall, session_id: ses.id } }));
   S.audio = null;
   const open = () => { S.currentSession = ses; go('report'); };
   const note = () => { if (m.sc.status === 'ok') toast(T(j.saved ? 'eval.saved' : 'eval.notSaved'), !j.saved); };
