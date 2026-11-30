@@ -835,7 +835,7 @@ def _table_encoder(table: dict[str, list[float]]):
 
 
 def _forbidden_encoder(_texts):
-    raise AssertionError("encode không được gọi")
+    raise AssertionError("encode must not be called")
 
 
 def _cos_case(c: float):
@@ -921,7 +921,7 @@ def test_no_hyp_does_not_call_encode():
 
 def test_injected_encode_never_loads_default_encoder(monkeypatch):
     def boom():
-        raise AssertionError("_get_encoder không được gọi")
+        raise AssertionError("_get_encoder must not be called")
 
     monkeypatch.setattr(scoring, "_get_encoder", boom)
     enc = _table_encoder(_cos_case(0.9))
