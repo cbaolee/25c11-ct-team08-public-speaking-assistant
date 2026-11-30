@@ -58,22 +58,50 @@ export function loadHistory() {
     loadRest(d.next_cursor, 1);
   }).catch(() => { if (S.user === user) toast(T('history.loadErr'), true); });
 }
-/* GET /api/sessions/{id}: full result (+ signed audio URL), or a compact one rebuilt from its mistakes. */
+/* Full report of a session: full result (+ signed audio URL), or a compact one rebuilt from its mistakes.
+   The details come from the local cache when they are there (scores never change after saving);
+   only an expired audio URL is asked again, from GET /api/sessions/{id}/audio. Otherwise
+   GET /api/sessions/{id} loads them and they are cached for next time. */
 export function loadSessionDetail(s) {
   if (s.an && (s.fresh || (s.detailAt && Date.now() - s.detailAt < DETAIL_TTL_MS))) return Promise.resolve(s);
+  const userId = S.user && S.user.id;
+  return localCache.readDetail(userId, s.id).then(cached => {
+    if (!cached || !cached.detail) return loadDetailFromServer(s, userId);
+    applyDetail(s, cached.detail, null);
+    if (!cached.detail.has_audio) return s;
+    if (cached.audio_url && Date.now() < cached.url_expires_at) { s.audioUrl = cached.audio_url; return s; }
+    return api('/api/sessions/' + encodeURIComponent(s.id) + '/audio').then(r => (r.ok ? r.json() : null)).then(a => {
+      if (!a || !a.url) { s.audioUrl = null; return s; }   // the report still opens, without playback
+      s.audioUrl = a.url;
+      localCache.saveDetail(userId, s.id, { detail: cached.detail, audio_url: a.url, url_expires_at: urlExpiresAt() });
+      return s;
+    }, () => { s.audioUrl = null; return s; });
+  });
+}
+function loadDetailFromServer(s, userId) {
   return api('/api/sessions/' + encodeURIComponent(s.id)).then(r => (r.ok ? r.json() : Promise.reject(new Error('session ' + r.status)))).then(d => {
-    const json = d.is_compact ? EvaluateClient.expandCompact(d.result, d.mistakes, d.script_snapshot) : d.result;
-    const m = EvaluateClient.mapResult(json, d.script_snapshot);
-    if (d.is_compact) { m.sc.nSent = null; m.sc.cosOk = null; }   // sentence checks are not kept in compact sessions
-    Object.assign(s, { an: m.an, sc: m.sc, dur: m.an.dur != null ? m.an.dur : s.dur, accent: d.accent || null, compact: !!d.is_compact,
-      audioUrl: d.media_available && d.audio_url ? d.audio_url : null, detailAt: Date.now() });
-    if (d.topic) s.title = d.topic;
+    const audioUrl = d.media_available && d.audio_url ? d.audio_url : null;
+    const detail = Object.assign({}, d, { has_audio: !!audioUrl });
+    delete detail.audio_url;   // the URL is stored apart, with its own expiry
+    applyDetail(s, detail, audioUrl);
+    localCache.saveDetail(userId, s.id, { detail, audio_url: audioUrl, url_expires_at: urlExpiresAt() });
     return s;
   });
+}
+// A signed URL lasts signed_url_ttl_s (600 s); it is asked again after DETAIL_TTL_MS, well before that.
+const urlExpiresAt = () => Date.now() + DETAIL_TTL_MS;
+function applyDetail(s, d, audioUrl) {
+  const json = d.is_compact ? EvaluateClient.expandCompact(d.result, d.mistakes, d.script_snapshot) : d.result;
+  const m = EvaluateClient.mapResult(json, d.script_snapshot);
+  if (d.is_compact) { m.sc.nSent = null; m.sc.cosOk = null; }   // sentence checks are not kept in compact sessions
+  Object.assign(s, { an: m.an, sc: m.sc, dur: m.an.dur != null ? m.an.dur : s.dur, accent: d.accent || null, compact: !!d.is_compact,
+    audioUrl, detailAt: Date.now() });
+  if (d.topic) s.title = d.topic;
 }
 export function deleteSession(id) {
   return withBusy(api('/api/sessions/' + encodeURIComponent(id), { method: 'DELETE' }), T('busy.deleting')).then(r => {
     if (!r.ok && r.status !== 404) throw new Error('delete ' + r.status);   // 404: already gone
+    localCache.deleteDetail(S.user && S.user.id, id);
     S.sessions.filter(x => x.id === id).forEach(revokeAudio);
     S.sessions = S.sessions.filter(x => x.id !== id);
     if (S.currentSession && S.currentSession.id === id) S.currentSession = null;

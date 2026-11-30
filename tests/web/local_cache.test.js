@@ -67,6 +67,28 @@ test('falls back quietly when a read fails', async () => {
   assert.equal(await cache.readAll('u1'), null);
 });
 
+test('saves, reads and deletes one report detail', async () => {
+  const { createLocalCache } = await cacheModule;
+  const cache = createLocalCache(() => memoryStore());
+  const entry = { detail: { overall: 80, has_audio: true }, audio_url: 'memory://a', url_expires_at: 123 };
+  await cache.saveDetail('u1', 's1', entry);
+  await cache.saveDetail('u1', 's2', { detail: { overall: 60 } });
+  assert.deepEqual(await cache.readDetail('u1', 's1'), entry);
+  assert.equal(await cache.readDetail('u2', 's1'), null);   // another user never reads it
+  await cache.deleteDetail('u1', 's1');
+  assert.equal(await cache.readDetail('u1', 's1'), null);
+  assert.deepEqual(await cache.readDetail('u1', 's2'), { detail: { overall: 60 } });
+});
+
+test('report details do not show up as Home parts and leave with the user', async () => {
+  const { createLocalCache } = await cacheModule;
+  const cache = createLocalCache(() => memoryStore());
+  await cache.saveDetail('u1', 's1', { detail: {} });
+  assert.equal(await cache.readAll('u1'), null);
+  await cache.clearUser('u1');
+  assert.equal(await cache.readDetail('u1', 's1'), null);
+});
+
 test('the app instance works without IndexedDB (Node has none)', async () => {
   const { localCache } = await cacheModule;
   await localCache.savePart('u1', 'profile', { id: 'u1' });

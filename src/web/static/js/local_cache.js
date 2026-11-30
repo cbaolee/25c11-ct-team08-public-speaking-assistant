@@ -42,9 +42,26 @@ export function createLocalCache(openStore) {
   }
   function clearUser(userId) {
     if (!userId) return Promise.resolve();
-    return safely(s => s.deletePrefix(userId + ':'), undefined);
+    return safely(s => s.deletePrefix(userId + ':'), undefined);   // also removes the report details
   }
-  return { readAll, savePart, clearUser };
+
+  /* Report details, one record per session: "<user_id>:detail:<session_id>". A session's scores
+     never change after it is saved, so a cached detail stays right until the session is deleted. */
+  const detailKey = (userId, sessionId) => userId + ':detail:' + sessionId;
+  function readDetail(userId, sessionId) {
+    if (!userId || !sessionId) return Promise.resolve(null);
+    return safely(s => s.get(detailKey(userId, sessionId)).then(rec =>
+      (rec && rec.version === CACHE_SCHEMA_VERSION && rec.data ? rec.data : null)), null);
+  }
+  function saveDetail(userId, sessionId, data) {
+    if (!userId || !sessionId) return Promise.resolve();
+    return safely(s => s.put(detailKey(userId, sessionId), { version: CACHE_SCHEMA_VERSION, saved_at: Date.now(), data }), undefined);
+  }
+  function deleteDetail(userId, sessionId) {
+    if (!userId || !sessionId) return Promise.resolve();
+    return safely(s => s.deletePrefix(detailKey(userId, sessionId)), undefined);
+  }
+  return { readAll, savePart, clearUser, readDetail, saveDetail, deleteDetail };
 }
 
 /* IndexedDB store with the interface above. Rejects when IndexedDB cannot be opened. */
