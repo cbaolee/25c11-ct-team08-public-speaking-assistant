@@ -5,6 +5,7 @@ repository with a fake client.
 """
 
 import hashlib
+import re
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -38,7 +39,7 @@ def test_migration_is_rerunnable_and_complete():
     data = MIGRATION.read_bytes()
     assert not data.startswith(b"\xef\xbb\xbf")
     sql = MIGRATION.read_text(encoding="utf-8")
-    assert "Applied: not yet run on Supabase" in sql
+    assert re.search(r"(?m)^-- Applied: \S", sql)  # where and when it last ran, or "not yet run"
     assert "create table if not exists public.idempotency_keys" in sql
     assert "primary key (user_id, key)" in sql
     assert "enable row level security" in sql

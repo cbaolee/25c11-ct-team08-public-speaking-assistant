@@ -1,7 +1,7 @@
 -- 0014_split_keeps_reminders.sql: preserve reminder claims when splitting a series (ADR-016)
 -- Run: required, after 0012. Safe to run again.
 -- Where: core project only (psc-main). Never on a shard project.
--- Applied: not yet run on Supabase
+-- Applied: psc-main 2026-12-01
 -- Effect: copies reminder claims to the new event in the split transaction.
 
 create or replace function public.split_schedule_event(

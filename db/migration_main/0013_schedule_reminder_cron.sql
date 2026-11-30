@@ -2,7 +2,7 @@
 -- Run: required, after 0012 and after the app endpoint is deployed. Safe to run again.
 --      Needs the pg_cron and pg_net extensions.
 -- Where: core project only (psc-main). Never on a shard project.
--- Applied: not yet run on Supabase
+-- Applied: psc-main 2026-12-01
 -- Effect: creates or replaces the schedule_reminders cron job, which calls the app every
 --         five minutes. The app URL and cron secret are read from Supabase Vault at run time;
 --         neither a URL nor a secret is stored in this file or in cron.job.

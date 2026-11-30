@@ -11,7 +11,7 @@ def test_split_migration_copies_reminders():
     data = path.read_bytes()
     assert not data.startswith(b"\xef\xbb\xbf")
     sql = path.read_text(encoding="utf-8")
-    assert "Applied: not yet run on Supabase" in sql
+    assert re.search(r"(?m)^-- Applied: \S", sql)  # where and when it last ran, or "not yet run"
     assert re.search(
         r"insert into public\.schedule_reminders\s*\([^;]+?\)\s*"
         r"select n\.id, r\.occ_day, r\.status, r\.attempted_at, r\.sent_at\s*"
