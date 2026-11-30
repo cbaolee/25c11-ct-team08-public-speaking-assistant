@@ -1,6 +1,6 @@
 import { api, readJson } from '../api.js';
 import { T } from '../i18n.js';
-import { postBaseline } from '../modals/baseline_gate.js';
+import { pendingBaseline, sendBaseline } from '../modals/baseline_gate.js';
 import { paintAvatar } from '../nav.js';
 import { practiceLocked } from '../screens/practice.js';
 import { requireConsent, startRecorder } from '../recorder.js';
@@ -34,7 +34,7 @@ export function renderBaseline(sec, msg) {
   const busy = rec || !!S.bbusy;
   $('#baselineRecorder')._lock = busy; $('#baselineRecorderClose').disabled = busy; $('#profileBaselineAgain').disabled = busy;
   if (!S.baseline) resetBaselineAudio();
-  $('#profileBaselineStart').innerHTML = rec ? '<span class="rec-dot" aria-hidden="true"></span>' + esc(T('profile.stop')) : esc(T('profile.start'));
+  $('#profileBaselineStart').innerHTML = rec ? '<span class="rec-dot" aria-hidden="true"></span>' + esc(T('profile.stop')) : esc(T(S.bpending ? 'gate.sendAgain' : 'profile.start'));
   const st = $('#profileBaselineStatus');
   if (rec) { st.className = 'pill'; st.textContent = T('profile.recording'); }
   else if (msg) { st.className = 'pill warn'; st.textContent = msg; }
@@ -80,11 +80,15 @@ export function openBaselineRecorder() {
     resetBaselineAudio();
     renderBaseline(0);
     openModal('baselineRecorder', { focus: '#profileBaselineStart' });
+    pendingBaseline().then(rec => {   // a recording that did not get through last time: offer to send it
+      if (rec && !S.brec && !S.bbusy && !S.bpending) { S.bpending = rec; renderBaseline(0, T('gate.notSent')); }
+    });
   });
 }
 export function toggleBaseline() {
   if (S.brec) { S.brec.stop(false); return; }
   if (S.bbusy || practiceLocked()) return;   // no new recording while an evaluation runs in the background
+  if (S.bpending) { const kept = S.bpending; S.bpending = null; sendProfileBaseline(kept, kept.dur || 0); return; }   // Try again: same recording
   {
     resetBaselineAudio();   // stop playback and drop any pending URL before the mic opens
     S.brec = startRecorder({
@@ -93,19 +97,23 @@ export function toggleBaseline() {
         S.brec = null;
         const min = CONFIG.BASELINE_MIN_SECONDS;
         if (sec < min || !rec || !rec.blob) { renderBaseline(0, T('profile.tooShort', { n: min })); return; }
-        const tok = S.bbusy = {}, user = S.user;
-        renderBaseline(0, T('profile.analysing'));
-        postBaseline(rec, r => {
-          if (S.bbusy !== tok || S.user !== user) return;   // logged out meanwhile
-          S.bbusy = null;
-          if (!r.profile) { renderBaseline(0, r.msg); return; }   // nothing saved; an older baseline (if any) stays
-          resetBaselineAudio();   // old signed URL points at the replaced file
-          S.baseline = { ts: Date.now(), profile: r.profile }; renderBaseline(sec); toast(T('profile.toastSaved'));
-          closeModal('baselineRecorder'); if (S.screen === 'profile') RENDER.profile();
-        });
+        sendProfileBaseline(Object.assign({}, rec, { dur: sec }), sec);
       },
       onError: code => { S.brec = null; renderBaseline(0, T('practice.mic' + code.charAt(0).toUpperCase() + code.slice(1))); }
     });
     renderBaseline(0);
   }
+}
+/* Sends a baseline recording; a failure that a retry can fix keeps it, and Start becomes Try again. */
+function sendProfileBaseline(rec, sec) {
+  const tok = S.bbusy = {}, user = S.user;
+  renderBaseline(0, T('profile.analysing'));
+  sendBaseline(rec, r => {
+    if (S.bbusy !== tok || S.user !== user) return;   // logged out meanwhile
+    S.bbusy = null;
+    if (!r.profile) { if (r.retry) S.bpending = rec; renderBaseline(0, r.msg); return; }   // nothing saved; an older baseline (if any) stays
+    resetBaselineAudio();   // old signed URL points at the replaced file
+    S.baseline = { ts: Date.now(), profile: r.profile }; renderBaseline(sec); toast(T('profile.toastSaved'));
+    closeModal('baselineRecorder'); if (S.screen === 'profile') RENDER.profile();
+  });
 }

@@ -257,7 +257,7 @@ export const TEXT = {
 
   eval: {
     stages: { upload: 'Upload', decode: 'Decode audio', vad: 'Find speech', stt: 'Transcribe', align: 'Match words', fluency: 'Pace and pauses', pitch: 'Pitch and loudness', semantic: 'Meaning match', save: 'Save' },
-    percentLabel: '{n}% done', waiting: 'Waiting · #{n} in line',stepSkipped: 'Skipped', estimateNote: 'Transcription progress is estimated.',
+    percentLabel: '{n}% done', waiting: 'Waiting · #{n} in line', pendingT: 'A recording was not scored', pendingD: 'Your recording for "{title}" did not reach the server. Send it again now?', pendingOk: 'Send again', pendingDrop: 'Delete it', stepSkipped: 'Skipped', estimateNote: 'Transcription progress is estimated.',
     title: 'Analysing your recording',
     bgT: 'Your evaluation keeps running', bgD: 'You can keep using the app. Practice and recording open again when your report is ready. The progress card at the top right shows how far it is.',
     dockLabel: 'Evaluating',
@@ -427,7 +427,7 @@ export const TEXT = {
     msg: 'We compare your pitch and pauses with your own voice. Read the passage below once, in a natural voice. It takes about 30 seconds.',
     passage: 'Good morning, everyone, and thank you for joining me today. My name is Alex, and I would like to share a short story about learning to speak with confidence. At first, my voice shook, and my words felt too fast. Slowly, I learned to breathe, to pause, and to look at my audience. Now, each time I speak, I try to be clear, calm, and kind. Thank you for listening.',
     note: 'Your baseline is only used to compare your pitch and pauses. You can record it again in Profile.',
-    start: 'Start recording', retry: 'Record again', analysingBtn: 'Analysing...', logout: 'No record and log out', done: 'Continue'
+    start: 'Start recording', retry: 'Record again', sendAgain: 'Try again', notSent: 'Your recording did not reach the server. It is kept: try again.', analysingBtn: 'Analysing...', logout: 'No record and log out', done: 'Continue'
   },
   tip: {
     wrong: 'Wrong word: heard as a different word. Counts against Accuracy.',
