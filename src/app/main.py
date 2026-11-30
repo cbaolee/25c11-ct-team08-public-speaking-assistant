@@ -21,6 +21,7 @@ from fastapi import (
     FastAPI,
     File,
     Form,
+    Header,
     Query,
     Request,
     Response,
@@ -105,6 +106,12 @@ from src.app.script_limits import (
     validate_generate_input,
 )
 from src.app.uploads import BodySizeLimitMiddleware, safe_upload_path, save_upload_limited
+from src.app.write_safety import (
+    IdempotencyMiddleware,
+    IdempotentReplay,
+    check_if_match,
+    idempotent_write,
+)
 from src.audio_processing.contracts import AudioRejected, SttUnavailable, VadParams
 from src.audio_processing.evaluate_jobs import EvaluateJobStore, RateLimited, run_evaluate_job
 from src.audio_processing.pipeline import evaluate_session
@@ -190,6 +197,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 app.add_middleware(BodySizeLimitMiddleware, max_bytes=max_request_bytes)
+app.add_middleware(IdempotencyMiddleware)
 
 # Only the app's own scripts run. Styles allow 'unsafe-inline' for the style="" attributes in
 # index.html. Audio and pictures come from signed Supabase Storage URLs (core and shards).
@@ -391,6 +399,12 @@ async def index(request: Request):
 async def audio_rejected_handler(request: Request, exc: AudioRejected):
     """422 `{error_code, message}` when probe or decode refuses the audio file."""
     return JSONResponse(status_code=422, content={"error_code": exc.code, "message": exc.message})
+
+
+@app.exception_handler(IdempotentReplay)
+async def idempotent_replay_handler(_: Request, exc: IdempotentReplay):
+    """Answer a repeated write (or a bad key) without running the route again."""
+    return exc.response
 
 
 @app.exception_handler(RecordingConsentRequiredError)
@@ -721,7 +735,7 @@ async def _run_or_error(func, *args):
         return exc
 
 
-@app.delete("/api/sessions/{session_id}")
+@app.delete("/api/sessions/{session_id}", dependencies=[Depends(idempotent_write)])
 async def delete_session(
     session_id: UUID,
     user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -2011,7 +2025,7 @@ def _script_rejected(
     )
 
 
-@app.post("/api/scripts", status_code=201)
+@app.post("/api/scripts", status_code=201, dependencies=[Depends(idempotent_write)])
 async def create_saved_script_endpoint(
     payload: SaveScriptPayload,
     response: Response,
@@ -2100,12 +2114,13 @@ class EditScriptPayload(BaseModel):
     body: str | None = None
 
 
-@app.patch("/api/scripts/{script_id}")
+@app.patch("/api/scripts/{script_id}", dependencies=[Depends(idempotent_write)])
 async def edit_saved_script_endpoint(
     script_id: UUID,
     payload: EditScriptPayload,
     user: Annotated[CurrentUser, Depends(get_current_user)],
     repos: Annotated[Repos, Depends(get_repos)],
+    if_match: Annotated[str | None, Header(alias="If-Match")] = None,
 ) -> Any:
     """Edit a saved script's title and/or body; new text passes the same checks as a new script."""
     patch = ScriptPatch()
@@ -2125,8 +2140,12 @@ async def edit_saved_script_endpoint(
         checked.append(clean_body)
     try:
         # A missing script (or another user's) answers 404 before any moderation call.
-        if await run_in_threadpool(repos.scripts.get_script, user.id, script_id) is None:
+        current = await run_in_threadpool(repos.scripts.get_script, user.id, script_id)
+        if current is None:
             return _script_not_found()
+        conflict = check_if_match(if_match, current.version, _script_payload(current))
+        if conflict is not None:
+            return conflict
         if patch.content_hash is not None:
             twin = await run_in_threadpool(
                 repos.scripts.find_script_by_hash, user.id, patch.content_hash
@@ -2161,7 +2180,7 @@ async def edit_saved_script_endpoint(
     return _script_payload(row)
 
 
-@app.delete("/api/scripts/{script_id}")
+@app.delete("/api/scripts/{script_id}", dependencies=[Depends(idempotent_write)])
 async def delete_saved_script_endpoint(
     script_id: UUID,
     user: Annotated[CurrentUser, Depends(get_current_user)],
