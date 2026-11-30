@@ -106,6 +106,7 @@ class ProfileRow(ProfileUpsert):
     consent_recording: bool
     consent_updated_at: datetime | None
     created_at: datetime
+    version: int = 1  # +1 on every update (0015 trigger); compared with If-Match
 
 
 class NewBaseline(BaseModel):
@@ -147,6 +148,7 @@ class ScriptRow(NewScript):
     id: UUID
     user_id: UUID
     created_at: datetime
+    version: int = 1  # +1 on every update (0015 trigger); compared with If-Match
 
 
 class NewSession(BaseModel):
@@ -310,6 +312,7 @@ class ScheduleEventRow(NewScheduleEvent):
     schedule_set_at: datetime
     created_at: datetime
     updated_at: datetime
+    version: int = 1  # +1 on every update (0015 trigger); compared with If-Match
 
 
 class ScheduleCheckinRow(BaseModel):
@@ -327,6 +330,21 @@ class ScheduleReminderRow(BaseModel):
     status: ReminderStatus
     attempted_at: datetime
     sent_at: datetime | None = None
+
+
+IdempotencyStatus = Literal["pending", "done"]
+
+
+class IdempotencyRecord(BaseModel):
+    """One row of public.idempotency_keys (0015): the first request with a key and its answer."""
+
+    user_id: UUID
+    key: str
+    request_hash: str
+    status: IdempotencyStatus
+    response_status: int | None = None
+    response: Any = None
+    created_at: datetime
 
 
 def read_session_metric(result: dict | None, name: str) -> float | None:

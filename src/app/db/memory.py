@@ -12,6 +12,7 @@ from src.app.config import max_list_page_size
 from src.app.db.models import (
     BaselineRow,
     ConflictError,
+    IdempotencyRecord,
     NewBaseline,
     NewScheduleEvent,
     NewScript,
@@ -59,6 +60,9 @@ class MemoryState:
     schedule_checkins: dict[tuple[UUID, date], ScheduleCheckinRow] = field(default_factory=dict)
     schedule_reminders: dict[tuple[UUID, date], ScheduleReminderRow] = field(default_factory=dict)
     schedule_lock: RLock = field(default_factory=RLock)
+    # (user_id, key) -> record, like public.idempotency_keys (0015)
+    idempotency_keys: dict[tuple[UUID, str], IdempotencyRecord] = field(default_factory=dict)
+    idempotency_lock: RLock = field(default_factory=RLock)
 
 
 def _now() -> datetime:
@@ -80,6 +84,11 @@ def _after_cursor(rows, cursor: str | None):
     cursor_created_at, cursor_id = decode_cursor(cursor)
     cursor_key = (cursor_created_at, str(cursor_id))
     return [row for row in rows if (row.created_at, str(row.id)) < cursor_key]
+
+
+def _bumped(row, existing):
+    """The updated row with version one above the stored one, like the 0015 trigger."""
+    return row.model_copy(update={"version": existing.version + 1})
 
 
 def _session_summary(row: SessionRow) -> SessionSummary:
@@ -110,7 +119,7 @@ class MemoryProfileRepo:
                 **values,
             )
         else:
-            row = ProfileRow.model_validate({**existing.model_dump(), **values})
+            row = _bumped(ProfileRow.model_validate({**existing.model_dump(), **values}), existing)
         self._state.profiles[user_id] = row.model_copy(deep=True)
         return row.model_copy(deep=True)
 
@@ -118,8 +127,11 @@ class MemoryProfileRepo:
         existing = self._state.profiles.get(user_id)
         if existing is None:
             return None
-        row = ProfileRow.model_validate(
-            {**existing.model_dump(), **patch.model_dump(exclude_unset=True)}
+        row = _bumped(
+            ProfileRow.model_validate(
+                {**existing.model_dump(), **patch.model_dump(exclude_unset=True)}
+            ),
+            existing,
         )
         self._state.profiles[user_id] = row.model_copy(deep=True)
         return row.model_copy(deep=True)
@@ -132,6 +144,7 @@ class MemoryProfileRepo:
             update={
                 "consent_recording": consent_recording,
                 "consent_updated_at": _now(),
+                "version": existing.version + 1,
             },
             deep=True,
         )
@@ -142,7 +155,9 @@ class MemoryProfileRepo:
         existing = self._state.profiles.get(user_id)
         if existing is None:
             return None
-        row = existing.model_copy(update={"avatar_path": avatar_path}, deep=True)
+        row = existing.model_copy(
+            update={"avatar_path": avatar_path, "version": existing.version + 1}, deep=True
+        )
         self._state.profiles[user_id] = row
         return row.model_copy(deep=True)
 
@@ -151,7 +166,9 @@ class MemoryProfileRepo:
         if existing is None:
             return None
         merged = {**existing.preferences, **patch}
-        row = existing.model_copy(update={"preferences": merged}, deep=True)
+        row = existing.model_copy(
+            update={"preferences": merged, "version": existing.version + 1}, deep=True
+        )
         self._state.profiles[user_id] = row
         return row.model_copy(deep=True)
 
@@ -287,7 +304,7 @@ class MemoryScriptRepo:
                 twin = self.find_script_by_title(user_id, values["title"])
                 if twin is not None and twin.id != script_id:
                     raise ScriptDuplicateTitleError(twin)
-            renamed = row.model_copy(update=values, deep=True)
+            renamed = row.model_copy(update=values | {"version": row.version + 1}, deep=True)
             self._state.scripts[script_id] = renamed
             return renamed.model_copy(deep=True)
 
@@ -444,6 +461,61 @@ class MemoryRateLimitRepo:
             self._state.rate_limits.clear()
 
 
+class MemoryIdempotencyRepo:
+    """public.idempotency_keys kept in RAM. Rows older than IDEMPOTENCY_TTL_S are dropped on
+    the next call, as the hourly purge_idempotency_keys job does on Supabase."""
+
+    IDEMPOTENCY_TTL_S = 24 * 60 * 60
+
+    def __init__(self, state: MemoryState, now: Callable[[], datetime] = _now) -> None:
+        self._state = state
+        self._now = now
+
+    def _purge(self) -> None:
+        now = self._now()
+        old = [
+            k
+            for k, r in self._state.idempotency_keys.items()
+            if (now - r.created_at).total_seconds() >= self.IDEMPOTENCY_TTL_S
+        ]
+        for k in old:
+            del self._state.idempotency_keys[k]
+
+    def claim(self, user_id: UUID, key: str, request_hash: str) -> IdempotencyRecord | None:
+        with self._state.idempotency_lock:
+            self._purge()
+            existing = self._state.idempotency_keys.get((user_id, key))
+            if existing is not None:
+                return existing.model_copy(deep=True)
+            self._state.idempotency_keys[(user_id, key)] = IdempotencyRecord(
+                user_id=user_id,
+                key=key,
+                request_hash=request_hash,
+                status="pending",
+                created_at=self._now(),
+            )
+            return None
+
+    def complete(self, user_id: UUID, key: str, response_status: int, response: Any) -> None:
+        with self._state.idempotency_lock:
+            row = self._state.idempotency_keys.get((user_id, key))
+            if row is not None:
+                self._state.idempotency_keys[(user_id, key)] = row.model_copy(
+                    update={
+                        "status": "done",
+                        "response_status": response_status,
+                        "response": response,
+                    },
+                    deep=True,
+                )
+
+    def release(self, user_id: UUID, key: str) -> None:
+        with self._state.idempotency_lock:
+            row = self._state.idempotency_keys.get((user_id, key))
+            if row is not None and row.status == "pending":
+                del self._state.idempotency_keys[(user_id, key)]
+
+
 class MemoryScheduleRepo:
     """Schedule tables of 0012 kept in RAM. Every write holds schedule_lock, like one SQL
     statement or transaction, so two calls at the same moment cannot both win a claim."""
@@ -494,7 +566,9 @@ class MemoryScheduleRepo:
             if row is None:
                 return None
             values = row.model_dump() | patch.model_dump(exclude_unset=True)
-            updated = ScheduleEventRow.model_validate(values | {"updated_at": _now()})
+            updated = ScheduleEventRow.model_validate(
+                values | {"updated_at": _now(), "version": row.version + 1}
+            )
             self._state.schedule_events[event_id] = updated
             return updated
 
@@ -517,7 +591,9 @@ class MemoryScheduleRepo:
             if row is None:
                 return []
             cut = {"end_kind": "until", "end_until": end_until, "end_count": None}
-            old = ScheduleEventRow.model_validate(row.model_dump() | cut | {"updated_at": _now()})
+            old = ScheduleEventRow.model_validate(
+                row.model_dump() | cut | {"updated_at": _now(), "version": row.version + 1}
+            )
             self._state.schedule_events[event_id] = old
             if new_event is None:
                 return [old]
