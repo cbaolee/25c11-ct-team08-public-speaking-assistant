@@ -12,6 +12,8 @@ from time import perf_counter
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
+import anyio
+import anyio.to_thread
 import httpx
 from fastapi import (
     BackgroundTasks,
@@ -161,6 +163,17 @@ def _warmup_script_pipeline() -> None:
         logger.debug("Background script pipeline warm-up skipped.", exc_info=True)
 
 
+def set_threadpool_tokens(tokens: int) -> None:
+    """Set how many blocking calls AnyIO runs at once in its worker threads.
+
+    Must run inside the event loop (the limiter belongs to the running loop).
+    """
+    if not isinstance(tokens, int) or isinstance(tokens, bool) or tokens < 1:
+        raise RuntimeError("[server] threadpool_tokens must be a positive integer")
+    anyio.to_thread.current_default_thread_limiter().total_tokens = tokens
+    logger.info("Threadpool limit set to %d", tokens)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     """Refuse to start when a required key is missing (fail at startup, not mid-demo)."""
@@ -169,6 +182,7 @@ async def lifespan(_: FastAPI):
         logger.critical("Missing required settings in .env: %s", ", ".join(missing))
         raise RuntimeError("Missing required settings in .env: " + ", ".join(missing))
     validate_list_limits(max_list_page_size, max_saved_scripts)
+    set_threadpool_tokens(CONSTANTS["server"]["threadpool_tokens"])
     if not os.getenv("PYTEST_CURRENT_TEST"):
         threading.Thread(target=_warmup_script_pipeline, daemon=True).start()
     yield
