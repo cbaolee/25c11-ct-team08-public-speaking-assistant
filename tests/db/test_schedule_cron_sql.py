@@ -1,5 +1,6 @@
 """Static checks for the Schedule reminder pg_cron migration."""
 
+import re
 from pathlib import Path
 
 DB = Path(__file__).resolve().parents[2] / "db"
@@ -11,7 +12,7 @@ def test_schedule_cron_migration_is_rerunnable_and_uses_vault():
     assert not data.startswith(b"\xef\xbb\xbf")
     sql = path.read_text(encoding="utf-8")
 
-    assert "Applied: not yet run on Supabase" in sql
+    assert re.search(r"(?m)^-- Applied: \S", sql)  # where and when it last ran, or "not yet run"
     assert "create extension if not exists pg_cron" in sql
     assert "create extension if not exists pg_net" in sql
     assert "cron.unschedule('schedule_reminders')" in sql

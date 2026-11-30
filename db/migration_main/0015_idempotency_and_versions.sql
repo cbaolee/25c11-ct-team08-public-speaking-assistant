@@ -2,7 +2,7 @@
 -- Run: required before the app accepts Idempotency-Key and If-Match (issue #148). Safe to run
 --      again. Needs the pg_cron extension.
 -- Where: core project only (psc-main). Never on a shard project.
--- Applied: not yet run on Supabase
+-- Applied: psc-main 2026-12-01
 -- Effect: creates public.idempotency_keys (one row per user and key) with RLS on and no policy,
 --         and the pg_cron job purge_idempotency_keys (every hour, UTC) that deletes rows older
 --         than 24 hours. Adds `version integer not null default 1` to profiles, scripts and
