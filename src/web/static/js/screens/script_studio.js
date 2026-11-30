@@ -1,7 +1,7 @@
 import { api, readJson } from '../api.js';
 import { T, TOPICS } from '../i18n.js';
 import { paintAvatar } from '../nav.js';
-import { saveScriptAs } from '../screens/saved_scripts.js';
+import { openSafetyAlert, saveScriptAs } from '../screens/saved_scripts.js';
 import { openReader, runScriptAction } from '../screens/script_reader.js';
 import {
   canTriggerGenerateKeyword,
@@ -708,7 +708,19 @@ export function handleChatError(ai, code, message, status, limit, extra) {
     renderCategoryMismatchBubble(ai, message, extra);
     return;
   }
-  if (kind === 'blocked') { renderBlockedBubble(ai); recordChatMessage({ role: 'ai', blocked: true, bubble: ai }); openModal('safetyAlert'); revealBubble(ai); return; }
+  if (kind === 'blocked') {
+    removePendingUserMsg(ai); giveBackDraft(ai);
+    renderBlockedBubble(ai); recordChatMessage({ role: 'ai', blocked: true, bubble: ai });
+    const findings = extra?.rejected_source === 'file' ? [] : (extra?.findings || []);
+    openSafetyAlert(findings);
+    const input = $('#composerInput');
+    if (input.value && input.value === ai._sent) {
+      const items = window.ScriptCheck.locateFindings(input.value, findings);
+      setComposerMarks(items);
+      if (items.length) $('#msMarksHint').hidden = false;
+    }
+    revealBubble(ai); return;
+  }
   if (kind === 'session') {
     const input = $('#composerInput'), draft = input.value, sent = ai._sent;
     /* A Regenerate turn (its script run or its file step): the feedback already sits in the Chat Feed and the reset session is back to Send,
@@ -890,9 +902,46 @@ export function generateScript(req, again, userMsg = null) {
    right of the composer folds it back to the button height (arrow points down) and unfolds it again to
    fit the text, at most 5.5 lines (arrow points up). The arrow only shows when the text is taller than
    that short box, the only time folding changes anything. */
+let composerTrack = null, composerObserver = null, composerSpellcheck = null;
+function renderComposerMarks() {
+  const input = $('#composerInput'), backdrop = $('#composerBackdrop');
+  backdrop.replaceChildren();
+  if (!composerTrack?.items.length) {
+    if (composerSpellcheck !== null) { input.spellcheck = composerSpellcheck; composerSpellcheck = null; }
+    return;
+  }
+  if (composerSpellcheck === null) { composerSpellcheck = input.spellcheck; input.spellcheck = false; }
+  const style = getComputedStyle(input);
+  for (const name of ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontStretch', 'lineHeight', 'letterSpacing', 'tabSize', 'wordSpacing', 'textTransform', 'textIndent', 'whiteSpace', 'scrollbarGutter', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'boxSizing']) backdrop.style[name] = style[name];
+  const items = composerTrack.items.map(item => ({ ...item, start: Array.from(input.value.slice(0, item.start)).length, end: Array.from(input.value.slice(0, item.end)).length }));
+  for (const segment of window.ScriptCheck.buildSegments(input.value, items)) {
+    if (!segment.findings.length) { backdrop.appendChild(document.createTextNode(segment.text)); continue; }
+    const span = document.createElement('span'); span.className = 'sc-m sc-g-unsafe'; span.textContent = segment.text; backdrop.appendChild(span);
+  }
+  backdrop.appendChild(document.createTextNode('\u200b'));
+  backdrop.scrollTop = input.scrollTop; backdrop.scrollLeft = input.scrollLeft;
+}
+function setComposerMarks(items) {
+  const input = $('#composerInput');
+  composerTrack = items.length ? { items, lastValue: input.value } : null;
+  if (!composerObserver) {
+    composerObserver = new ResizeObserver(() => { if (composerTrack) renderComposerMarks(); });
+    composerObserver.observe(input);
+    input.addEventListener('scroll', () => { const backdrop = $('#composerBackdrop'); backdrop.scrollTop = input.scrollTop; backdrop.scrollLeft = input.scrollLeft; });
+    input.addEventListener('input', () => {
+      if (!composerTrack) return;
+      composerTrack.items = window.ScriptCheck.trackEdit(composerTrack.lastValue, input.value, composerTrack.items).items;
+      composerTrack.lastValue = input.value;
+      if (!composerTrack.items.length) composerTrack = null;
+      renderComposerMarks();
+    });
+  }
+  renderComposerMarks();
+}
 const COMPOSER_MAX_LINES = 5.5;
 export function fitComposer() {
   const ta = $('#composerInput'), fold = $('#composerFold'); if (!ta) return;
+  if (!ta.value && composerTrack) setComposerMarks([]);
   const st = getComputedStyle(ta), line = parseFloat(st.lineHeight) || 22;
   const pad = parseFloat(st.paddingTop) + parseFloat(st.paddingBottom), edge = parseFloat(st.borderTopWidth) + parseFloat(st.borderBottomWidth);
   // measure the text alone (height 0) with the height transition off, then put the old height back so

@@ -111,14 +111,16 @@ class ScriptGenerationError(Exception):
     - 'output_invalid': Generated script failed post-validation after retries (HTTP 422)
     """
 
-    def __init__(self, error_code: str, message: str, status_code: int = 422) -> None:
+    def __init__(self, error_code: str, message: str, status_code: int = 422,
+                 extra: dict[str, Any] | None = None) -> None:
         super().__init__(message)
         self.error_code = error_code
         self.message = message
         self.status_code = status_code
+        self.extra = extra or {}
 
-    def to_dict(self) -> dict[str, str]:
-        return {"error_code": self.error_code, "message": self.message}
+    def to_dict(self) -> dict[str, Any]:
+        return {"error_code": self.error_code, "message": self.message, **self.extra}
 
 
 @dataclass(frozen=True)
@@ -254,6 +256,7 @@ class ScriptJobState:
     result: GeneratedScript | None = None
     error_code: str | None = None
     error_message: str | None = None
+    error_extra: dict[str, Any] = field(default_factory=dict)
     stage: str = "queued"
     steps: list[dict[str, str]] = field(default_factory=default_script_job_steps)
     eta_buffer_s: int = ETA_BUFFER_S
@@ -274,6 +277,7 @@ class ScriptJobState:
             "result": self.result.to_dict() if self.result else None,
             "error_code": self.error_code,
             "message": self.error_message,
+            **self.error_extra,
         }
 
 

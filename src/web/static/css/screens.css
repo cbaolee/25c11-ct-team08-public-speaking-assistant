@@ -961,3 +961,7 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
   .cite-pill, .cite-pop-item { transition: none; }
   #screenScriptStudio .msg-row.msg-flash .bubble { animation: none; border-color: #2563EB; box-shadow: 0 0 0 4px rgba(37, 99, 235, .38); background: #EFF6FF; }
 }
+
+#composerEditor { flex: 1; min-width: 160px; }
+#composerEditor textarea { width: 100%; min-width: 0; }
+#composerBackdrop { overflow: auto; }

@@ -1085,6 +1085,20 @@ def _create_chat_turn_job(user_id: str, tracker: TurnStepTracker) -> str:
     return job_id
 
 
+def _assert_chat_safe(moderator: Any, text: str, user_id: str, source: str) -> None:
+    try:
+        moderator.assert_safe(text, user_id=user_id)
+    except ScriptGenerationError as exc:
+        if exc.error_code == "content_rejected":
+            exc.extra = {
+                "findings": [] if source == "file" else [
+                    finding_dict(f) for f in layer1_findings(text, moderator)
+                ],
+                "rejected_source": source,
+            }
+        raise
+
+
 def _sync_chat_turn_job(
     job_id: str | None,
     tracker: TurnStepTracker,
@@ -1093,7 +1107,7 @@ def _sync_chat_turn_job(
     result: dict[str, Any] | None = None,
     error_code: str | None = None,
     message: str | None = None,
-    extra: dict[str, str] | None = None,
+    extra: dict[str, Any] | None = None,
 ) -> None:
     if not job_id:
         return
@@ -1168,11 +1182,11 @@ async def script_chat_suggest_endpoint(
 
         tracker.start("moderating")
         if clean_prompt:
-            pipeline.moderator.assert_safe(clean_prompt, user_id=user_id)
+            _assert_chat_safe(pipeline.moderator, clean_prompt, user_id, "prompt")
         if file_chunks:
             file_text = "\n".join(c.content for c in file_chunks[:moderation_max_chunks])
             if file_text:
-                pipeline.moderator.assert_safe(file_text, user_id=user_id)
+                _assert_chat_safe(pipeline.moderator, file_text, user_id, "file")
 
         tracker.start("matching_templates")
         # Ranked and checked before the session is created or changed.
@@ -1402,11 +1416,11 @@ def _execute_chat_message_locked(
     tracker.start("moderating")
     _sync_chat_turn_job(job_id, tracker)
     if clean_msg:
-        pipeline.moderator.assert_safe(clean_msg, user_id=user_id)
+        _assert_chat_safe(pipeline.moderator, clean_msg, user_id, "message")
     if file_chunks:
         file_text = "\n".join(c.content for c in file_chunks[:moderation_max_chunks])
         if file_text:
-            pipeline.moderator.assert_safe(file_text, user_id=user_id)
+            _assert_chat_safe(pipeline.moderator, file_text, user_id, "file")
     category_record = None
     if file_chunks:
         category_record = guard_category_message_file(

@@ -130,10 +130,10 @@ export function openListFull() {
 /* Save a script to the database. `sc`: { title, cardName?, text }. `askName`: ask for a name first (Own tab,
    which has no name field); otherwise the script keeps the name it already shows. A duplicate name or text
    shows its notice and nothing is saved. Resolves with the saved row, or null when nothing was saved. */
-function showRejection(j, sentBody, onRejected) {
+export function openSafetyAlert(findings, { titleFlagged = false } = {}) {
   const list = $('#msList'), hint = $('#msMarksHint');
   list.replaceChildren(); list.hidden = true; hint.hidden = true;
-  const findings = Array.isArray(j.findings) ? j.findings : [], titleFlagged = !!j.title_flagged;
+  findings = Array.isArray(findings) ? findings : [];
   const rows = titleFlagged ? [null, ...findings] : findings;
   rows.slice(0, 5).forEach(finding => {
     const li = document.createElement('li'), label = document.createElement('strong');
@@ -145,6 +145,11 @@ function showRejection(j, sentBody, onRejected) {
   if (rows.length > 5) { const li = document.createElement('li'); li.textContent = T('safety.more', { n: rows.length - 5 }); list.appendChild(li); }
   list.hidden = !rows.length;
   openModal('safetyAlert');
+}
+function showRejection(j, sentBody, onRejected) {
+  const findings = Array.isArray(j.findings) ? j.findings : [], titleFlagged = !!j.title_flagged;
+  openSafetyAlert(findings, { titleFlagged });
+  const hint = $('#msMarksHint');
   const located = window.ScriptCheck.locateFindings(sentBody || '', findings);
   if (located.length && onRejected && onRejected(located, titleFlagged)) hint.hidden = false;
   else if (onRejected && !located.length) onRejected(located, titleFlagged);

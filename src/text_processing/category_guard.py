@@ -150,15 +150,13 @@ class CategoryMismatchError(ScriptGenerationError):
             f"{selected_label}. Please start a New chat and choose the matching category.",
             status_code=422,
         )
-        self.extra: dict[str, str] = {
+        self.extra = {
             "selected_category": selected_category,
             "selected_category_label": selected_label,
             "suggested_category": suggested_category,
             "suggested_category_label": suggested_label,
         }
 
-    def to_dict(self) -> dict[str, str]:
-        return {**super().to_dict(), **self.extra}
 
 
 class _Scores(NamedTuple):

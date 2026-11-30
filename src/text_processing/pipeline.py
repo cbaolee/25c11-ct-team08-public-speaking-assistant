@@ -399,7 +399,20 @@ class ScriptGenerationPipeline:
         if effective_chat_context:
             parts.append(effective_chat_context)
         parts.extend(c.content for c in chunks[:_MODERATION_MAX_CHUNKS])
-        self.moderator.assert_safe("\n".join(parts), user_id=request.user_id)
+        try:
+            self.moderator.assert_safe("\n".join(parts), user_id=request.user_id)
+        except ScriptGenerationError as exc:
+            if exc.error_code == "content_rejected":
+                from src.text_processing.script_validation import finding_dict, layer1_findings
+
+                feedback = request.user_feedback or ""
+                source = "feedback" if feedback.strip() else "prompt"
+                text = sanitize_text(feedback if source == "feedback" else request.topic)
+                exc.extra = {
+                    "findings": [finding_dict(f) for f in layer1_findings(text, self.moderator)],
+                    "rejected_source": source,
+                }
+            raise
 
         # Persist safe Regenerate prompt into bounded context window so context accumulates safely
         if sess is not None and pending_feedback_note:
@@ -626,6 +639,7 @@ class ScriptGenerationPipeline:
             job.estimated_remaining_s = 0.0
             job.error_code = exc.error_code
             job.error_message = exc.message
+            job.error_extra = exc.extra
         except Exception as exc:
             job.status = "failed"
             job.stage = "failed"
