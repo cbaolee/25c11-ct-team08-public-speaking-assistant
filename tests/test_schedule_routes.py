@@ -39,7 +39,7 @@ def test_schedule_reminder_endpoint_requires_config(monkeypatch, caplog):
 
     assert first.status_code == 503
     assert second.status_code == 503
-    assert first.json()["error_code"] == "cron_not_configured"
+    assert first.json()["error_code"] == "cron_unconfigured"
     assert sum("SCHEDULE_CRON_SECRET is not configured" in r.message for r in caplog.records) == 1
 
 
@@ -55,7 +55,7 @@ def test_schedule_reminder_endpoint_rejects_wrong_secret(monkeypatch):
 
     assert missing.status_code == 401
     assert wrong.status_code == 401
-    assert missing.json()["error_code"] == "unauthorized"
+    assert missing.json()["error_code"] == "not_authenticated"
 
 
 def test_schedule_reminder_endpoint_accepts_correct_secret(monkeypatch):
@@ -395,6 +395,41 @@ def test_patch_later_occurrence_of_started_series(monkeypatch):
     events = patched.json()["events"]
     assert [row["date"] for row in events] == ["2026-11-29", "2026-12-10"]
     assert events[1]["note"] == "Later"
+
+
+def test_patch_first_occurrence_of_series_keeps_stamps(monkeypatch):
+    clock = {"now": datetime(2026, 11, 28, 12, 0, tzinfo=UTC)}
+    monkeypatch.setattr(schedule, "_now", lambda: clock["now"])
+    client = TestClient(app)
+    event = _event(day="2026-12-02", time="10:00")
+    event["recurrence"] = {"kind": "daily", "days": [], "end": {"kind": "never"}}
+    created = client.post("/api/schedule/events", json=event).json()
+
+    clock["now"] = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
+    patched = client.patch(
+        f"/api/schedule/events/{created['id']}/occurrences/2026-12-02",
+        json={"note": "First"},
+    )
+    assert patched.status_code == 200, patched.json()
+    row = patched.json()["events"][0]
+    assert row["note"] == "First"
+    # A details edit must not touch schedule_set_at.
+    assert row["schedule_set_at"] == created["schedule_set_at"]
+    assert row["details_edited_at"] is not None
+
+
+def test_patch_one_off_event_can_clear_length(monkeypatch):
+    fixed = datetime(2026, 11, 28, 12, 0, tzinfo=UTC)
+    monkeypatch.setattr(schedule, "_now", lambda: fixed)
+    client = TestClient(app)
+    event_id = client.post("/api/schedule/events", json=_event()).json()["id"]
+
+    patched = client.patch(
+        f"/api/schedule/events/{event_id}/occurrences/2026-12-02",
+        json={"duration_min": None},
+    )
+    assert patched.status_code == 200, patched.json()
+    assert patched.json()["events"][0]["duration_min"] is None
 
 
 def test_delete_returns_empty_204(monkeypatch):

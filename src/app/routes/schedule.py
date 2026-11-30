@@ -373,65 +373,14 @@ async def patch_occurrence(
             },
         )
 
-    patch = ScheduleEventPatch(
-        schedule_set_at=now if schedule_changed else None,
-        details_edited_at=now if details_changed else None,
-    )
-    if event.repeat_kind == "none":
-        flat_patch = {
-            key: value
-            for key, value in patch.model_dump(exclude_unset=True).items()
-            if value is not None
-        }
-        flat_patch.update({
-            "start_date": payload.date if payload.date is not None else event.start_date,
-            "all_day": payload.all_day if payload.all_day is not None else event.all_day,
-            "start_time": _parse_time(payload.time) if "time" in sent_fields else event.start_time,
-            "timezone": payload.timezone if payload.timezone is not None else event.timezone,
-            "duration_min": (
-                payload.duration_min
-                if payload.duration_min is not None
-                else event.duration_min
-            ),
-            "category": payload.category if payload.category is not None else event.category,
-            "color": payload.color if payload.color is not None else event.color,
-            "script_kind": payload.script.kind if payload.script is not None else event.script_kind,
-            "script_id": (
-                payload.script.script_id
-                if payload.script is not None
-                else event.script_id
-            ),
-            "script_title": (
-                payload.script.title
-                if payload.script is not None
-                else event.script_title
-            ),
-            "note": payload.note if payload.note is not None else event.note,
-        })
-        if payload.recurrence is not None:
-            end = payload.recurrence.end
-            flat_patch.update(
-                repeat_kind=payload.recurrence.kind,
-                repeat_days=payload.recurrence.days if payload.recurrence.kind == "custom" else [],
-                end_kind=end.kind,
-                end_until=end.until,
-                end_count=end.count,
-            )
-        try:
-            updated = await run_in_threadpool(
-                repos.schedule.update_event,
-                user.id,
-                event_id,
-                ScheduleEventPatch.model_validate(flat_patch),
-            )
-        except StorageError:
-            return _error(503, "storage_unavailable", "The event could not be updated.")
-        if updated is None:
-            return _error(404, "event_not_found", "The schedule event was not found.")
-        return {"events": [_nested_event(updated)]}
-
-    before = _count_before(event, day)
-    if before == 0:
+    # Only stamp what changed: a None here would overwrite the stored value (exclude_unset).
+    stamps = {}
+    if schedule_changed:
+        stamps["schedule_set_at"] = now
+    if details_changed:
+        stamps["details_edited_at"] = now
+    if event.repeat_kind == "none" or _count_before(event, day) == 0:
+        # A one-off event, or the first session of a series, is changed whole.
         try:
             updated = await run_in_threadpool(
                 repos.schedule.update_event,
@@ -439,8 +388,7 @@ async def patch_occurrence(
                 event_id,
                 ScheduleEventPatch.model_validate({
                     **_split_patch_payload(payload, merged_payload),
-                    "schedule_set_at": now if schedule_changed else None,
-                    "details_edited_at": now if details_changed else None,
+                    **stamps,
                 }),
             )
         except StorageError:
@@ -639,11 +587,11 @@ async def run_schedule_reminders(
             _cron_secret_missing_logged = True
         return _error(
             503,
-            "cron_not_configured",
+            "cron_unconfigured",
             "The schedule reminder job is not configured.",
         )
     if x_cron_secret is None or not hmac.compare_digest(x_cron_secret, expected):
-        return _error(401, "unauthorized", "The schedule reminder job was not authorized.")
+        return _error(401, "not_authenticated", "The schedule reminder job was not authorized.")
 
     now = _now()
     grace = timedelta(minutes=SCHEDULE_CONFIG["reminder_grace_min"])
