@@ -283,6 +283,7 @@ class MemoryScriptRepo:
                 title=row.title,
                 word_count=len(row.body.split()),
                 created_at=row.created_at,
+                version=row.version,
             )
             for row in rows[:limit]
         ]

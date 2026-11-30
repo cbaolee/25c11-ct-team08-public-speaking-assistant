@@ -268,3 +268,10 @@ def test_conflict_answer_is_kept_for_the_same_key(setup_pipeline, client, repos)
     second = client.patch(f"/api/scripts/{script.id}", json={"title": "Mine"}, headers=headers)
     assert first.status_code == second.status_code == 409
     assert second.headers["Idempotent-Replayed"] == "true"
+
+
+def test_script_list_carries_the_version_for_if_match(client, repos):
+    script = _script(repos)
+    repos.scripts.update_script(TEST_USER_ID, script.id, ScriptPatch(title="Renamed"))
+    items = client.get("/api/scripts").json()["items"]
+    assert [(item["title"], item["version"]) for item in items] == [("Renamed", 2)]
