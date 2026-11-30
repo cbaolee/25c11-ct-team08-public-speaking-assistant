@@ -13,7 +13,7 @@ const STORE_NAME = 'parts';
 
 const partKey = (userId, part) => userId + ':' + part;
 
-/* Logic over a small key-value store: { get(key), put(key, value), deletePrefix(prefix) }, each
+/* Logic over a small key-value store: { get(key), put(key, value), listPrefix(prefix), deletePrefix(prefix) }, each
    returning a promise. Tests pass an in-memory store; the app passes the IndexedDB one below. */
 export function createLocalCache(openStore) {
   let storePromise = null;
@@ -61,7 +61,18 @@ export function createLocalCache(openStore) {
     if (!userId || !sessionId) return Promise.resolve();
     return safely(s => s.deletePrefix(detailKey(userId, sessionId)), undefined);
   }
-  return { readAll, savePart, clearUser, readDetail, saveDetail, deleteDetail };
+  /* Outbox writes (outbox.js), one record per write: "<user_id>:outbox:<key>". */
+  const outboxPrefix = userId => userId + ':outbox:';
+  const outbox = {
+    list: userId => (userId
+      ? safely(s => s.listPrefix(outboxPrefix(userId)).then(recs => recs.filter(r => r && r.version === CACHE_SCHEMA_VERSION).map(r => r.data)), [])
+      : Promise.resolve([])),
+    put: (userId, op) => (userId
+      ? safely(s => s.put(outboxPrefix(userId) + op.id, { version: CACHE_SCHEMA_VERSION, saved_at: Date.now(), data: op }), undefined)
+      : Promise.resolve()),
+    remove: (userId, id) => (userId ? safely(s => s.deletePrefix(outboxPrefix(userId) + id), undefined) : Promise.resolve())
+  };
+  return { readAll, savePart, clearUser, readDetail, saveDetail, deleteDetail, outbox };
 }
 
 /* IndexedDB store with the interface above. Rejects when IndexedDB cannot be opened. */
@@ -84,6 +95,7 @@ function openIndexedDbStore() {
       resolve({
         get: key => run('readonly', os => { const out = {}; os.get(key).onsuccess = e => { out.value = e.target.result; }; return out; }),
         put: (key, value) => run('readwrite', os => { os.put(value, key); return {}; }),
+        listPrefix: prefix => run('readonly', os => { const out = {}; os.getAll(IDBKeyRange.bound(prefix, prefix + '￿')).onsuccess = e => { out.value = e.target.result; }; return out; }),
         deletePrefix: prefix => run('readwrite', os => { os.delete(IDBKeyRange.bound(prefix, prefix + '￿')); return {}; })
       });
     };

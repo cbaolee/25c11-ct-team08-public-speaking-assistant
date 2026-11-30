@@ -121,7 +121,9 @@ export function init() {
     if (d) {
       const id = d.getAttribute('data-del');
       openConfirmDialog(T('history.delT'), T('history.delD'), T('history.delOk'), () => {
-        deleteSession(id).then(() => { RENDER.home(); toast(T('history.deleted')); focusHeading(); }, () => toast(T('history.delErr'), true));
+        // Gone from the screen at once; put back (with a message) only if the server refuses.
+        deleteSession(id).then(ok => { if (!ok) { RENDER.home(); toast(T('history.delErr'), true); } });
+        RENDER.home(); toast(T('history.deleted')); focusHeading();
       });
       return;
     }
@@ -247,9 +249,10 @@ export function init() {
 
   // history (bottom of Home) / profile
   $('#delAll').onclick = () => openConfirmDialog(T('history.delAllT'), T('history.delAllD'), T('history.delAllOk'), () => {
-    const ids = S.sessions.map(x => x.id);   // one DELETE per session, one after another
-    ids.reduce((p, id) => p.then(() => deleteSession(id)), Promise.resolve())
-      .then(() => { RENDER.home(); toast(T('history.deletedAll')); focusHeading(); }, () => { RENDER.home(); toast(T('history.delErr'), true); });
+    // One DELETE per session, sent in the background (at most max_parallel_writes at once).
+    const ids = S.sessions.map(x => x.id);
+    Promise.all(ids.map(deleteSession)).then(results => { if (results.includes(false)) { RENDER.home(); toast(T('history.delErr'), true); } });
+    RENDER.home(); toast(T('history.deletedAll')); focusHeading();
   });
   $('#mcfOk').onclick = () => { const cb = S.confirmCb; S.confirmCb = null; closeModal('confirmDialog'); if (cb) cb(); };
   $('#editInfo').onclick = () => openProfileModal(false);

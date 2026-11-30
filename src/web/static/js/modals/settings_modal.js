@@ -9,6 +9,7 @@ import { levelAnim } from '../recorder.js';
 import { dropFollowWpm, fitFollowWpm, followLimits, paintFollowWpm } from '../screens/practice.js';
 import { clearChatHistory } from '../screens/script_studio.js';
 import { CONFIG, S } from '../state.js';
+import { syncWrite } from '../sync.js';
 import { openModal, toast, withBusy } from '../ui.js';
 import { $, $$, clearErr, esc, showErr } from '../utils.js';
 
@@ -86,15 +87,18 @@ function saveSpeed() {
   const lo = Number($('#speedMin').value), hi = Number($('#speedMax').value), err = $('#speedErr');
   if (!(lo < hi)) { showErr(err, T('speed.errOrder')); $('#speedMin').focus(); return; }
   clearErr(err);
-  const auto = $('#speedAuto').checked, before = S.wpmRange;
+  const auto = $('#speedAuto').checked, before = { range: S.wpmRange, wpm: S.followWpm, auto: S.autoSpeed };
   S.wpmRange = { min: lo, max: hi };
   const wpm = fitFollowWpm(S.followWpm);
-  S.wpmRange = before;
-  withBusy(api('/api/profile', { method: 'PATCH', json: { preferences: { follow_wpm_min_choose: lo, follow_wpm_max_choose: hi, follow_wpm: wpm, follow_auto_speed: auto } } }), T('busy.saving')).then(r => {
-    if (!r.ok) throw new Error('speed ' + r.status);
-    S.wpmRange = { min: lo, max: hi }; S.followWpm = wpm; S.autoSpeed = auto; paintFollowWpm();
-    toast(T('speed.ok')); showList(true);
-  }).catch(() => showErr(err, T('speed.err')));
+  // Shown at once; sent in the background (preferences are merged key by key on the server, so
+  // no If-Match is needed) and undone if the server refuses.
+  S.followWpm = wpm; S.autoSpeed = auto; paintFollowWpm();
+  toast(T('speed.ok')); showList(true);
+  syncWrite({ method: 'PATCH', url: '/api/profile', body: { preferences: { follow_wpm_min_choose: lo, follow_wpm_max_choose: hi, follow_wpm: wpm, follow_auto_speed: auto } } }).then(result => {
+    if (result.ok || result.cancelled || !S.user) return;
+    S.wpmRange = before.range; S.followWpm = before.wpm; S.autoSpeed = before.auto; paintFollowWpm();   // undo
+    toast(T('speed.err'), true);
+  });
 }
 function resetSpeed() {
   speedOptions($('#speedMin'), CONFIG.FOLLOW_WPM_MIN_CHOOSE); speedOptions($('#speedMax'), CONFIG.FOLLOW_WPM_MAX_CHOOSE);

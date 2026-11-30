@@ -3,6 +3,7 @@ import { openScheduleLink } from '../screens/schedule.js';
 import { AUTH_ERR, EMAIL_RE, MIN_PASSWORD, api, readJson, storeAuth } from '../api.js';
 import { T } from '../i18n.js';
 import { localCache } from '../local_cache.js';
+import { resumeWrites } from '../sync.js';
 import { applyBaseline, loadBaseline, openBaselineGate } from '../modals/baseline_gate.js';
 import { go, moveNavPill, moveSegPills, renderAccount, showView, slideIn, syncHeader } from '../nav.js';
 import { heroLightsOn } from '../screens/home.js';
@@ -121,6 +122,7 @@ export function applyProfile(p) {
   S.user = { id: p.id, email: p.email, name: userName(p.display_name, p.email) };
   S.profile = { displayName: p.display_name || null, gender: p.gender || null, age: p.age != null ? p.age : null, accent: p.target_accent };
   S.profile.emailReminders = p.preferences?.email_reminders !== false;
+  S.profile.version = Number.isInteger(p.version) ? p.version : 1;   // sent back in If-Match (profile_modal.js)
   S.consent = !!p.consent_recording;
   S.avatar = p.avatar_url || null;
   applyFollowWpm(p.preferences);
@@ -171,6 +173,7 @@ function startFromServer(fresh) {
     }
     applyProfile(j);
     localCache.savePart(S.user.id, 'profile', j);
+    resumeWrites();   // writes a previous page load could not finish
     S.sessions = []; S.baseline = null; S.baselineLoaded = false; S.savedScripts = null;
     S.screen = null;   // no screen is drawn by the first history page; enterApp draws Home once it is in
     const user = S.user;
@@ -186,6 +189,7 @@ function startFromServer(fresh) {
 /* Page load with a cache: draw from it, then refresh each part from the server. */
 function startFromCache(c) {
   applyProfile(c.profile);
+  resumeWrites();   // writes a previous page load could not finish
   S.sessions = (c.sessions || []).map(it => Object.assign(sessionFromSummary(it), { fromCache: true }));
   S.baseline = null; S.baselineLoaded = false;
   if ('baseline' in c) applyBaseline(c.baseline);

@@ -10,6 +10,7 @@ function memoryStore() {
     map,
     get: key => Promise.resolve(map.get(key)),
     put: (key, value) => { map.set(key, value); return Promise.resolve(); },
+    listPrefix: prefix => Promise.resolve([...map.entries()].filter(([k]) => k.startsWith(prefix)).map(([, v]) => v)),
     deletePrefix: prefix => { [...map.keys()].filter(k => k.startsWith(prefix)).forEach(k => map.delete(k)); return Promise.resolve(); }
   };
 }
@@ -87,6 +88,20 @@ test('report details do not show up as Home parts and leave with the user', asyn
   assert.equal(await cache.readAll('u1'), null);
   await cache.clearUser('u1');
   assert.equal(await cache.readDetail('u1', 's1'), null);
+});
+
+test('keeps outbox writes per user until they are removed', async () => {
+  const { createLocalCache } = await cacheModule;
+  const cache = createLocalCache(() => memoryStore());
+  await cache.outbox.put('u1', { id: 'k1', url: '/api/x' });
+  await cache.outbox.put('u1', { id: 'k2', url: '/api/y' });
+  await cache.outbox.put('u2', { id: 'k3', url: '/api/z' });
+  assert.deepEqual((await cache.outbox.list('u1')).map(op => op.id).sort(), ['k1', 'k2']);
+  await cache.outbox.remove('u1', 'k1');
+  assert.deepEqual((await cache.outbox.list('u1')).map(op => op.id), ['k2']);
+  await cache.clearUser('u1');   // log out drops unsent writes too
+  assert.deepEqual(await cache.outbox.list('u1'), []);
+  assert.equal((await cache.outbox.list('u2')).length, 1);
 });
 
 test('the app instance works without IndexedDB (Node has none)', async () => {

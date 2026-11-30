@@ -9,6 +9,7 @@ import { dayKey, parseDay, addDays, expandOccurrences, occurrenceStatus, validat
 import { remainingCount } from '../schedule/schedule_store.js';
 import { ensureRange, invalidate, cacheEpoch, getSchedule as getCachedSchedule } from '../schedule/schedule_data.js';
 import { createEvent, editOccurrence, deleteFromOccurrence as apiDelete, toServerPayload, changedFields } from '../schedule/schedule_api.js';
+import { chooseVersion } from '../sync.js';
 import { monthGrid, formatDurationWords, closesTone, carouselStep, edgeFades, streakLabel, to12h, to24h, MINUTE_STEPS, moveDay, defaultTime, sessionsSummary, resultLink, wrapWheel, clampWheel, wheelWindow, occurrenceStyle, styleVars, sessionTimeLabel, lengthLabel, cardTags, cardScriptLine, chipsThatFit, weekDays, weekForMonthView, monthForWeekView, otherView, weekRangeLabel, wheelStep, reminderLine } from '../schedule/schedule_view.js';
 import { startCheckIn, configureCheckIn } from '../schedule/schedule_checkin.js';
 import { canCheckIn, canEditSchedule, canEditDetails } from '../schedule/schedule_model.js';
@@ -394,6 +395,11 @@ async function applyServerError(result, retry) {
   if (result.code === 'schedule_locked') { showFieldErrors({ start: 'locked' }); invalidate(); todayRequested = null; await loadVisible(); applyScheduleLock(); return; }
   if (result.code === 'details_locked') { showFieldErrors({ start: 'too_late' }); return; }
   if (result.code === 'schedule_limit') { showFieldErrors({}); $('schStartError').textContent = T('schedule.limitReached'); $('schStartError').classList.add('show'); return; }
+  if (result.code === 'version_conflict') {   // changed in another tab or device while this form was open
+    const choice = await chooseVersion(T('schedule.conflictWhat'));
+    if (choice === 'mine' && editing && result.latest) { editing.event.version = result.latest.version; retry(); return; }
+    toast(T('sync.theirsKept')); closeModal('schEventModal'); invalidate(); todayRequested = null; await loadVisible(); render(); return;
+  }
   if (result.code === 'event_not_found') { toast(T('schedule.eventGone')); closeModal('schEventModal'); invalidate(); todayRequested = null; await loadVisible(); return; }
   showScheduleError(result.code, retry);
 }
@@ -586,7 +592,7 @@ function init() {
     if (editing && !Object.keys(changes).length) { if (openPopover) openPopover(false); closeModal('schEventModal'); return; }
     const submit = $('schForm').querySelector('[type="submit"]'); submit.disabled = true;
     let response;
-    try { response = editing ? await editOccurrence(editing.event.id, editing.occ.day, changes) : await createEvent(toServerPayload(input, Intl.DateTimeFormat().resolvedOptions().timeZone)); }
+    try { response = editing ? await editOccurrence(editing.event.id, editing.occ.day, changes, editing.event.version) : await createEvent(toServerPayload(input, Intl.DateTimeFormat().resolvedOptions().timeZone)); }
     finally { submit.disabled = false; }
     if (!response.ok) { await applyServerError(response, () => $('schForm').requestSubmit()); return; }
     invalidate(); todayRequested = null; if (openPopover) openPopover(false); closeModal('schEventModal'); await loadVisible(); render(); if (S.modal.includes('schDayDrawer')) openDay(selectedDay); toast(T(wasEditing ? 'schedule.updated' : 'schedule.created'));

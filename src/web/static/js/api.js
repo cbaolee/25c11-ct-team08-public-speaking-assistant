@@ -57,10 +57,16 @@ export function api(url, opts) {
   };
   const call = () => send().then(res => {
     if (res.status === 403) checkConsentLost(res);
+    if (res.ok && url === '/api/profile' && o.method === 'PATCH') keepProfileVersion(res);
     if (res.status !== 401 || !S.auth) return res;
     return refreshAuth().then(ok => { if (ok) return send(); sessionEnded(); return res; }, () => res);
   });
   return isWrite(o.method) ? writeQueue.run(call) : call();
+}
+/* Every PATCH /api/profile (profile, consent, speed, reminders) raises the row version on the
+   server; keep S.profile.version in step so the next If-Match is not a false conflict. */
+function keepProfileVersion(res) {
+  res.clone().json().then(j => { if (S.profile && j && Number.isInteger(j.version)) S.profile.version = Math.max(S.profile.version || 0, j.version); }).catch(() => {});
 }
 export const readJson = res => res.json().catch(() => null).then(j => ({ res, ok: res.ok, status: res.status, j }));
 /* 403 consent_required: recording was turned off (for example in another tab). The caller still
