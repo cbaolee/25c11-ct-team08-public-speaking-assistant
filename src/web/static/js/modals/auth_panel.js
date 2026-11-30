@@ -140,10 +140,11 @@ export function showAppLoader(on, { fadeIn = false } = {}) {
   el.classList.add('out');   // .out lets clicks and scrolling through while it fades
   setTimeout(() => { el.hidden = true; el.classList.remove('out', 'fade-in'); }, 400);
 }
-/* After log in, and on page load when the refresh cookie gave a new access token. Everything Home and the first screens show
-   is loaded first, under the loading screen: the profile, history with the latest full scores, the
-   baseline, the saved script list and the web fonts. Only then is the app shown, drawn once, and
-   Home slides in. Nothing on Home changes afterwards. The Baseline Gate (if needed) opens after. */
+/* After log in, and on page load when the refresh cookie gave a new access token. The loading screen
+   waits only for what the first view of Home needs: the profile, the first page of history and the
+   web fonts. The baseline, the saved script list, the later history pages and the latest full scores
+   load in the background; their places show a skeleton until they arrive. The Baseline Gate (if
+   needed) opens once the baseline has loaded. */
 export function startSession(fresh) {
   showAppLoader(true, { fadeIn: fresh });   // fresh log in: cross-fade from "Logging in…"
   const fail = msg => {
@@ -158,12 +159,15 @@ export function startSession(fresh) {
       return;
     }
     applyProfile(j);
-    S.sessions = []; S.baseline = null; S.savedScripts = null;
-    S.screen = null;   // no screen is drawn by the loaders below; enterApp draws Home once, with all the data
+    S.sessions = []; S.baseline = null; S.baselineLoaded = false; S.savedScripts = null;
+    S.screen = null;   // no screen is drawn by the first history page; enterApp draws Home once it is in
     const user = S.user;
     const capped = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise(r => setTimeout(r, ms))]);
     const fonts = document.fonts ? document.fonts.ready : null;
-    return Promise.all([capped(loadHistory(), 10000), capped(loadBaseline(false), 10000), capped(loadSavedScripts(), 10000), capped(fonts, 3000)]).then(([, needGate]) => {
+    // Background loads start now, in parallel with the first history page, but the loader does not wait for them.
+    const baselineDone = loadBaseline(false);
+    loadSavedScripts();
+    return Promise.all([capped(loadHistory(), 10000), capped(fonts, 3000)]).then(() => {
       if (S.user !== user) { showAppLoader(false); return; }
       enterApp(fresh);
       syncHeader(); moveNavPill(false);
@@ -179,8 +183,12 @@ export function startSession(fresh) {
         if (S.screen === 'home') heroLightsOn();
         if (fresh) toast(T('auth.okLogin'));
         const followLink = () => { let link; try { link = takeCheckinLink(window.sessionStorage); } catch (_) {} if (link) openScheduleLink(link); };
-        if (needGate === true) { S.afterBaseline = followLink; openBaselineGate(); }
-        else followLink();
+        // The gate needs to know whether a baseline exists, so a check-in link waits for that too.
+        baselineDone.then(needGate => {
+          if (S.user !== user) return;
+          if (needGate === true) { S.afterBaseline = followLink; openBaselineGate(); }
+          else followLink();
+        });
       };
       requestAnimationFrame(() => requestAnimationFrame(reveal));
       setTimeout(reveal, 200);

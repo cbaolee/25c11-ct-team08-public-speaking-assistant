@@ -54,7 +54,15 @@ function listKey(items) {
 }
 function fillList(list, count, countKey, empty, selectedId, motion) {
   if (!list) return;
-  const items = S.savedScripts || [];
+  if (S.savedScripts === null) {   // still loading in the background (after log in)
+    list.innerHTML = '<li class="saved-skel" aria-hidden="true"><div class="skel"></div><div class="skel" style="width:62%"></div></li>';
+    list._shown = null; list.hidden = false; list.setAttribute('aria-busy', 'true');
+    if (empty) empty.hidden = true;
+    if (count) count.textContent = '';
+    return;
+  }
+  list.removeAttribute('aria-busy');
+  const items = S.savedScripts;
   const html = items.map(s => itemHtml(s, selectedId)).join('');
   const fresh = list._shown !== listKey(items);
   list.innerHTML = html;

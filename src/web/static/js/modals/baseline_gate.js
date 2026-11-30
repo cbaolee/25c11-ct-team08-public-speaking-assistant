@@ -21,7 +21,8 @@ export function loadBaseline(openGate) {
   const user = S.user;
   return api('/api/baseline').then(readJson).then(({ ok, status, j }) => {
     if (S.user !== user || status === 401) return;
-    if (!ok) { toast(T('eval.errBaselineUnavailable'), true); return; }
+    S.baselineLoaded = true;   // also on failure, so the skeleton never stays forever
+    if (!ok) { toast(T('eval.errBaselineUnavailable'), true); if (S.screen === 'profile') RENDER.profile(); return; }
     S.baseline = j ? { ts: Date.parse(j.recorded_at) || Date.now(), profile: j } : null;
     if (S.screen === 'home' || S.screen === 'profile') RENDER[S.screen]();
     if (openGate && !S.baseline) openBaselineGate();
@@ -162,6 +163,6 @@ export function logout(expired) {
   S.rec = S.brec = S.grec = null; S.bbusy = null; S.follow = null; S.baselineGate = null; S.afterConsent = null;
   dropEval();
   S.modal.slice().forEach(id => closeModal(id, false));
-  S.user = null; S.profile = null; S.sessions = []; S.audio = null; S.currentSession = null; S.baseline = null; S.consent = false; S.avatar = null; S.savedScripts = null; S.savedScriptTotal = 0; S.ownSaved = null; S.readerScript = null; S.chatHistory = [];
+  S.user = null; S.profile = null; S.sessions = []; S.audio = null; S.currentSession = null; S.baseline = null; S.baselineLoaded = false; S.consent = false; S.avatar = null; S.savedScripts = null; S.savedScriptTotal = 0; S.ownSaved = null; S.readerScript = null; S.chatHistory = [];
   renderAccount(); setStageAuth(false); showView('landing'); window.scrollTo(0, 0);
 }

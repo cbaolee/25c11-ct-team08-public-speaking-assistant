@@ -403,7 +403,7 @@ function paintMinePreview() {
   const key = mine ? (mine.id || '') + mine.title + mine.text.length : '';
   if (key !== shownMine) { shownMine = key; popIn($('.mine-view')); }
   if (!mine) {
-    box.className = 'reader reader-wide empty'; box.textContent = T((S.savedScripts || []).length ? 'saved.pickOne' : 'saved.empty');
+    box.className = 'reader reader-wide empty'; box.textContent = T(S.savedScripts === null || S.savedScripts.length ? 'saved.pickOne' : 'saved.empty');   // null: the list is still loading
     $('#mineTitle').textContent = '';
     return;
   }
