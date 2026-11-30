@@ -208,6 +208,7 @@ def test_api_too_large_cleans_workdir(monkeypatch, tmp_path):
     from src.app import main
 
     workdir = tmp_path / "upload"
+
     def make_workdir():
         workdir.mkdir()
         return str(workdir)

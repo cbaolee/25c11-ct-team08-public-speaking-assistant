@@ -292,9 +292,7 @@ class ScriptGenerator:
             },
         ]
         chat_words = len(chat_context.split()) if chat_context else 0
-        estimated_tokens = max(
-            400, int(target_words * 2.5) + len(raw_ctx.split()) + chat_words
-        )
+        estimated_tokens = max(400, int(target_words * 2.5) + len(raw_ctx.split()) + chat_words)
         last_err: Exception | None = None
         for model_id in self.model_chain:
             if not self.limiter.can_consume(model_id, estimated_tokens):

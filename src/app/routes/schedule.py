@@ -199,11 +199,7 @@ def _count_before(event: ScheduleEventRow, day: dt.date) -> int:
 
 def _occurrence(event: ScheduleEventRow, day: dt.date) -> dict | None:
     return next(
-        (
-            occ
-            for occ in rules.expand_occurrences([event], day, day)
-            if occ["day"] == day
-        ),
+        (occ for occ in rules.expand_occurrences([event], day, day) if occ["day"] == day),
         None,
     )
 
@@ -350,18 +346,20 @@ async def patch_occurrence(
     # began in the past must still allow edits of its future occurrences.
     old["date"] = day.isoformat()
     merged = {**old, **payload.model_dump(exclude_unset=True)}
-    merged_payload = ScheduleEventPayload.model_validate({
-        "date": merged["date"],
-        "time": merged["time"],
-        "all_day": merged["all_day"],
-        "timezone": merged["timezone"],
-        "duration_min": merged["duration_min"],
-        "category": merged["category"],
-        "color": merged["color"],
-        "script": merged["script"],
-        "note": merged["note"],
-        "recurrence": merged["recurrence"],
-    })
+    merged_payload = ScheduleEventPayload.model_validate(
+        {
+            "date": merged["date"],
+            "time": merged["time"],
+            "all_day": merged["all_day"],
+            "timezone": merged["timezone"],
+            "duration_min": merged["duration_min"],
+            "category": merged["category"],
+            "color": merged["color"],
+            "script": merged["script"],
+            "note": merged["note"],
+            "recurrence": merged["recurrence"],
+        }
+    )
     fields = rules.validate_event(merged_payload.model_dump(mode="python"), now)
     if fields:
         return JSONResponse(
@@ -386,10 +384,12 @@ async def patch_occurrence(
                 repos.schedule.update_event,
                 user.id,
                 event_id,
-                ScheduleEventPatch.model_validate({
-                    **_split_patch_payload(payload, merged_payload),
-                    **stamps,
-                }),
+                ScheduleEventPatch.model_validate(
+                    {
+                        **_split_patch_payload(payload, merged_payload),
+                        **stamps,
+                    }
+                ),
             )
         except StorageError:
             return _error(503, "storage_unavailable", "The event could not be updated.")
@@ -527,9 +527,7 @@ async def complete_checkin(
     if not await _allowed(repos, user.id):
         return _error(429, "rate_limited", "Too many schedule changes.")
     try:
-        checkin_row = await run_in_threadpool(
-            repos.schedule.get_checkin, user.id, event_id, day
-        )
+        checkin_row = await run_in_threadpool(repos.schedule.get_checkin, user.id, event_id, day)
     except StorageError:
         return _error(503, "storage_unavailable", "The check-in could not be loaded.")
     if checkin_row is None:
@@ -537,9 +535,7 @@ async def complete_checkin(
     if checkin_row.done_at is not None:
         return checkin_row.model_dump(mode="json")
     try:
-        session = await run_in_threadpool(
-            repos.sessions.get_session, user.id, payload.session_id
-        )
+        session = await run_in_threadpool(repos.sessions.get_session, user.id, payload.session_id)
     except StorageError:
         return _error(503, "storage_unavailable", "The session could not be loaded.")
     if session is None:
@@ -641,9 +637,7 @@ async def run_schedule_reminders(
             # An all-day reminder is at 08:00, after its 00:00 start, so it is only too
             # late once the day's check-in window has closed.
             send_before = (
-                rules.window_closes_at(occurrence)
-                if occurrence["all_day"]
-                else occurrence["start"]
+                rules.window_closes_at(occurrence) if occurrence["all_day"] else occurrence["start"]
             )
             if now >= send_before:
                 continue

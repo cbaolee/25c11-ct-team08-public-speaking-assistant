@@ -163,11 +163,13 @@ def _clear_refresh_cookie(response: JSONResponse) -> JSONResponse:
 
 def _session_response(session) -> JSONResponse:
     """Body `{access_token, expires_in, user_id}`; the refresh token goes in the cookie only."""
-    response = JSONResponse({
-        "access_token": session.access_token,
-        "expires_in": session.expires_in,
-        "user_id": str(session.user_id),
-    })
+    response = JSONResponse(
+        {
+            "access_token": session.access_token,
+            "expires_in": session.expires_in,
+            "user_id": str(session.user_id),
+        }
+    )
     _set_refresh_cookie(response, session.refresh_token)
     return response
 
@@ -303,17 +305,24 @@ async def sign_up(
             else:
                 if profile_created_here:
                     await run_in_threadpool(
-                        _rollback_account, auth, repos, user_id,
-                        delete_profile=True, delete_user=False,
+                        _rollback_account,
+                        auth,
+                        repos,
+                        user_id,
+                        delete_profile=True,
+                        delete_user=False,
                     )
                 logger.warning("Profile save failed; preserving existing account and data")
             return _profile_not_saved()
     if result.needs_verification or not result.created:
         await _allowed(repos, "signup_resend", _email_key(email))  # starts the resend cooldown
-    return JSONResponse(status_code=201 if result.created else 200, content={
-        "user_id": str(user_id),
-        "verification_required": result.needs_verification if result.created else True,
-    })
+    return JSONResponse(
+        status_code=201 if result.created else 200,
+        content={
+            "user_id": str(user_id),
+            "verification_required": result.needs_verification if result.created else True,
+        },
+    )
 
 
 def _profile_not_saved() -> JSONResponse:
@@ -493,7 +502,8 @@ async def log_in(payload: LoginPayload, auth: Annotated[AuthProvider, Depends(ge
         )
     except EmailNotConfirmedError:
         return _error(
-            403, "email_not_confirmed",
+            403,
+            "email_not_confirmed",
             "Confirm your email with the code we sent before logging in.",
         )
     except InvalidCredentialsError:
@@ -638,7 +648,8 @@ async def delete_account(
     except (StorageError, RuntimeError):  # RuntimeError: the user's shard is not configured
         logger.warning("Delete account: Storage cleanup failed, nothing else was deleted")
         return _error(
-            503, "storage_unavailable",
+            503,
+            "storage_unavailable",
             "Your files could not be deleted right now. Please try again.",
         )
     try:
@@ -646,7 +657,8 @@ async def delete_account(
     except (StorageError, RuntimeError):
         logger.warning("Delete account: files deleted but the session rows could not be deleted")
         return _error(
-            503, "storage_unavailable",
+            503,
+            "storage_unavailable",
             "Your history could not be deleted right now. Please try again.",
         )
     try:

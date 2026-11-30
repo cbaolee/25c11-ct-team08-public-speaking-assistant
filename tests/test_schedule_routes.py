@@ -248,10 +248,13 @@ def test_schedule_reminder_uses_event_timezone(monkeypatch):
     monkeypatch.setattr(auth, "email_for_user", lambda user_id: "reminder@example.com")
     monkeypatch.setattr(mailer, "send_reminder", lambda to, occ, name: sent.append(occ))
     client = TestClient(app)
-    assert client.post(
-        "/api/schedule/events",
-        json=_event(time="22:00", timezone="Asia/Ho_Chi_Minh"),
-    ).status_code == 201
+    assert (
+        client.post(
+            "/api/schedule/events",
+            json=_event(time="22:00", timezone="Asia/Ho_Chi_Minh"),
+        ).status_code
+        == 201
+    )
     monkeypatch.setattr(
         schedule,
         "_now",
@@ -322,9 +325,7 @@ def test_create_list_patch_delete_schedule(monkeypatch):
     assert patched.status_code == 200
     assert patched.json()["events"][0]["note"] == "Updated"
 
-    deleted = client.delete(
-        f"/api/schedule/events/{event_id}/occurrences/2026-12-02"
-    )
+    deleted = client.delete(f"/api/schedule/events/{event_id}/occurrences/2026-12-02")
     assert deleted.status_code == 204
 
 
@@ -539,9 +540,10 @@ def test_schedule_reminder_honors_preference_set_by_profile_api(monkeypatch):
     sent = []
     monkeypatch.setattr(mailer, "send_reminder", lambda to, occ, name: sent.append(to))
     client = TestClient(app)
-    assert client.patch(
-        "/api/profile", json={"preferences": {"email_reminders": False}}
-    ).status_code == 200
+    assert (
+        client.patch("/api/profile", json={"preferences": {"email_reminders": False}}).status_code
+        == 200
+    )
     assert client.post("/api/schedule/events", json=_event()).status_code == 201
     monkeypatch.setattr(schedule, "_now", lambda: datetime(2026, 12, 2, 21, 31, tzinfo=UTC))
     response = client.post(

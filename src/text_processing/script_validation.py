@@ -274,8 +274,10 @@ class ScriptValidator:
         deadline = self.clock() + self.constants["total_timeout_s"]
         if not text.strip():
             raise ValueError("text must not be empty")
+
         def remaining():
             return max(0, deadline - self.clock())
+
         paragraphs = split_paragraphs(text)
         sentences = [s for p in paragraphs for s in split_sentences(text, p)]
         findings = layer1_findings(text, self.layer1, sentences)

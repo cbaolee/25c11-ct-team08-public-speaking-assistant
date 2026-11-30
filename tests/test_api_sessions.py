@@ -71,7 +71,10 @@ def test_insufficient_session_is_hidden_from_list_but_available_by_id(session_ap
         INSUFFICIENT_FIXTURE.read_text(encoding="utf-8")
     )
     session_id = main._save_result_to_history(
-        repos=repos, user_id=USER_A, script="Practice script", result=result,
+        repos=repos,
+        user_id=USER_A,
+        script="Practice script",
+        result=result,
         source_audio_path=None,
     )
     client = TestClient(main.app)

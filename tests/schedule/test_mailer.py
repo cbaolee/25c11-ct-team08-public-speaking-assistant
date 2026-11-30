@@ -144,4 +144,3 @@ def test_ssl_transport(monkeypatch):
     )
     mailer.send_reminder("user@example.org", occurrence, None)
     assert FakeSMTP.instances[-1].calls == []
-

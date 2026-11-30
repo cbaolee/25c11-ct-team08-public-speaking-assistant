@@ -93,8 +93,6 @@ def test_fail_open_and_empty():
         v.validate("  ")
 
 
-
-
 def test_segmentation_and_mapping():
     text = " One! ”Hello.”\n\n Next? "
     paragraphs = split_paragraphs(text)
@@ -142,8 +140,6 @@ def test_second_batch_falls_back_with_mixed_provider():
     assert result.cacheable
 
 
-
-
 def test_all_rate_limited_falls_back_to_guard():
     class Guard:
         def classify_layer2_chunk(self, text):
@@ -176,9 +172,10 @@ def test_key_rotation_across_validations(status):
     calls.clear()
     # The first response in the second validation must succeed.
     client._transport = httpx.MockTransport(
-        lambda request: (calls.append(request.headers["authorization"]) or httpx.Response(
-            200, json={"results": [{"flagged": False, "categories": {}}]}
-        ))
+        lambda request: (
+            calls.append(request.headers["authorization"])
+            or httpx.Response(200, json={"results": [{"flagged": False, "categories": {}}]})
+        )
     )
     v.validate("Hello world.")
     assert calls == ["Bearer key-one" if status == 503 else "Bearer key-two"]
@@ -220,10 +217,15 @@ def test_deadline_preserves_completed_unsafe_finding():
         release.set()
 
 
-@pytest.mark.parametrize(("error", "reason"), [
-    ("request_failed", "unreachable"), ("http_status", "error"),
-    ("timeout", "timeout"), (None, "not_configured"),
-])
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        ("request_failed", "unreachable"),
+        ("http_status", "error"),
+        ("timeout", "timeout"),
+        (None, "not_configured"),
+    ],
+)
 def test_guard_error_reasons(error, reason):
     class Guard:
         def classify_layer2_chunk(self, text):
@@ -247,17 +249,23 @@ def test_guard_unsafe_without_codes():
 
 
 def test_all_category_labels():
-    openai = {"harassment", "harassment/threatening", "hate", "hate/threatening", "illicit",
-              "illicit/violent", "self-harm", "self-harm/intent", "self-harm/instructions",
-              "sexual", "sexual/minors", "violence", "violence/graphic"}
+    openai = {
+        "harassment",
+        "harassment/threatening",
+        "hate",
+        "hate/threatening",
+        "illicit",
+        "illicit/violent",
+        "self-harm",
+        "self-harm/intent",
+        "self-harm/instructions",
+        "sexual",
+        "sexual/minors",
+        "violence",
+        "violence/graphic",
+    }
     assert set(CATEGORY_LABELS) == openai | {f"S{i}" for i in range(1, 15)}
     assert all(isinstance(label, str) and label for label in CATEGORY_LABELS.values())
-
-
-
-
-
-
 
 
 def test_oversized_paragraph_sentence_requests_and_offsets():
@@ -271,14 +279,15 @@ def test_oversized_paragraph_sentence_requests_and_offsets():
     def handler(request):
         items = json.loads(request.content)["input"]
         requests.append(items)
-        return httpx.Response(200, json={"results": [
-            {"flagged": True, "categories": {"violence": True}} for _ in items
-        ]})
+        return httpx.Response(
+            200,
+            json={"results": [{"flagged": True, "categories": {"violence": True}} for _ in items]},
+        )
 
     text = "Hello world. Good morning. Thank you."
     result = validator(handler, constants=config).validate(text)
     assert len(requests) > 1
-    assert all(f.scope == "sentence" and text[f.start:f.end] == f.text for f in result.findings)
+    assert all(f.scope == "sentence" and text[f.start : f.end] == f.text for f in result.findings)
 
 
 def test_serialization_contract():
@@ -313,6 +322,7 @@ def test_validation_cache_key_exact_text_and_version(monkeypatch):
 
     def key(text, model="model"):
         return validation.validation_cache_key(text, openai_model=model, guard_model="guard")
+
     assert validation.VALIDATOR_VERSION == "3"
     original = key("Hello world.")
     assert original != key("Hello  world.")
@@ -321,25 +331,21 @@ def test_validation_cache_key_exact_text_and_version(monkeypatch):
     assert original != key("Hello world.")
 
 
-
-
-
-
-
-
-
-
-
-
-
-@pytest.mark.parametrize("text", [
-    "Teh runing goverment", "Xin ch\u00e0o c\u00e1c b\u1ea1n.",
-    "La vie est belle.", "Zdzis\u0142aw Przyby\u0142a.",
-])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Teh runing goverment",
+        "Xin ch\u00e0o c\u00e1c b\u1ea1n.",
+        "La vie est belle.",
+        "Zdzis\u0142aw Przyby\u0142a.",
+    ],
+)
 def test_language_is_not_checked(text):
-    v = validator(lambda request: httpx.Response(
-        200, json={"results": [{"flagged": False, "categories": {}}]}
-    ))
+    v = validator(
+        lambda request: httpx.Response(
+            200, json={"results": [{"flagged": False, "categories": {}}]}
+        )
+    )
     result = v.validate(text)
     assert result.status == "pass"
     assert not result.findings

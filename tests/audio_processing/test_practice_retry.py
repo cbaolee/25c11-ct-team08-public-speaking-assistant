@@ -137,6 +137,7 @@ def test_does_not_use_repositories(monkeypatch):
 
 def test_validation_and_user_limits(monkeypatch):
     monkeypatch.setattr(practice, "limiter", SlidingWindowLimiter(1, 600))
+
     def fail(*args, **kwargs):
         raise AssertionError("STT called for invalid input")
 
@@ -182,8 +183,10 @@ def test_empty_limiter_entry_removed():
 def test_stt_unavailable_cleanup(monkeypatch):
     paths = []
     monkeypatch.setattr(practice, "probe", lambda path, **kwargs: paths.append(Path(path)))
+
     def fail(*args, **kwargs):
         raise SttUnavailable("unavailable")
+
     monkeypatch.setattr(practice, "transcribe", fail)
     response = post()
     assert response.status_code == 503 and response.json()["error_code"] == "stt_unavailable"
@@ -197,16 +200,20 @@ def test_probe_duration_and_rejection(monkeypatch, kind):
             CONSTANTS["retry"][f"{kind}_max_seconds"] + CONSTANTS["retry"]["server_grace_s"]
         )
         raise AudioRejected("too_long", "too long")
+
     monkeypatch.setattr(practice, "probe", reject)
     response = post(kind=kind)
     assert response.status_code == 422 and response.json()["error_code"] == "too_long"
 
 
-@pytest.mark.parametrize(("target", "heard", "verdict"), [
-    ("hello", "um hello", "correct"),
-    ("hello world", "world", "not_yet"),
-    ("cat", "bat", "close"),
-])
+@pytest.mark.parametrize(
+    ("target", "heard", "verdict"),
+    [
+        ("hello", "um hello", "correct"),
+        ("hello world", "world", "not_yet"),
+        ("cat", "bat", "close"),
+    ],
+)
 def test_sentence_real_alignment(monkeypatch, target, heard, verdict):
     monkeypatch.setattr(practice, "transcribe", lambda *a, **k: stt(heard))
     response = post(target, "sentence")

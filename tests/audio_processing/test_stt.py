@@ -89,11 +89,7 @@ def test_deepgram_streams_audio_file(monkeypatch, mock_master):
         request_data.append(body.read())
         mock_resp = MagicMock()
         mock_resp.json.return_value = {
-            "results": {
-                "channels": [
-                    {"alternatives": [{"transcript": "hello", "words": []}]}
-                ]
-            }
+            "results": {"channels": [{"alternatives": [{"transcript": "hello", "words": []}]}]}
         }
         return mock_resp
 

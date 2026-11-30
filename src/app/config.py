@@ -243,8 +243,12 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore")
 
     @field_validator(
-        "cerebras_api_keys", "groq_api_keys", "deepgram_api_keys", "gladia_api_keys",
-        "openai_api_keys", mode="before"
+        "cerebras_api_keys",
+        "groq_api_keys",
+        "deepgram_api_keys",
+        "gladia_api_keys",
+        "openai_api_keys",
+        mode="before",
     )
     @classmethod
     def _split_keys(cls, value: object) -> object:
@@ -270,9 +274,7 @@ class Settings(BaseSettings):
     def _default_compaction_model(cls, value: object) -> str:
         if isinstance(value, str) and value.strip():
             return value.strip()
-        return str(
-            CONSTANTS.get("script", {}).get("groq_compaction_model", "openai/gpt-oss-20b")
-        )
+        return str(CONSTANTS.get("script", {}).get("groq_compaction_model", "openai/gpt-oss-20b"))
 
     @field_validator("supabase_shards", mode="before")
     @classmethod

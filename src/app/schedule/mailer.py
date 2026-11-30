@@ -106,7 +106,7 @@ def send_reminder(to: str, occurrence: dict, display_name: str | None) -> None:
             'style="margin:0 0 20px;"><tr><td style="background-color:#1D4ED8;border-radius:10px;">'
             f'<a href="{html.escape(url, quote=True)}" '
             'style="display:inline-block;padding:12px 22px;'
-            f'{_FONT}font-size:15px;line-height:1.2;font-weight:600;color:#FFFFFF;'
+            f"{_FONT}font-size:15px;line-height:1.2;font-weight:600;color:#FFFFFF;"
             'text-decoration:none;">Open practice</a></td></tr></table>'
             if url
             else ""

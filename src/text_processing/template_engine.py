@@ -203,9 +203,7 @@ def assemble_template(template_body: str, slot_values: dict[str, str]) -> str:
         val = slot_values[slot_name].strip()
         after_pos = match.end()
         has_trailing_punct = after_pos < len(template_body) and template_body[after_pos] in ".!?,;:"
-        is_end_of_block = (after_pos >= len(template_body)) or (
-            template_body[after_pos] in "\n\r"
-        )
+        is_end_of_block = (after_pos >= len(template_body)) or (template_body[after_pos] in "\n\r")
         is_inline = _is_inline_fact_slot_name(slot_name)
         if has_trailing_punct:
             while val and val[-1] in ".!?,;:":

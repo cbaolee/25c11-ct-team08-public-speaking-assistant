@@ -158,7 +158,6 @@ class CategoryMismatchError(ScriptGenerationError):
         }
 
 
-
 class _Scores(NamedTuple):
     selected: float
     best_other: float

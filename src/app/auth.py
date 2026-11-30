@@ -217,7 +217,8 @@ class MemoryAuthProvider:
         """
         now = self._clock()
         expired = [
-            a for a in self._accounts.values()
+            a
+            for a in self._accounts.values()
             if not a.confirmed and now - a.otp_sent_at >= self._unconfirmed_ttl_s
         ]
         for account in expired:
@@ -260,9 +261,7 @@ class MemoryAuthProvider:
         if self._log_codes:
             logger.info("dev OTP for %s : %s", _mask_email(account.email), code)
 
-    def sign_up(
-        self, email: str, password: str, display_name: str | None = None
-    ) -> SignUpResult:
+    def sign_up(self, email: str, password: str, display_name: str | None = None) -> SignUpResult:
         email = email.strip().lower()
         if len(password) < MIN_PASSWORD_LENGTH:
             raise WeakPasswordError()
@@ -446,7 +445,8 @@ def _created_by_this_call(user) -> bool:
 
 def _is_rate_limited(err: Exception) -> bool:
     return getattr(err, "status", None) == 429 or getattr(err, "code", None) in {
-        "over_email_send_rate_limit", "over_request_rate_limit"
+        "over_email_send_rate_limit",
+        "over_request_rate_limit",
     }
 
 
@@ -462,7 +462,8 @@ class SupabaseAuthProvider:
     ) -> None:
         self._require_email_otp = (
             CONSTANTS["auth"]["require_email_otp"]
-            if require_email_otp is None else require_email_otp
+            if require_email_otp is None
+            else require_email_otp
         )
         self._url = f"{url.rstrip('/')}/auth/v1"
         self._headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
@@ -513,9 +514,7 @@ class SupabaseAuthProvider:
             except Exception:
                 pass  # Best effort; never expose the session.
 
-    def sign_up(
-        self, email: str, password: str, display_name: str | None = None
-    ) -> SignUpResult:
+    def sign_up(self, email: str, password: str, display_name: str | None = None) -> SignUpResult:
         if not self._require_email_otp:
             user_id = self.create_user(email, password)
             if display_name:
@@ -533,7 +532,8 @@ class SupabaseAuthProvider:
             if _is_rate_limited(err):
                 raise AuthRateLimitedError() from err
             if isinstance(err, AuthApiError) and err.code in {
-                "email_exists", "user_already_exists"
+                "email_exists",
+                "user_already_exists",
             }:
                 raise EmailTakenError() from err
             if isinstance(err, AuthApiError) and err.code == "email_address_invalid":
@@ -546,7 +546,8 @@ class SupabaseAuthProvider:
         if user.identities == []:
             raise EmailTakenError()
         return SignUpResult(
-            user.id, resp.session is None or user.email_confirmed_at is None,
+            user.id,
+            resp.session is None or user.email_confirmed_at is None,
             _created_by_this_call(user),
         )
 

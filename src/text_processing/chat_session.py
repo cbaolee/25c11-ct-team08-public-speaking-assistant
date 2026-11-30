@@ -240,9 +240,7 @@ class TurnStepTracker:
     ) -> None:
         self._durations = durations or CHAT_TURN_STEP_DURATIONS
         self.eta_buffer_s = int(eta_buffer_s)
-        self.steps: list[dict[str, str]] = [
-            {"key": key, "state": "pending"} for key in step_keys
-        ]
+        self.steps: list[dict[str, str]] = [{"key": key, "state": "pending"} for key in step_keys]
         self.stage: str = step_keys[0] if step_keys else "completed"
         self.started_at = time.monotonic()
 
@@ -284,9 +282,7 @@ class TurnStepTracker:
     @property
     def estimated_total_s(self) -> float:
         base = sum(
-            self._durations.get(s["key"], 1.0)
-            for s in self.steps
-            if s["state"] != "skipped"
+            self._durations.get(s["key"], 1.0) for s in self.steps if s["state"] != "skipped"
         )
         return round(base + self.eta_buffer_s, 1)
 
@@ -627,14 +623,10 @@ def compact_context_entries(
 
     entries_block = "\n".join(e.formatted() for e in entries)
     prior_block = (
-        f"Existing summary:\n{existing_summary.strip()}\n\n"
-        if existing_summary.strip()
-        else ""
+        f"Existing summary:\n{existing_summary.strip()}\n\n" if existing_summary.strip() else ""
     )
     user_prompt = (
-        f"Topic: {topic or 'Speech'}\n"
-        f"{prior_block}"
-        f"Older turns to compact:\n{entries_block}"
+        f"Topic: {topic or 'Speech'}\n{prior_block}Older turns to compact:\n{entries_block}"
     )
     est_tokens = max(90, int(len(user_prompt) / 3.5) + COMPACTION_MAX_TOKENS)
 
@@ -728,9 +720,7 @@ def append_to_context_window(
         1, keep_recent if keep_recent is not None else CONTEXT_COMPACTION_KEEP_RECENT
     )
     eff_summary_chars = (
-        max_summary_chars
-        if max_summary_chars is not None
-        else CONTEXT_COMPACTION_MAX_SUMMARY_CHARS
+        max_summary_chars if max_summary_chars is not None else CONTEXT_COMPACTION_MAX_SUMMARY_CHARS
     )
 
     entry = normalize_turn_entry(
@@ -1250,7 +1240,7 @@ def _build_turn1_file_excerpt(
 def _sanitize_inferred_topic(raw: Any) -> str | None:
     if not isinstance(raw, str):
         return None
-    cleaned = re.sub(r"\s+", " ", sanitize_text(raw)).strip().strip('"\'.,;:')
+    cleaned = re.sub(r"\s+", " ", sanitize_text(raw)).strip().strip("\"'.,;:")
     if not cleaned or is_gibberish(cleaned, has_file=False):
         return None
     if len(cleaned) > _INFERRED_TOPIC_MAX_CHARS:
@@ -1328,9 +1318,7 @@ def _request_turn1_json(
                     if isinstance(data, dict) and str(data.get("reply_message", "")).strip():
                         return data
                 except json.JSONDecodeError as exc:
-                    logger.warning(
-                        "Groq Turn 1 returned invalid JSON on %s (%s)", model_id, exc
-                    )
+                    logger.warning("Groq Turn 1 returned invalid JSON on %s (%s)", model_id, exc)
         except Exception as exc:
             logger.warning("Groq Turn 1 question failed on %s (%s)", model_id, exc)
 
@@ -1352,9 +1340,7 @@ def _specific_free_topic_word_count(initial_prompt: str) -> int:
     )
 
 
-def _has_meaningful_file_material(
-    files_loaded: list[str], chunks: list[DocumentChunk]
-) -> bool:
+def _has_meaningful_file_material(files_loaded: list[str], chunks: list[DocumentChunk]) -> bool:
     """Whether attached files provide meaningful readable content (not gibberish chunks)."""
     if chunks:
         return not is_meaningless_document(c.content for c in chunks)
@@ -1581,14 +1567,10 @@ def _turn1_fallback_question(
     bold_items = [f"**{item}**" for item in missing_items[:QA_MAX_MISSING_ITEMS_DISPLAY]]
     joined = ", ".join(bold_items) if bold_items else "**target audience** and **key examples**"
     if is_free_topic:
-        base = (
-            f"Let's plan your speech on '{topic}'. "
-            f"To start, could you share your {joined}?"
-        )
+        base = f"Let's plan your speech on '{topic}'. To start, could you share your {joined}?"
     else:
         base = (
-            f"Great choice on '{topic}'. "
-            f"Before drafting, could you share more about your {joined}?"
+            f"Great choice on '{topic}'. Before drafting, could you share more about your {joined}?"
         )
     return f"{base} {_GENERATE_HINT}" if can_generate else base
 

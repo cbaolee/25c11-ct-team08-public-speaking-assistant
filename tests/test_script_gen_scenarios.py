@@ -274,6 +274,7 @@ def _build_test_store() -> tuple[TemplateStore, TemplateDocument]:
 def scenario_setup(monkeypatch: pytest.MonkeyPatch):
     """Set up isolated pipeline, test client, and clear chat session store."""
     from src.app.config import settings
+
     monkeypatch.setattr(settings, "supabase_url", "")
     monkeypatch.setattr(settings, "ollama_host", "")
     monkeypatch.setattr(settings, "groq_api_keys", [])

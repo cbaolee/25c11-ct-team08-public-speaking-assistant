@@ -345,9 +345,8 @@ class TestInlineFactSlotsAndDynamicBudgets:
 
     def test_dense_template_scales_down_long_slot_budget(self) -> None:
         fixed_prose = " ".join(["software"] * 1100)
-        body = (
-            f"Good {{{{ argument_time_of_day }}}}, everyone. {fixed_prose}\n\n"
-            + "\n\n".join(f"Point {i} explains {{{{ argument_point_{i} }}}}." for i in range(1, 11))
+        body = f"Good {{{{ argument_time_of_day }}}}, everyone. {fixed_prose}\n\n" + "\n\n".join(
+            f"Point {i} explains {{{{ argument_point_{i} }}}}." for i in range(1, 11)
         )
         doc = TemplateDocument(
             metadata=TopicMetadata(

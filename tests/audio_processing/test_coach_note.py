@@ -55,9 +55,9 @@ def test_moderation_and_rule(result):
         SimpleNamespace(allowed=True),
     ]
     assert (
-        coach.generate_coach_note(
-            result, None, moderator=moderator, cerebras=lambda *a: note()
-        )["source"]
+        coach.generate_coach_note(result, None, moderator=moderator, cerebras=lambda *a: note())[
+            "source"
+        ]
         == "rule"
     )
 
@@ -72,8 +72,9 @@ def test_cerebras_rotation_and_missing(monkeypatch):
     assert kwargs["headers"]["Authorization"] == "Bearer rotation-two"
     assert kwargs["json"]["model"] == "model"
     assert kwargs["json"]["response_format"] == {"type": "json_object"}
-    assert (kwargs["json"]["max_completion_tokens"]
-            == coach.CONSTANTS["coach"]["max_completion_tokens"])
+    assert (
+        kwargs["json"]["max_completion_tokens"] == coach.CONSTANTS["coach"]["max_completion_tokens"]
+    )
     assert kwargs["json"]["reasoning_effort"] == coach.CONSTANTS["coach"]["reasoning_effort"]
     post.reset_mock()
     settings.cerebras_api_keys = []
@@ -143,17 +144,20 @@ def endpoint_env(monkeypatch):
     yield repos, user_id, post
 
 
-
 def _endpoint_session(repos, user_id, result, status="ok"):
     from uuid import uuid4
 
     from src.app.db.models import NewSession
 
     return repos.sessions.create_session(
-        user_id, NewSession(
-            id=uuid4(), script_snapshot="Practice", status=status, result=result,
+        user_id,
+        NewSession(
+            id=uuid4(),
+            script_snapshot="Practice",
+            status=status,
+            result=result,
             result_schema_version="2.1",
-        )
+        ),
     )
 
 
@@ -193,31 +197,53 @@ def test_endpoint_invalid_uuid(endpoint_env):
 
 @pytest.fixture
 def insufficient_result():
-    return {"status": "insufficient_audio", "reason": "low_voiced_ratio",
-            "audio": {"duration_s": 12.34, "voiced_ratio": 0.12}, "flags": [],
-            "transcript": "secret transcript", "script": "secret script",
-            "user_id": "secret user", "session_id": "secret session",
-            "email": "secret@example.com", "name": "secret name"}
+    return {
+        "status": "insufficient_audio",
+        "reason": "low_voiced_ratio",
+        "audio": {"duration_s": 12.34, "voiced_ratio": 0.12},
+        "flags": [],
+        "transcript": "secret transcript",
+        "script": "secret script",
+        "user_id": "secret user",
+        "session_id": "secret session",
+        "email": "secret@example.com",
+        "name": "secret name",
+    }
 
 
 def test_insufficient_payload_is_minimal(insufficient_result):
     import json
 
     payload = coach.build_insufficient_payload(insufficient_result)
-    assert set(payload) == {"status", "reason", "duration_s", "voiced_pct",
-                            "min_voiced_pct", "flags"}
+    assert set(payload) == {
+        "status",
+        "reason",
+        "duration_s",
+        "voiced_pct",
+        "min_voiced_pct",
+        "flags",
+    }
     assert payload["duration_s"] == 12.3
     assert payload["voiced_pct"] == 12 and payload["min_voiced_pct"] == 30
-    assert all(value not in json.dumps(payload) for value in (
-        "secret transcript", "secret script", "secret user", "secret session",
-        "secret@example.com", "secret name"))
+    assert all(
+        value not in json.dumps(payload)
+        for value in (
+            "secret transcript",
+            "secret script",
+            "secret user",
+            "secret session",
+            "secret@example.com",
+            "secret name",
+        )
+    )
     assert coach.allowed_numbers(payload) == {Decimal("12.3"), Decimal("12"), Decimal("30")}
     assert coach.build_insufficient_payload({})["duration_s"] is None
     assert coach.build_insufficient_payload({})["voiced_pct"] is None
 
 
-@pytest.mark.parametrize("ratio, expected",
-                         [(0.29, 29), (0.57, 57), (0.299, 29), (0.12, 12), (None, None)])
+@pytest.mark.parametrize(
+    "ratio, expected", [(0.29, 29), (0.57, 57), (0.299, 29), (0.12, 12), (None, None)]
+)
 def test_insufficient_payload_voiced_pct(insufficient_result, ratio, expected):
     insufficient_result["audio"]["voiced_ratio"] = ratio
     payload = coach.build_insufficient_payload(insufficient_result)
@@ -241,21 +267,31 @@ def test_endpoint_insufficient_audio(endpoint_env, insufficient_result):
     messages = post.call_args.kwargs["json"]["messages"]
     assert messages[0]["content"] == coach._SYSTEM_INSUFFICIENT != coach._SYSTEM
     assert messages[1]["content"] == coach._data(
-        coach.build_insufficient_payload(insufficient_result))
+        coach.build_insufficient_payload(insufficient_result)
+    )
 
 
-@pytest.mark.parametrize("bad", [note("Your score is available."), note("Result 8/100"),
-                                note("Try 45 times."), {**note("Try again."), "next_step": "  "}])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        note("Your score is available."),
+        note("Result 8/100"),
+        note("Try 45 times."),
+        {**note("Try again."), "next_step": "  "},
+    ],
+)
 def test_insufficient_invalid_output_falls_back(insufficient_result, bad):
     output = coach.generate_coach_note(insufficient_result, None, cerebras=lambda *a, **kw: bad)
     assert output["source"] == "rule"
 
 
-@pytest.mark.parametrize("summary", ["Your grades are available.", "Ratings are available.",
-                                     "You ranked highly."])
+@pytest.mark.parametrize(
+    "summary", ["Your grades are available.", "Ratings are available.", "You ranked highly."]
+)
 def test_insufficient_banned_word_falls_back(insufficient_result, summary):
     output = coach.generate_coach_note(
-        insufficient_result, None, cerebras=lambda *a, **kw: note(summary))
+        insufficient_result, None, cerebras=lambda *a, **kw: note(summary)
+    )
     assert output["source"] == "rule"
 
 
@@ -267,15 +303,25 @@ def test_insufficient_rule_validates(insufficient_result, reason):
     moderator = Mock(check_text=Mock(return_value=SimpleNamespace(allowed=True)))
     assert value["strengths"] == []
     banned = coach.CONSTANTS["coach"]["insufficient_banned_words"]
-    assert coach.validate_output(value, payload, coach.CONSTANTS["coach"]["max_output_chars"],
-                                 moderator, banned_words=banned, require_next_step=True) == value
+    assert (
+        coach.validate_output(
+            value,
+            payload,
+            coach.CONSTANTS["coach"]["max_output_chars"],
+            moderator,
+            banned_words=banned,
+            require_next_step=True,
+        )
+        == value
+    )
 
 
 def test_endpoint_unsupported_status(endpoint_env, insufficient_result, monkeypatch):
     repos, user_id, post = endpoint_env
     row = _endpoint_session(repos, user_id, insufficient_result)
-    monkeypatch.setattr(repos.sessions, "get_session",
-                        lambda *args: SimpleNamespace(status="processing"))
+    monkeypatch.setattr(
+        repos.sessions, "get_session", lambda *args: SimpleNamespace(status="processing")
+    )
     response = TestClient(app).post(f"/api/sessions/{row.id}/coach-note")
     assert response.status_code == 409
     assert response.json()["error_code"] == "coach_note_unavailable"
@@ -292,6 +338,7 @@ def test_endpoint_storage_error(endpoint_env, monkeypatch):
     from src.app.db.models import StorageError
 
     repos, _, post = endpoint_env
+
     def fail(*args):
         raise StorageError("unavailable")
 
@@ -334,13 +381,17 @@ def test_prompt_states_the_output_limits():
 
 
 def _cerebras_ok(content="{}"):
-    return SimpleNamespace(ok=True, status_code=200,
-                           json=lambda: {"choices": [{"message": {"content": content}}]})
+    return SimpleNamespace(
+        ok=True, status_code=200, json=lambda: {"choices": [{"message": {"content": content}}]}
+    )
 
 
 def _cerebras_settings(keys=None, fallback=""):
-    return SimpleNamespace(cerebras_api_keys=keys if keys is not None else ["retry-key"],
-                           cerebras_model="model", cerebras_fallback_model_1=fallback)
+    return SimpleNamespace(
+        cerebras_api_keys=keys if keys is not None else ["retry-key"],
+        cerebras_model="model",
+        cerebras_fallback_model_1=fallback,
+    )
 
 
 def test_cerebras_model_fallback_on_bad_response(monkeypatch):
@@ -365,7 +416,10 @@ def test_cerebras_gives_up_after_retry_per_model(monkeypatch):
     monkeypatch.setattr(coach.requests, "post", post)
     assert coach.call_cerebras({}, _cerebras_settings(fallback="backup"), 1) is None
     assert [c.kwargs["json"]["model"] for c in post.call_args_list] == [
-        "model", "model", "backup", "backup"
+        "model",
+        "model",
+        "backup",
+        "backup",
     ]
 
 
@@ -387,17 +441,17 @@ def test_cerebras_invalid_json_tries_fallback(monkeypatch):
 
 def test_cerebras_falls_back_when_all_model_keys_are_exhausted(monkeypatch):
     keys = ["exhausted-fallback-key-one", "exhausted-fallback-key-two"]
-    post = Mock(side_effect=[
-        SimpleNamespace(ok=False, status_code=429),
-        SimpleNamespace(ok=False, status_code=429),
-        _cerebras_ok(),
-    ])
+    post = Mock(
+        side_effect=[
+            SimpleNamespace(ok=False, status_code=429),
+            SimpleNamespace(ok=False, status_code=429),
+            _cerebras_ok(),
+        ]
+    )
     monkeypatch.setattr(coach.requests, "post", post)
     settings = _cerebras_settings(keys=keys, fallback="backup")
     assert coach.call_cerebras({}, settings, 1) == {}
-    assert [c.kwargs["json"]["model"] for c in post.call_args_list] == [
-        "model", "model", "backup"
-    ]
+    assert [c.kwargs["json"]["model"] for c in post.call_args_list] == ["model", "model", "backup"]
     pool = coach.get_pool("cerebras", keys)
     with pytest.raises(coach.KeysExhaustedError):
         pool.current(scope="model")
@@ -416,8 +470,7 @@ def test_cerebras_duplicate_fallback_model_is_called_once(monkeypatch):
     [
         (None, 900, {}, True, "no_response"),
         ({}, 900, {}, True, "schema"),
-        ({**note("Fine"), "focus": ["a", "b"]}, 900, {"max_focus": 1}, True,
-         "too_many_focus"),
+        ({**note("Fine"), "focus": ["a", "b"]}, 900, {"max_focus": 1}, True, "too_many_focus"),
         (note("scored"), 900, {"banned_words": ("scored",)}, True, "banned_word"),
         (note("Fine"), 1, {}, True, "too_long"),
         (note("999"), 900, {}, True, "stray_number"),
@@ -438,10 +491,12 @@ def test_insufficient_prompt_requires_checked_and_no_guessing():
 def test_insufficient_banned_word_logs_reason(insufficient_result, caplog):
     with caplog.at_level("WARNING", logger="src.audio_processing.coach_note"):
         output = coach.generate_coach_note(
-            insufficient_result, None, cerebras=lambda *a, **kw: note("It was scored."))
+            insufficient_result, None, cerebras=lambda *a, **kw: note("It was scored.")
+        )
     assert output["source"] == "rule"
     assert [record.getMessage() for record in caplog.records] == [
-        "coach_note fallback: status=insufficient_audio reason=banned_word"]
+        "coach_note fallback: status=insufficient_audio reason=banned_word"
+    ]
 
 
 @pytest.mark.parametrize("insufficient", [False, True])
@@ -451,18 +506,22 @@ def test_exception_logs_reason(result, insufficient_result, caplog, insufficient
 
     with caplog.at_level("WARNING", logger="src.audio_processing.coach_note"):
         output = coach.generate_coach_note(
-            insufficient_result if insufficient else result, None, cerebras=fail)
+            insufficient_result if insufficient else result, None, cerebras=fail
+        )
     assert output["source"] == "rule"
     status = "insufficient_audio" if insufficient else "ok"
     assert [record.getMessage() for record in caplog.records] == [
-        f"coach_note fallback: status={status} reason=exception"]
+        f"coach_note fallback: status={status} reason=exception"
+    ]
 
 
 @pytest.mark.parametrize("insufficient", [False, True])
 def test_accepted_output_does_not_log_warning(result, insufficient_result, caplog, insufficient):
     with caplog.at_level("WARNING", logger="src.audio_processing.coach_note"):
         output = coach.generate_coach_note(
-            insufficient_result if insufficient else result, None,
-            cerebras=lambda *a, **kw: note("Please practise."))
+            insufficient_result if insufficient else result,
+            None,
+            cerebras=lambda *a, **kw: note("Please practise."),
+        )
     assert output["source"] == "cerebras"
     assert not caplog.records

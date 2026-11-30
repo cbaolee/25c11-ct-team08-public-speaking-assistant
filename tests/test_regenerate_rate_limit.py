@@ -65,9 +65,7 @@ class Counters:
 
     def check(self, at_s: float, *, regen: bool = False, duration: int = 5, user: str = USER):
         self.now = at_s
-        return check_generate_limits(
-            self.repo, user, is_regenerate=regen, duration_min=duration
-        )
+        return check_generate_limits(self.repo, user, is_regenerate=regen, duration_min=duration)
 
     def hits(self, bucket: str, user: str = USER) -> int:
         return self.state.rate_limits.get((bucket, user_rate_key(user)), (0.0, 0))[1]
@@ -333,9 +331,7 @@ def test_endpoint_refuses_regenerate_during_the_cooldown(api):
     assert api.post(15, user_feedback="Shorter please").status_code == 202
 
 
-@pytest.mark.parametrize(
-    ("session_duration", "form_duration"), [(None, 20), (20, 5)]
-)
+@pytest.mark.parametrize(("session_duration", "form_duration"), [(None, 20), (20, 5)])
 def test_endpoint_long_speech_waits_longer(api, session_duration, form_duration):
     form = {"duration_min": form_duration, "user_feedback": "More examples"}
     if session_duration is not None:  # the session length replaces the form default of 5

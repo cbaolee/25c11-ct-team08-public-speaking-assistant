@@ -330,7 +330,8 @@ class MemorySessionRepo:
     def list_sessions(self, user_id: UUID, limit: int, cursor: str | None) -> list[SessionSummary]:
         _validate_limit(limit)
         rows = _newest_first(
-            row for row in self._state.sessions.values()
+            row
+            for row in self._state.sessions.values()
             if row.user_id == user_id and row.status != "insufficient_audio"
         )
         rows = _after_cursor(rows, cursor)
@@ -339,8 +340,11 @@ class MemorySessionRepo:
     def list_score_history(self, user_id: UUID, limit: int) -> list[ScorePoint]:
         _validate_limit(limit)
         rows = sorted(
-            (row for row in self._state.sessions.values()
-             if row.user_id == user_id and row.status != "insufficient_audio"),
+            (
+                row
+                for row in self._state.sessions.values()
+                if row.user_id == user_id and row.status != "insufficient_audio"
+            ),
             key=lambda row: (row.created_at, str(row.id)),
         )
         rows = rows[-limit:]

@@ -18,8 +18,11 @@ from src.app.db.models import ProfileUpsert
 
 EMAIL = "bee@example.com"
 SIGNUP = {
-    "email": EMAIL, "password": "password-1", "target_accent": "American",
-    "display_name": " Bee ", "consent_recording": True,
+    "email": EMAIL,
+    "password": "password-1",
+    "target_accent": "American",
+    "display_name": " Bee ",
+    "consent_recording": True,
 }
 
 
@@ -88,8 +91,11 @@ def test_supabase_sign_up_sends_the_name_as_metadata():
     def sign_up(credentials):
         sent.update(credentials)
         user = SimpleNamespace(
-            id=str(uuid4()), identities=[{}], email_confirmed_at=None,
-            confirmation_sent_at=None, created_at=None,
+            id=str(uuid4()),
+            identities=[{}],
+            email_confirmed_at=None,
+            confirmation_sent_at=None,
+            created_at=None,
         )
         return SimpleNamespace(user=user, session=None)
 
@@ -102,9 +108,9 @@ def test_supabase_sign_up_sends_the_name_as_metadata():
 def test_supabase_set_display_name_updates_user_metadata():
     calls = []
     provider = SupabaseAuthProvider("https://example.supabase.co", "service-key")
-    provider._admin_client = SimpleNamespace(admin=SimpleNamespace(
-        update_user_by_id=lambda uid, attrs: calls.append((uid, attrs))
-    ))
+    provider._admin_client = SimpleNamespace(
+        admin=SimpleNamespace(update_user_by_id=lambda uid, attrs: calls.append((uid, attrs)))
+    )
     user_id = UUID("00000000-0000-4000-8000-000000000009")
     provider.set_display_name(user_id, "Bee")
     assert calls == [(str(user_id), {"user_metadata": {"display_name": "Bee"}})]

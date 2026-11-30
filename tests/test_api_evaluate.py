@@ -92,6 +92,7 @@ def post_and_wait(client, *args, **kwargs):
     assert job.status_code == 200
     assert job.json()["status"] == "done"
     import httpx
+
     return httpx.Response(200, json=job.json()["result"])
 
 

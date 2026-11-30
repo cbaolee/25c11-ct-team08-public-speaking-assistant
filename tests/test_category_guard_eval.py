@@ -202,9 +202,7 @@ def _describe(results: list[evaluator.CaseResult]) -> list[str]:
 @pytest.mark.integration
 def test_no_legitimate_case_is_blocked(real_report: evaluator.Report) -> None:
     blocked = [
-        r
-        for r in real_report.results
-        if r.kind in evaluator.MUST_PASS_KINDS and r.zone == "block"
+        r for r in real_report.results if r.kind in evaluator.MUST_PASS_KINDS and r.zone == "block"
     ]
     assert not blocked, "\n".join(_describe(blocked))
 

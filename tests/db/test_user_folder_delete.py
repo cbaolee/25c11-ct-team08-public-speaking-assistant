@@ -25,11 +25,16 @@ class FakeBucket:
     def list(self, folder, options):
         self.list_calls.append((folder, options["offset"]))
         prefix = folder + "/"
-        children = sorted({n[len(prefix):].split("/")[0] for n in self.objects
-                           if n.startswith(prefix)})
+        children = sorted(
+            {n[len(prefix) :].split("/")[0] for n in self.objects if n.startswith(prefix)}
+        )
         entries = [
-            {"name": c, "id": None if any(n.startswith(prefix + c + "/") for n in self.objects)
-             else "id-" + c}
+            {
+                "name": c,
+                "id": None
+                if any(n.startswith(prefix + c + "/") for n in self.objects)
+                else "id-" + c,
+            }
             for c in children
         ]
         start = options["offset"]
@@ -99,8 +104,9 @@ def test_memory_delete_user_folder_keeps_other_buckets_and_users():
     store = MemoryAudioStore(state)
     mine, theirs = _names(1)[0], _names(1, OTHER)[0]
     store.upload_file(USER, "audio", mine, b"x", "audio/webm")
-    store.upload_file(USER, "series", build_object_path(USER, uuid4(), ".series.json"), b"{}",
-                      "application/json")
+    store.upload_file(
+        USER, "series", build_object_path(USER, uuid4(), ".series.json"), b"{}", "application/json"
+    )
     store.upload_file(OTHER, "audio", theirs, b"y", "audio/webm")
     store.delete_user_folder(USER, "audio")
     assert store.list_user_files(USER, "audio") == []
