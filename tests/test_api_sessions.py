@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -31,11 +32,13 @@ def session_api(monkeypatch):
     main.app.dependency_overrides.clear()
 
 
-def _create_session(repos, user_id, *, files=False):
+def _create_session(repos, user_id, *, files=False, path_id=None):
+    """path_id: build the file paths from another id, like files stored under an older layout."""
     result = json.loads(FIXTURE.read_text(encoding="utf-8"))
     session_id = uuid4()
-    audio_path = build_object_path(user_id, session_id, ".webm") if files else None
-    series_path = build_object_path(user_id, session_id, ".series.json") if files else None
+    file_id = path_id or session_id
+    audio_path = build_object_path(user_id, file_id, ".webm") if files else None
+    series_path = build_object_path(user_id, file_id, ".series.json") if files else None
     without_series, series_json = split_series(result)
     row = repos.sessions.create_session(
         user_id,
@@ -160,6 +163,67 @@ def test_session_of_another_user_returns_404(session_api, method):
     response = getattr(TestClient(main.app), method)(f"/api/sessions/{row.id}")
 
     assert response.status_code == 404
+
+
+SLOW_CALL_S = 0.3
+
+
+def _slow_down(monkeypatch, target, name):
+    """Make one blocking repo call take SLOW_CALL_S longer, like a real network round trip."""
+    original = getattr(target, name)
+
+    def slow(*args, **kwargs):
+        time.sleep(SLOW_CALL_S)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(target, name, slow)
+
+
+def test_get_session_fetches_row_series_and_audio_url_in_parallel(session_api, monkeypatch):
+    repos, _ = session_api
+    row = _create_session(repos, USER_A, files=True)
+    client = TestClient(main.app)
+    expected = client.get(f"/api/sessions/{row.id}").json()
+    _slow_down(monkeypatch, repos.sessions, "get_session")
+    _slow_down(monkeypatch, repos.files, "download_file")
+    _slow_down(monkeypatch, repos.files, "create_signed_url")
+
+    started = time.perf_counter()
+    response = client.get(f"/api/sessions/{row.id}")
+    elapsed_s = time.perf_counter() - started
+
+    # Three calls of 0.3 s each: about 0.3 s together, 0.9 s one after another.
+    assert elapsed_s < 2 * SLOW_CALL_S
+    assert response.status_code == 200
+    body = response.json()
+    assert body["result"] == expected["result"]
+    assert body["media_available"] is True
+    assert body["audio_url"].startswith("memory://")
+
+
+def test_get_compact_session_ignores_the_file_calls(session_api):
+    repos, _ = session_api
+    row = _create_session(repos, USER_A)   # no files, like a compact or insufficient session
+
+    response = TestClient(main.app).get(f"/api/sessions/{row.id}")
+
+    assert response.status_code == 200
+    assert "audio_url" not in response.json()
+    assert response.json()["media_available"] is False
+
+
+def test_get_session_uses_the_stored_path_when_it_differs(session_api):
+    repos, _ = session_api
+    row = _create_session(repos, USER_A, files=True, path_id=uuid4())
+    moved_audio = row.audio_path
+
+    response = TestClient(main.app).get(f"/api/sessions/{row.id}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["media_available"] is True
+    assert moved_audio in body["audio_url"]
+    assert body["result"]["pitch_detail"]["contour_st"] is not None
 
 
 def test_get_full_session_restores_series_and_returns_signed_audio_url(session_api):
