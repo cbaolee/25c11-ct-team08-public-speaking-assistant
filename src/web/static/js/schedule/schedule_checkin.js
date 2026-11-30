@@ -22,7 +22,7 @@ function paintBanner() {
   banner.replaceChildren();
   if (banner.hidden) return;
   const text = document.createElement('span');
-  text.textContent = T('schedule.scheduledPractice') + ' \u00B7 ' + (context.all_day ? T('schedule.allDay') + ' \u00B7 ' : '') + lengthLabel(context.duration_min, T('schedule')) + (context.category && context.category !== 'any' ? ' \u00B7 ' + TOPICS[context.category] : '') + (context.note ? ' \u00B7 ' + context.note : '') + (context.script?.kind === 'ai' ? ' \u00B7 ' + T('schedule.aiReadOnly') : context.script?.kind === 'saved' ? ' \u00B7 ' + T('schedule.scheduledScript', { title: context.script.title }) : '') + ' \u00B7';
+  text.textContent = T('schedule.scheduledPractice') + ' \u00B7 ' + (context.all_day ? T('schedule.allDay') + ' \u00B7 ' : '') + lengthLabel(context.duration_min, T('schedule')) + (context.category && context.category !== 'any' ? ' \u00B7 ' + TOPICS[context.category] : '') + (context.note ? ' \u00B7 ' + context.note : '') + (context.script?.kind === 'ai' ? ' \u00B7 ' + T('schedule.aiReadOnly') : context.script?.kind === 'saved' ? ' \u00B7 ' + T('schedule.scheduledScript', { title: context.script.title }) : '');
   banner.append(text);
 }
 export function clearCheckIn() {

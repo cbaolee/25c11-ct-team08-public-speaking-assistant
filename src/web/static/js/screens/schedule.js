@@ -5,7 +5,7 @@ import { go } from '../nav.js';
 import { S, RENDER } from '../state.js';
 import { openModal, closeModal, toast, enhanceSelect } from '../ui.js';
 import { openConfirmDialog } from '../modals/confirm.js';
-import { dayKey, parseDay, addDays, expandOccurrences, occurrenceStatus, validateEvent, normalizeRecurrence, reminderState, reminderAt, REMINDER_LEAD_MIN, NOTE_MAX_CHARS, DURATIONS_MIN, previewOccurrenceDays, seriesSummary, ALL_DAY_REMINDER_HOUR, SCHEDULE_CATEGORIES, SCHEDULE_COLORS, DEFAULT_COLOR } from '../schedule/schedule_model.js';
+import { dayKey, parseDay, addDays, expandOccurrences, occurrenceStatus, validateEvent, normalizeRecurrence, reminderState, reminderAt, zoneOffsetMs, REMINDER_LEAD_MIN, NOTE_MAX_CHARS, DURATIONS_MIN, previewOccurrenceDays, seriesSummary, ALL_DAY_REMINDER_HOUR, SCHEDULE_CATEGORIES, SCHEDULE_COLORS, DEFAULT_COLOR } from '../schedule/schedule_model.js';
 import { remainingCount } from '../schedule/schedule_store.js';
 import { ensureRange, invalidate, getSchedule as getCachedSchedule } from '../schedule/schedule_data.js';
 import { createEvent, editOccurrence, deleteFromOccurrence as apiDelete, toServerPayload, changedFields } from '../schedule/schedule_api.js';
@@ -81,7 +81,9 @@ const time = (value, tz) => fmt(value, { hour: 'numeric', minute: '2-digit' }, t
 const shortDate = value => fmt(value, { month: 'short', day: 'numeric' });
 const fullDate = value => fmt(value, { weekday: 'long', month: 'long', day: 'numeric' });
 const dateTime = (value, tz) => fmt(value, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }, tz);
-const otherZone = tz => tz && tz !== Intl.DateTimeFormat().resolvedOptions().timeZone;
+// Zone names can differ for one zone (Edge reports Asia/Saigon for Asia/Ho_Chi_Minh), so compare offsets over a year.
+const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+const otherZone = tz => !!tz && tz !== browserZone() && [0, 91, 182, 273].some(d => { const at = Date.now() + d * 86400000; return zoneOffsetMs(tz, at) !== zoneOffsetMs(browserZone(), at); });
 const node = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const button = (text, fn, cls = 'btn btn-sm') => { const b = node('button', text, cls); b.type = 'button'; b.onclick = fn; return b; };
 function pickerShell(container, paint) {
