@@ -13,7 +13,10 @@ def test_constants_have_a_positive_threadpool_limit():
     assert tokens >= 1
 
 
-def test_startup_sets_the_threadpool_limit_from_constants():
+def test_startup_sets_the_threadpool_limit_from_constants(monkeypatch):
+    # The start-up also refuses to run without API keys; CI has none, and this test is only
+    # about the thread limit, so that check is skipped here.
+    monkeypatch.setattr(main, "missing_required_settings", lambda _settings: [])
     seen = {}
 
     @main.app.get("/__test/threadpool-tokens")
