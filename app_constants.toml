@@ -260,6 +260,12 @@ retry_backoff_s = 2      # wait before that extra attempt
 max_completion_tokens = 1024  # includes reasoning tokens; Cerebras checks quota against it before running
 reasoning_effort = "low"      # supported by both Cerebras models in use
 
+[server]
+# Worker threads AnyIO gives to blocking calls (run_in_threadpool, sync routes). The default is
+# 40; one Evaluate job holds a thread for minutes, so short requests (log in, Save) could wait
+# behind it. A starting value, not measured.
+threadpool_tokens = 100
+
 [evaluate_job]
 # Measured with a 32-minute recording (two different scripts, 4000-word script) on a dev
 # laptop: Deepgram 138 s (decode 5, VAD 34, STT 54 incl. 24 s Opus encode, align 23,
