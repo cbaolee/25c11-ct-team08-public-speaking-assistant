@@ -1,5 +1,6 @@
 import { api, readJson } from '../api.js';
 import { T } from '../i18n.js';
+import { localCache } from '../local_cache.js';
 import { openConfirmDialog } from '../modals/confirm.js';
 import { pickSavedScript, renderPractice, startMineEdit } from '../screens/practice.js';
 import { closeReaderIfShowing, markReaderRejected, openReader, refreshReader } from '../screens/script_reader.js';
@@ -23,15 +24,21 @@ export function isSavedListFull() {
 /* GET /api/scripts returns every saved script (the default page is the whole cap) plus total and limit. */
 export function loadSavedScripts() {
   if (!S.user) return Promise.resolve();
+  const user = S.user;
   return api('/api/scripts').then(r => (r.ok ? r.json() : null)).then(d => {
-    if (!d) return;
-    S.savedScripts = d.items || [];
-    S.savedScriptTotal = d.total != null ? d.total : S.savedScripts.length;
-    if (d.limit != null) CONFIG.MAX_SAVED_SCRIPTS = d.limit;
-    const mine = S.texts.mine;
-    if (mine && mine.id && !S.savedScripts.some(s => s.id === mine.id)) S.texts.mine = null;   // deleted elsewhere
-    renderSavedLists();
+    if (!d || S.user !== user) return;
+    applySavedScripts(d);
+    localCache.savePart(user.id, 'scripts', d);
   }).catch(() => {});
+}
+/* GET /api/scripts body (or the cached copy of it) -> S.savedScripts, then the lists are drawn again. */
+export function applySavedScripts(d) {
+  S.savedScripts = d.items || [];
+  S.savedScriptTotal = d.total != null ? d.total : S.savedScripts.length;
+  if (d.limit != null) CONFIG.MAX_SAVED_SCRIPTS = d.limit;
+  const mine = S.texts.mine;
+  if (mine && mine.id && !S.savedScripts.some(s => s.id === mine.id)) S.texts.mine = null;   // deleted elsewhere
+  renderSavedLists();
 }
 
 /* Meta line shared by the lists and the Practice preview: "658 words". */

@@ -1,0 +1,76 @@
+/* ---------- Local cache (IndexedDB) ----------
+   Keeps the last server answers that Home needs, per user, so a page load (F5) can draw Home at once
+   and then load the fresh data in the background. Each part is one record, keyed "<user_id>:<part>":
+   profile, sessions (the history summaries), baseline, scripts (the saved script list).
+   A record carries CACHE_SCHEMA_VERSION; a record from another version is ignored.
+   Every call resolves and never throws: when IndexedDB is missing or fails (private mode, blocked
+   storage), reads give null and writes do nothing, so the app simply loads from the network. */
+
+export const CACHE_SCHEMA_VERSION = 1;   // raise when the shape of a cached part changes
+export const CACHE_PARTS = ['profile', 'sessions', 'baseline', 'scripts'];
+const DB_NAME = 'psa-cache';
+const STORE_NAME = 'parts';
+
+const partKey = (userId, part) => userId + ':' + part;
+
+/* Logic over a small key-value store: { get(key), put(key, value), deletePrefix(prefix) }, each
+   returning a promise. Tests pass an in-memory store; the app passes the IndexedDB one below. */
+export function createLocalCache(openStore) {
+  let storePromise = null;
+  const store = () => {
+    if (!storePromise) storePromise = Promise.resolve().then(openStore).catch(() => null);
+    return storePromise;
+  };
+  const safely = (fn, fallback) => store().then(s => (s ? fn(s) : fallback)).catch(() => fallback);
+
+  /* Resolves { profile, sessions, baseline, scripts } with only the parts found (a part may be null,
+     for example "no baseline yet"), or null when nothing usable is cached for this user. */
+  function readAll(userId) {
+    if (!userId) return Promise.resolve(null);
+    return safely(s => Promise.all(CACHE_PARTS.map(part => s.get(partKey(userId, part)))).then(records => {
+      const out = {};
+      let found = 0;
+      records.forEach((rec, i) => {
+        if (rec && rec.version === CACHE_SCHEMA_VERSION && 'data' in rec) { out[CACHE_PARTS[i]] = rec.data; found++; }
+      });
+      return found ? out : null;
+    }), null);
+  }
+  function savePart(userId, part, data) {
+    if (!userId || !CACHE_PARTS.includes(part)) return Promise.resolve();
+    return safely(s => s.put(partKey(userId, part), { version: CACHE_SCHEMA_VERSION, saved_at: Date.now(), data }), undefined);
+  }
+  function clearUser(userId) {
+    if (!userId) return Promise.resolve();
+    return safely(s => s.deletePrefix(userId + ':'), undefined);
+  }
+  return { readAll, savePart, clearUser };
+}
+
+/* IndexedDB store with the interface above. Rejects when IndexedDB cannot be opened. */
+function openIndexedDbStore() {
+  const idb = globalThis.indexedDB;
+  if (!idb) return Promise.reject(new Error('no indexedDB'));
+  return new Promise((resolve, reject) => {
+    const req = idb.open(DB_NAME, 1);
+    req.onupgradeneeded = () => { req.result.createObjectStore(STORE_NAME); };
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error('indexedDB blocked'));
+    req.onsuccess = () => {
+      const db = req.result;
+      const run = (mode, work) => new Promise((done, fail) => {
+        const tx = db.transaction(STORE_NAME, mode);
+        const result = work(tx.objectStore(STORE_NAME));
+        tx.oncomplete = () => done(result.value);
+        tx.onerror = tx.onabort = () => fail(tx.error);
+      });
+      resolve({
+        get: key => run('readonly', os => { const out = {}; os.get(key).onsuccess = e => { out.value = e.target.result; }; return out; }),
+        put: (key, value) => run('readwrite', os => { os.put(value, key); return {}; }),
+        deletePrefix: prefix => run('readwrite', os => { os.delete(IDBKeyRange.bound(prefix, prefix + '￿')); return {}; })
+      });
+    };
+  });
+}
+
+export const localCache = createLocalCache(openIndexedDbStore);
