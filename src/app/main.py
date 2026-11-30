@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import os
@@ -585,51 +586,83 @@ async def get_session(
     user: Annotated[CurrentUser, Depends(get_current_user)],
     repos: Annotated[Repos, Depends(get_repos)],
 ):
-    """Return the full session payload or a compact summary for older sessions."""
-    try:
-        row = await run_in_threadpool(repos.sessions.get_session, user.id, session_id)
-    except StorageError:
-        logger.exception("Could not load session %s", session_id)
+    """Return the full session payload or a compact summary for older sessions.
+
+    The row, the series file and the signed audio URL are fetched at the same time: the file paths
+    are always built from the user id and the session id, so they are known before the row arrives.
+    The two file results are used only when the row exists and stores those same paths; otherwise
+    they are dropped (a compact session has no files, so its two file calls simply fail).
+    """
+    series_path = build_object_path(user.id, session_id, ".series.json")
+    audio_path = build_object_path(user.id, session_id, ".webm")
+    row_result, series_result, audio_result = await asyncio.gather(
+        run_in_threadpool(repos.sessions.get_session, user.id, session_id),
+        run_in_threadpool(repos.files.download_file, user.id, settings.series_bucket, series_path),
+        run_in_threadpool(
+            repos.files.create_signed_url,
+            user.id,
+            settings.audio_bucket,
+            audio_path,
+            settings.signed_url_ttl_s,
+        ),
+        return_exceptions=True,
+    )
+    if isinstance(row_result, StorageError):
+        logger.error("Could not load session %s", session_id, exc_info=row_result)
         return JSONResponse(
             status_code=503,
             content={"error": "session_storage_unavailable"},
         )
+    if isinstance(row_result, BaseException):
+        raise row_result
+    row = row_result
     if row is None:
         return JSONResponse(status_code=404, content={"error": "session_not_found"})
 
     data = row.model_dump(mode="json", exclude={"user_id", "audio_path", "series_path"})
 
     if not row.is_compact and row.series_path:
-        try:
-            series_json = json.loads(
-                (
-                    await run_in_threadpool(
-                        repos.files.download_file,
-                        user.id,
-                        settings.series_bucket,
-                        row.series_path,
-                    )
-                ).decode("utf-8")
+        if row.series_path != series_path:   # stored under another path: fetch that one instead
+            series_result = await _run_or_error(
+                repos.files.download_file, user.id, settings.series_bucket, row.series_path
             )
+        try:
+            if isinstance(series_result, BaseException):
+                raise series_result
+            series_json = json.loads(series_result.decode("utf-8"))
             data["result"] = merge_series(row.result, series_json)
-        except (StorageError, json.JSONDecodeError):
+        except (StorageError, json.JSONDecodeError) as exc:
             # Files may be gone if a retention run stopped halfway; still return scores.
-            logger.exception("Could not load series JSON for session %s", session_id)
+            logger.error("Could not load series JSON for session %s", session_id, exc_info=exc)
             data["media_available"] = False
     if not row.is_compact and row.audio_path:
-        try:
-            data["audio_url"] = await run_in_threadpool(
+        if row.audio_path != audio_path:
+            audio_result = await _run_or_error(
                 repos.files.create_signed_url,
                 user.id,
                 settings.audio_bucket,
                 row.audio_path,
                 settings.signed_url_ttl_s,
             )
-        except StorageError:
-            logger.exception("Could not create signed URL for session %s", session_id)
+        if isinstance(audio_result, StorageError):
+            logger.error(
+                "Could not create signed URL for session %s", session_id, exc_info=audio_result
+            )
             data["media_available"] = False
+        elif isinstance(audio_result, BaseException):
+            raise audio_result
+        else:
+            data["audio_url"] = audio_result
     data.setdefault("media_available", bool(not row.is_compact and row.audio_path))
     return data
+
+
+async def _run_or_error(func, *args):
+    """Run a blocking call in the thread pool and return its result or the exception it raised."""
+    try:
+        return await run_in_threadpool(func, *args)
+    except Exception as exc:  # noqa: BLE001 - the caller decides which errors it can handle
+        return exc
 
 
 @app.delete("/api/sessions/{session_id}")
