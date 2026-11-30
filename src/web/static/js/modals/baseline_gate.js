@@ -10,6 +10,7 @@ import { EVAL_ERR, EXT_BY_MIME, clearFollowWpm, dropEval } from '../screens/prac
 import { resetBaselineAudio } from '../screens/profile.js';
 import { clearChatHistory } from '../screens/script_studio.js';
 import { revokeAudio, stopPlayback } from '../screens/report.js';
+import { localCache } from '../local_cache.js';
 import { CONFIG, RENDER, S } from '../state.js';
 import { closeModal, focusHeading, openModal, toast } from '../ui.js';
 import { $, esc, fmtDayLong, fmtTime } from '../utils.js';
@@ -17,13 +18,19 @@ import { $, esc, fmtDayLong, fmtTime } from '../utils.js';
 /* F1: the server decides if the Baseline Gate opens (GET /api/baseline returns null = no baseline yet).
    Resolves true only when the server said "no baseline", so a caller with openGate=false can open
    the gate later (after the loading screen). Errors resolve undefined: no gate. */
+/* GET /api/baseline body (or the cached copy of it) -> S.baseline. null means "no baseline yet". */
+export function applyBaseline(j) {
+  S.baseline = j ? { ts: Date.parse(j.recorded_at) || Date.now(), profile: j } : null;
+  S.baselineLoaded = true;
+}
 export function loadBaseline(openGate) {
   const user = S.user;
   return api('/api/baseline').then(readJson).then(({ ok, status, j }) => {
     if (S.user !== user || status === 401) return;
     S.baselineLoaded = true;   // also on failure, so the skeleton never stays forever
     if (!ok) { toast(T('eval.errBaselineUnavailable'), true); if (S.screen === 'profile') RENDER.profile(); return; }
-    S.baseline = j ? { ts: Date.parse(j.recorded_at) || Date.now(), profile: j } : null;
+    applyBaseline(j);
+    localCache.savePart(user && user.id, 'baseline', j || null);
     if (S.screen === 'home' || S.screen === 'profile') RENDER[S.screen]();
     if (openGate && !S.baseline) openBaselineGate();
     return !S.baseline;
@@ -152,6 +159,7 @@ export function logout(expired) {
     try { localStorage.removeItem('psa.schedule.view.v1.' + S.user.id); } catch (_) {}
   }
   clearScheduleCache(); S.afterBaseline = null;
+  localCache.clearUser(S.user && S.user.id);   // on every way out, so the next person on this browser never sees it
   if (!expired) clearChatHistory(S.user && S.user.id);   // session expiry keeps the chat for the next login
   if (!expired) api('/api/auth/logout', { method: 'POST' }).catch(() => {});   // revokes the session and deletes the refresh cookie
   storeAuth(null);

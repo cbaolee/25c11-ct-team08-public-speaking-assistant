@@ -2,12 +2,13 @@ import { takeCheckinLink } from '../schedule/schedule_link.js';
 import { openScheduleLink } from '../screens/schedule.js';
 import { AUTH_ERR, EMAIL_RE, MIN_PASSWORD, api, readJson, storeAuth } from '../api.js';
 import { T } from '../i18n.js';
-import { loadBaseline, openBaselineGate } from '../modals/baseline_gate.js';
+import { localCache } from '../local_cache.js';
+import { applyBaseline, loadBaseline, openBaselineGate } from '../modals/baseline_gate.js';
 import { go, moveNavPill, moveSegPills, renderAccount, showView, slideIn, syncHeader } from '../nav.js';
 import { heroLightsOn } from '../screens/home.js';
-import { loadHistory } from '../screens/history.js';
+import { loadHistory, sessionFromSummary } from '../screens/history.js';
 import { setStageAuth } from '../screens/landing.js';
-import { loadSavedScripts } from '../screens/saved_scripts.js';
+import { applySavedScripts, loadSavedScripts } from '../screens/saved_scripts.js';
 import { applyFollowWpm } from '../screens/practice.js';
 import { addBubble, fillTopicSelect, renderChatFile, restoreChat } from '../screens/script_studio.js';
 import { CONFIG, RENDER, S } from '../state.js';
@@ -140,13 +141,23 @@ export function showAppLoader(on, { fadeIn = false } = {}) {
   el.classList.add('out');   // .out lets clicks and scrolling through while it fades
   setTimeout(() => { el.hidden = true; el.classList.remove('out', 'fade-in'); }, 400);
 }
-/* After log in, and on page load when the refresh cookie gave a new access token. The loading screen
-   waits only for what the first view of Home needs: the profile, the first page of history and the
-   web fonts. The baseline, the saved script list, the later history pages and the latest full scores
-   load in the background; their places show a skeleton until they arrive. The Baseline Gate (if
-   needed) opens once the baseline has loaded. */
+const capped = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise(r => setTimeout(r, ms))]);
+const fontsReady = () => capped(document.fonts ? document.fonts.ready : null, 3000);
+
+/* After log in, and on page load when the refresh cookie gave a new access token.
+   Page load (F5) with a local cache for this user: Home is drawn from the cache, so the loading
+   screen stays up only while the cache is read; every part then loads again in the background.
+   Otherwise the loading screen waits only for what the first view of Home needs: the profile, the
+   first page of history and the web fonts. The baseline, the saved script list, the later history
+   pages and the latest full scores load in the background; their places show a skeleton until they
+   arrive. The Baseline Gate (if needed) opens once the baseline has loaded from the server. */
 export function startSession(fresh) {
   showAppLoader(true, { fadeIn: fresh });   // fresh log in: cross-fade from "Logging in…"
+  const userId = S.auth && S.auth.user_id;
+  const cached = fresh ? Promise.resolve(null) : localCache.readAll(userId);
+  return cached.then(c => (c && c.profile ? startFromCache(c) : startFromServer(fresh)));
+}
+function startFromServer(fresh) {
   const fail = msg => {
     showAppLoader(false);
     if (fresh) showErr($('#authError'), msg || T('auth.errServer')); else toast(T('auth.errServer'), true);
@@ -159,41 +170,71 @@ export function startSession(fresh) {
       return;
     }
     applyProfile(j);
+    localCache.savePart(S.user.id, 'profile', j);
     S.sessions = []; S.baseline = null; S.baselineLoaded = false; S.savedScripts = null;
     S.screen = null;   // no screen is drawn by the first history page; enterApp draws Home once it is in
     const user = S.user;
-    const capped = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise(r => setTimeout(r, ms))]);
-    const fonts = document.fonts ? document.fonts.ready : null;
     // Background loads start now, in parallel with the first history page, but the loader does not wait for them.
     const baselineDone = loadBaseline(false);
     loadSavedScripts();
-    return Promise.all([capped(loadHistory(), 10000), capped(fonts, 3000)]).then(() => {
+    return Promise.all([capped(loadHistory(), 10000), fontsReady()]).then(() => {
       if (S.user !== user) { showAppLoader(false); return; }
-      enterApp(fresh);
-      syncHeader(); moveNavPill(false);
-      // two frames: the browser has laid out and painted the final Home before the loader fades.
-      // A hidden tab runs no frames, so a timer reveals it anyway.
-      let shown = false;
-      const reveal = () => {
-        if (shown) return;
-        shown = true;
-        showAppLoader(false);
-        const cur = $('.screen.active');
-        if (cur) slideIn(cur, 1, 120);
-        if (S.screen === 'home') heroLightsOn();
-        if (fresh) toast(T('auth.okLogin'));
-        const followLink = () => { let link; try { link = takeCheckinLink(window.sessionStorage); } catch (_) {} if (link) openScheduleLink(link); };
-        // The gate needs to know whether a baseline exists, so a check-in link waits for that too.
-        baselineDone.then(needGate => {
-          if (S.user !== user) return;
-          if (needGate === true) { S.afterBaseline = followLink; openBaselineGate(); }
-          else followLink();
-        });
-      };
-      requestAnimationFrame(() => requestAnimationFrame(reveal));
-      setTimeout(reveal, 200);
+      showApp(fresh, user, baselineDone);
     });
   }).catch(() => fail());
+}
+/* Page load with a cache: draw from it, then refresh each part from the server. */
+function startFromCache(c) {
+  applyProfile(c.profile);
+  S.sessions = (c.sessions || []).map(it => Object.assign(sessionFromSummary(it), { fromCache: true }));
+  S.baseline = null; S.baselineLoaded = false;
+  if ('baseline' in c) applyBaseline(c.baseline);
+  S.savedScripts = null;
+  if (c.scripts) applySavedScripts(c.scripts);
+  S.screen = null;
+  const user = S.user;
+  const baselineDone = loadBaseline(false);
+  loadSavedScripts(); loadHistory(); refreshProfile(user);
+  return fontsReady().then(() => {
+    if (S.user !== user) { showAppLoader(false); return; }
+    showApp(false, user, baselineDone);
+  });
+}
+/* Background GET /api/profile after drawing from the cache: apply it and redraw what shows it. */
+function refreshProfile(user) {
+  api('/api/profile').then(readJson).then(({ ok, j }) => {
+    if (!ok || S.user !== user || !j || j.id !== user.id) return;   // 401 already logged out
+    applyProfile(j);
+    localCache.savePart(j.id, 'profile', j);
+    renderAccount(); syncHeader();
+    if (S.screen && RENDER[S.screen]) RENDER[S.screen]();
+  }).catch(() => {});
+}
+/* Shows the app and fades the loading screen once the first view is painted. */
+function showApp(fresh, user, baselineDone) {
+  enterApp(fresh);
+  syncHeader(); moveNavPill(false);
+  // two frames: the browser has laid out and painted the final Home before the loader fades.
+  // A hidden tab runs no frames, so a timer reveals it anyway.
+  let shown = false;
+  const reveal = () => {
+    if (shown) return;
+    shown = true;
+    showAppLoader(false);
+    const cur = $('.screen.active');
+    if (cur) slideIn(cur, 1, 120);
+    if (S.screen === 'home') heroLightsOn();
+    if (fresh) toast(T('auth.okLogin'));
+    const followLink = () => { let link; try { link = takeCheckinLink(window.sessionStorage); } catch (_) {} if (link) openScheduleLink(link); };
+    // The gate needs to know whether a baseline exists, so a check-in link waits for that too.
+    baselineDone.then(needGate => {
+      if (S.user !== user) return;
+      if (needGate === true) { S.afterBaseline = followLink; openBaselineGate(); }
+      else followLink();
+    });
+  };
+  requestAnimationFrame(() => requestAnimationFrame(reveal));
+  setTimeout(reveal, 200);
 }
 export function readSignupProfile() {
   const name = $('#signupExtraDisplayName').value.trim();

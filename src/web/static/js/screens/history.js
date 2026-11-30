@@ -1,6 +1,7 @@
 import { api } from '../api.js';
 import { sh } from '../data.js';
 import { T } from '../i18n.js';
+import { localCache } from '../local_cache.js';
 import { go } from '../nav.js';
 import { revokeAudio } from '../screens/report.js';
 import { CONFIG, RENDER, S } from '../state.js';
@@ -21,34 +22,37 @@ export function sessionFromSummary(it) {
     an: null, dur: numOrNull(it.audio_duration_s) || 0, accent: null, compact: !!it.is_compact, remote: true, demo: false
   };
 }
-/* Resolves when the list and the latest session's full scores are in (Home's hero needs both). */
 /* The promise settles after the first page (newest sessions first), so the App Loader waits for one
    request only. The later pages and the full scores of the latest session load in the background,
-   and Home is drawn again when each one arrives. */
+   and Home is drawn again when each one arrives. When every page is in, the list is saved to the
+   local cache, and sessions drawn from the cache that the server no longer has are dropped. */
 export function loadHistory() {
   const user = S.user, items = [];
   const fetchPage = cursor => api('/api/sessions?limit=' + CONFIG.HISTORY_PAGE_SIZE + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''))
     .then(r => (r.ok ? r.json() : Promise.reject(new Error('history ' + r.status))));
   const redrawHome = () => { if (S.user === user && S.screen === 'home') RENDER.home(); };
   // Reuse the session objects already in S.sessions, so full scores loaded earlier are kept.
-  const applyItems = () => {
-    const byId = new Map(S.sessions.map(s => [s.id, s]));
+  // A cached copy is replaced by the server's one, and kept until the last page only if not seen yet.
+  const applyItems = isLast => {
+    const byId = new Map(S.sessions.filter(s => !s.fromCache).map(s => [s.id, s]));
     const known = new Set(items.map(x => x.id));
-    S.sessions = items.map(x => byId.get(x.id) || sessionFromSummary(x)).concat(S.sessions.filter(s => !known.has(s.id)));   // keep sessions saved while loading
+    const others = S.sessions.filter(s => !known.has(s.id) && !(isLast && s.fromCache));   // keep sessions saved while loading
+    S.sessions = items.map(x => byId.get(x.id) || sessionFromSummary(x)).concat(others);
   };
+  const finish = () => { applyItems(true); redrawHome(); localCache.savePart(user && user.id, 'sessions', items.slice()); };
   const loadRest = (cursor, pageIndex) => {
-    if (!cursor || pageIndex >= CONFIG.HISTORY_MAX_PAGES) return;
+    if (!cursor || pageIndex >= CONFIG.HISTORY_MAX_PAGES) { finish(); return; }
     fetchPage(cursor).then(d => {
       if (S.user !== user) return;
       items.push.apply(items, d.items || []);
-      applyItems(); redrawHome();
+      applyItems(false); redrawHome();
       loadRest(d.next_cursor, pageIndex + 1);
     }).catch(() => { if (S.user === user) toast(T('history.loadErr'), true); });
   };
   return fetchPage(null).then(d => {
     if (S.user !== user) return;
     items.push.apply(items, d.items || []);
-    applyItems(); redrawHome();
+    applyItems(false); redrawHome();
     const last = scored().slice(-1)[0];   // Home's "next step" advice needs the latest full scores
     if (last && !last.an) loadSessionDetail(last).then(redrawHome).catch(() => {});
     loadRest(d.next_cursor, 1);
