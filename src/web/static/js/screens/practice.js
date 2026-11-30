@@ -832,7 +832,7 @@ export function runEvalReal(txt) {
   fd.append('audio', blob, fname); fd.append('script', txt.text);   // the server reads the baseline itself
   if (txt.id) fd.append('script_id', txt.id);
   if (txt.short) fd.append('topic', txt.short);
-  const ctrl = new AbortController(), ev = S.evaluation = { timers: [], counter: 0, ctrl, jobId: null, shown: 0, target: 0, stage: '', sttStarted: null, background: false, result: null };
+  const ctrl = new AbortController(), ev = S.evaluation = { timers: [], counter: 0, ctrl, jobId: null, shown: 0, target: 0, waiting: null, stage: '', sttStarted: null, background: false, result: null };
   const active = () => S.evaluation === ev;
   const end = () => { stopEvalTimers(ev); if (active()) S.evaluation = null; closeModal('evaluatingOverlay', false); };
   const fail = j => {
@@ -842,11 +842,13 @@ export function runEvalReal(txt) {
     showEvalError(j && j.error_code && EVAL_ERR[j.error_code] ? T('eval.' + EVAL_ERR[j.error_code]) : ((j && j.message) || T('eval.errServer')));
   };
   const paintPercent = () => {
-    const label = T('eval.percentLabel', { n: ev.shown });
+    // While the job waits in the server's line, the line position replaces the percent.
+    const label = ev.waiting ? T('eval.waiting', { n: ev.waiting }) : T('eval.percentLabel', { n: ev.shown });
     $('#evPercent').textContent = label;
-    $('#evDockPercent').textContent = ev.shown + '%';
+    $('#evDockPercent').textContent = ev.waiting ? label : ev.shown + '%';
+    $('#evDock').classList.toggle('is-waiting', !!ev.waiting);
     $$('#evBar, #evDockBar').forEach(bar => { bar.setAttribute('aria-valuenow', ev.shown); $('.ev-fill', bar).style.width = ev.shown + '%'; });
-    const bucket = Math.floor(ev.shown / CONFIG.EVAL_JOB.announcePct);
+    const bucket = ev.waiting ? 'w' + ev.waiting : Math.floor(ev.shown / CONFIG.EVAL_JOB.announcePct);
     if (bucket !== ev.liveBucket || ev.stage !== ev.liveStage) {
       $('#evLive').textContent = [ev.stage ? T('eval.stages.' + ev.stage) : '', label].filter(Boolean).join(' - ');
       ev.liveBucket = bucket; ev.liveStage = ev.stage;
@@ -895,7 +897,18 @@ export function runEvalReal(txt) {
     if (ev.jobId) api('/api/evaluate/' + encodeURIComponent(ev.jobId), { method: 'DELETE' }).catch(() => {});
     ctrl.abort(); fail({ message: T('eval.errTimeout') });
   };
-  ev.timers.push(setTimeout(timeout, CONFIG.EVAL_JOB.maxWaitS * 1000));
+  // maxWaitS counts the upload and the run, not the time spent waiting in the server's line:
+  // the timer stops while the job waits and starts again in full when it begins to run.
+  let timeoutTimer = 0;
+  const armTimeout = () => { clearTimeout(timeoutTimer); timeoutTimer = setTimeout(timeout, CONFIG.EVAL_JOB.maxWaitS * 1000); ev.timers.push(timeoutTimer); };
+  const setWaiting = position => {
+    const was = ev.waiting;
+    ev.waiting = position || null;
+    if (ev.waiting && !was) clearTimeout(timeoutTimer);
+    else if (!ev.waiting && was) armTimeout();
+    if (ev.waiting !== was) paintPercent();
+  };
+  armTimeout();
   ev.timers.push(setTimeout(goBackground, CONFIG.EVALUATE_BACKGROUND_AFTER_MS));
   ev.counter = setInterval(tick, CONFIG.EVAL_COUNT_STEP_MS);
   paint({ progress: 0, stages: [] }); paintPercent();
@@ -906,6 +919,7 @@ export function runEvalReal(txt) {
       if (res.status === 401) { end(); hideEvalDock(true); return; }
       if (res.status === 404) { fail(null); return; }
       if (!res.ok || !job) { fail(job); return; }
+      setWaiting(job.status === 'queued' ? job.queue_position : null);
       paint(job);
       if (job.status === 'done') { ev.result = job.result; ev.target = 100; }   // tick() finishes once the count reaches 100
       else if (job.status === 'failed') fail(job);
