@@ -116,10 +116,12 @@ src/audio_processing/         Evaluate and Baseline Pipeline (5)
 └── contracts.py              Internal data types
 src/web/
 ├── templates/index.html      Markup only; loads CSS and static/js/main.js
-├── static/css/               base, layout, components, screens, auth_otp, schedule
-├── static/img/               Logo, favicon, background
+├── static/css/               base, layout, components, screens, auth_otp, schedule, guide
+├── static/img/               Logo, favicon, background, Guide pictures
 └── static/js/                ES modules, no bundler
     ├── main.js               Start-up, event binding, loadConfig() (GET /api/config → CONFIG)
+    ├── theme.js              Sets the light theme on <html> before the first paint
+    ├── scrollbar_tint.js     Page scrollbar that takes the colour of what is beside it
     ├── state.js              S (app state), CONFIG (fallback of every [web] key), RENDER
     ├── api.js                fetch wrapper: Bearer token, refresh after 401, writes through write_queue
     ├── write_queue.js        At most max_parallel_writes writes in flight
@@ -133,13 +135,17 @@ src/web/
     ├── evaluate_client.js    Result mapping and follow-along maths
     ├── line_numbers.js       Line numbers beside script text
     ├── otp_utils.js, signup_form.js, reset_form.js, script_duplicate.js   Form helpers
+    ├── feedback.js           Feedback reports: buildReport, canSend (per-user limits in localStorage), sendReport
+    ├── feedback_delivery.js  deliverToTeam(payload) stub; delivery: owned by Backend (8.7)
+    ├── guide_snapshots.js    App parts drawn with sample data for the Guide slides
     ├── script_check.js       Script check findings that follow the text while editing
     ├── schedule/             schedule_api, schedule_data (in-memory cache), schedule_model, schedule_store,
     │                         schedule_view, schedule_checkin, schedule_script, schedule_link
     ├── screens/              landing, home, practice, report, history, profile, script_studio,
     │                         script_studio_state, saved_scripts, script_reader, script_check_view, schedule,
-    │                         coach_mode, word_coach
-    └── modals/               auth_panel, reset_panel, baseline_gate, settings_modal, profile_modal, confirm
+    │                         coach_mode, word_coach, guide (Guide TOC, Feature Carousel, Report Flags)
+    └── modals/               auth_panel, reset_panel, baseline_gate, settings_modal, profile_modal, confirm,
+                              feedback_form (Feedback Form in the Guide and in the Report Modal)
 tests/                        pytest: API, pipelines (tests/audio_processing), repositories (tests/db);
                               tests/web: node tests of the browser helpers; tests/fixtures: result JSON
 ```
@@ -546,6 +552,41 @@ sequenceDiagram
 
 After a reload the outbox sends what is left. Log out drops unsent writes ([ADR-020](docs/adr/ADR-020.md)).
 
+### 8.7 Report a problem
+
+The Feedback Form (end of the Guide) and the Report Modal (opened by a Report Flag) share `modals/feedback_form.js`. A report leaves from the browser straight to the team: it does not go through this app's server and is not stored in the database.
+
+```mermaid
+sequenceDiagram
+    participant F as Feedback Form
+    participant R as feedback.js
+    participant D as deliverToTeam (Backend)
+    F->>R: buildReport(message, screen, ticked items)
+    alt empty or too long
+        R-->>F: error under the text box
+    end
+    F->>R: canSend(user_id)
+    alt sends_per_hour or send_cooldown_s reached
+        R-->>F: rate_limited, seconds left
+    end
+    F->>F: lock Send, spinner (no overlay)
+    R->>D: payload, send_timeout_ms
+    alt ok
+        D-->>F: Toast; the send time is kept in localStorage
+    else delivery_failed or timeout
+        D-->>F: Try again, the text stays
+    end
+```
+
+`deliverToTeam` contract (delivery: owned by Backend):
+
+| Part | Value |
+| --- | --- |
+| Payload | `{ message, context: { screen, app_version, lang, ua, sent_at }, email?, session_id?, script_title? }`; the optional fields only when the user ticked them. No audio, token or script text |
+| Result | `Promise<{ ok: true } \| { ok: false, code: 'delivery_failed' \| 'timeout' }>`; a rejection counts as `delivery_failed` |
+| `APP_ENV=dev` | The stub logs the payload with `console.info` and returns `{ ok: true }` |
+| Limits | Checked on the client only, so they can be bypassed; the delivery channel must limit reports itself, and any key it needs is visible in the browser |
+
 ## 9. Security and browser state
 
 | Layer | Mechanism |
@@ -575,6 +616,7 @@ Browser storage:
 | `localStorage` | `psa.chatSession.<user_id>` | Script Studio session state (topic, step) | New chat, log out, account deletion |
 | `localStorage` | `psa.schedule.view.v1.<user_id>` | Month or Week view | Log out, account deletion |
 | `localStorage` | `psa.schedule.ai.v1.<user_id>` | AI script generated at check-in, per session | Session done, window closed, log out, account deletion |
+| `localStorage` | `psa.feedback.sent.<user_id>` | Send times of feedback reports in the last hour | Older than one hour |
 | `sessionStorage` | `psa.schedule.deeplink` | Reminder link waiting for log in | Once the day opens |
 | IndexedDB `psa-cache` | `<user_id>:profile`, `:sessions`, `:baseline`, `:scripts` | Home data drawn on a reload | Replaced by each load; log out, account deletion |
 | IndexedDB `psa-cache` | `<user_id>:detail:<session_id>` | Report details, audio URL with its expiry | Session deleted; log out, account deletion |
@@ -610,7 +652,7 @@ Per-user keys keep two accounts on one browser apart; every `localStorage` acces
 
 Key pool (`key_pool.py`): HTTP 429/402 locks a key for `exhausted_cooldown_s` (600 s); 401/403 skips it until restart; then the next key or provider is tried.
 
-`app_constants.toml` sections: `[storage]`, `[audio]`, `[script]`, `[api_keys]`, `[web]` (includes `max_parallel_writes`), `[server]` (`threadpool_tokens`), `[auth]`, `[schedule]`, `[retry]`, `[coach]`, `[evaluate_job]`, `[retention]`, `[script_validation]`, `[script_limits]`, `[script_guard]`.
+`app_constants.toml` sections: `[storage]`, `[audio]`, `[script]`, `[api_keys]`, `[web]` (includes `max_parallel_writes`), `[server]` (`threadpool_tokens`), `[auth]`, `[schedule]`, `[retry]`, `[coach]`, `[evaluate_job]`, `[retention]`, `[script_validation]`, `[script_limits]`, `[script_guard]`, `[feedback]` (client-side limits for feedback reports).
 
 ## 11. Operations
 
