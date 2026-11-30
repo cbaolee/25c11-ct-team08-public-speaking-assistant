@@ -128,3 +128,15 @@ def test_exception_and_limit(api, monkeypatch, caplog):
 
 def test_settings_keys():
     assert Settings(_env_file=None, openai_api_keys="a, b,,c").openai_api_keys == ["a", "b", "c"]
+
+
+@pytest.mark.parametrize("text", [
+    "Teh runing goverment", "Xin ch\u00e0o c\u00e1c b\u1ea1n.",
+    "La vie est belle.", "Zdzis\u0142aw Przyby\u0142a.",
+])
+def test_language_does_not_block(api, text):
+    client, _, _ = api
+    result = post(client, text).json()
+    assert result["status"] == "pass"
+    assert result["findings"] == []
+    assert result["checks"]["language"] == "ok"

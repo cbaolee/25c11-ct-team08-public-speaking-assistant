@@ -1,11 +1,6 @@
 import { T } from '../i18n.js';
 import { $ } from '../utils.js';
 
-const kindKeys = {
-  unsafe: 'check.kindUnsafe', misspelled: 'check.kindMisspelled', unknown_word: 'check.kindUnknown',
-  non_english: 'check.kindNonEnglish', non_english_passage: 'check.kindNonEnglishPassage'
-};
-const kindWords = kind => T(kindKeys[kind]);
 const element = (tag, className, text) => {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -24,38 +19,29 @@ function button(text, action) {
 }
 let blockedState = null;
 function renderBlockedBanner() {
-  const banner = $('#scriptCheckBanner'), { findings, total, onJump, onEdit, onHover, onReplace, onNext, canReplace } = blockedState;
+  const banner = $('#scriptCheckBanner'), { findings, total, onJump, onEdit, onHover, onNext } = blockedState;
   banner.replaceChildren(); banner.classList.toggle('sc-banner-ok', !findings.length);
   $('#scriptCheckStatus').textContent = !findings.length ? T('check.allFixed') : total > findings.length ? T('check.fixedProgress', { fixed: total - findings.length, total }) : '';
   if (!findings.length) return;
   const heading = element('div', 'sc-heading'); heading.append(icon(), element('strong', '', T('check.blockedTitle'))); banner.appendChild(heading);
   const groups = window.ScriptCheck.groupFindings(findings);
-  const countKeys = { unsafe: ['check.countUnsafe1', 'check.countUnsafeN'], spell: ['check.countSpelling1', 'check.countSpellingN'], lang: ['check.countLang1', 'check.countLangN'] };
   const rowCount = groups.reduce((n, group) => n + group.rows.length, 0), { shown, hidden } = window.ScriptCheck.visibleRows(rowCount);
   const list = element('div', 'sc-list'); list.id = 'scFindingList'; list.setAttribute('role', 'group'); list.setAttribute('aria-label', T('check.listLabel'));
   let index = 0;
   for (const group of groups) {
     const section = element('div', 'sc-group');
-    const title = element('strong', 'sc-group-title sc-k-' + group.group, T(countKeys[group.group][group.count === 1 ? 0 : 1], { n: group.count })); section.appendChild(title);
     const rows = element('ul', 'sc-list');
     for (const item of group.rows) {
       const li = element('li'), row = element('button', 'sc-row'); row.type = 'button';
       li.hidden = !blockedState.expanded && index >= shown; index++;
       const excerpt = Array.from(item.text || '');
-      row.appendChild(element('span', 'sc-k-' + group.group, kindWords(item.kind)));
-      row.appendChild(document.createTextNode(`: “${excerpt.slice(0, 40).join('')}${excerpt.length > 40 ? '…' : ''}”${item.items.length > 1 ? ' ×' + item.items.length : ''}`));
-      const suggestions = item.items[0].suggestions;
-      if (item.kind === 'misspelled' && suggestions?.length) row.appendChild(element('span', 'sc-suggestion', ` — ${T('check.didYouMean', { list: suggestions.join(', ') })}`));
+      row.appendChild(element('span', 'sc-k-' + group.group, T('check.kindUnsafe')));
+      row.appendChild(document.createTextNode(`: \u201c${excerpt.slice(0, 40).join('')}${excerpt.length > 40 ? '\u2026' : ''}\u201d${item.items.length > 1 ? ' ×' + item.items.length : ''}`));
       row.dataset.rowKey = item.kind + ':' + item.key; row.dataset.role = 'row';
       row.addEventListener('click', () => onJump(item));
       li.addEventListener('pointerenter', event => { if (event.pointerType !== 'touch') onHover(item); }); li.addEventListener('pointerleave', event => { if (event.pointerType !== 'touch') onHover(null); });
       row.addEventListener('focus', () => onHover(item)); row.addEventListener('blur', () => onHover(null));
       li.appendChild(row);
-      if (canReplace && item.kind === 'misspelled' && suggestions?.length) {
-        const suggestion = suggestions[0], use = button(T('check.useSuggestion', { w: suggestion }), () => onReplace(item, suggestion));
-        use.classList.add('sc-use'); use.dataset.rowKey = row.dataset.rowKey; use.dataset.role = 'replace';
-        use.setAttribute('aria-label', T('check.useSuggestionAria', { text: item.text, w: suggestion })); li.appendChild(use);
-      }
       rows.appendChild(li);
     }
     section.hidden = [...rows.children].every(li => li.hidden); section.appendChild(rows); list.appendChild(section);

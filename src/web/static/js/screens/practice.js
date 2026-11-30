@@ -48,7 +48,7 @@ export function mineRange(model, item) {
 export function paintFlatMarks(container, prefix, items) {
   if (!(window.CSS && CSS.highlights && window.Highlight)) return false;
   const model = flatModel(container); let painted = 0;
-  for (const group of ['unsafe', 'spell', 'lang']) {
+  for (const group of ['unsafe']) {
     const ranges = (items || []).filter(item => window.ScriptCheck.kindGroup(item.kind) === group).map(item => mineRange(model, item)).filter(Boolean);
     painted += ranges.length;
     CSS.highlights.set(prefix + group, new Highlight(...ranges));
@@ -142,29 +142,6 @@ function installCheckKeyHandler() {
     event.preventDefault(); navigateIssues(event.shiftKey ? -1 : 1);
   });
 }
-function replaceIssues(row, suggestion, mine) {
-  const banner = $('#scriptCheckBanner'), rows = [...banner.querySelectorAll('li:not([hidden]) .sc-row')];
-  const current = rows.findIndex(node => node.dataset.rowKey === row.kind + ':' + row.key);
-  const nextKey = (rows[current + 1] || rows[current - 1])?.dataset.rowKey;
-  if (mine && !mineEditId) startMineEdit(S.texts.mine.id);
-  const editor = $(mine ? '#minePreview' : '#ownText');
-  for (const plan of window.ScriptCheck.replacementPlan(row, suggestion)) {
-    editor.focus(); let range;
-    if (mine) {
-      range = mineRange(flatModel(editor), plan); if (!range) continue;
-      const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range);
-    } else editor.setSelectionRange(plan.start, plan.end);
-    let inserted = false;
-    try { inserted = document.execCommand('insertText', false, plan.text); } catch (_) { /* use the DOM fallback */ }
-    if (!inserted) {
-      if (mine) { range.deleteContents(); range.insertNode(document.createTextNode(plan.text)); }
-      else editor.setRangeText(plan.text, plan.start, plan.end, 'end');
-      editor.dispatchEvent(new Event('input', { bubbles: true }));
-    }
-  }
-  const remaining = [...banner.querySelectorAll('li:not([hidden]) .sc-row')];
-  (remaining.find(node => node.dataset.rowKey === nextKey) || remaining[0] || editor).focus();
-}
 function checkSource() {
   if (S.pickerTab === 'sample') return 'sample';
   if (S.pickerTab === 'own') return 'write_own';
@@ -174,7 +151,7 @@ function clearMarks() {
   ownTrack = null; $('#ownBackdrop').replaceChildren();
   if (ownSpellcheck !== null) { $('#ownText').spellcheck = ownSpellcheck; ownSpellcheck = null; }
   mineTrack = null;
-  if (window.CSS && CSS.highlights) ['unsafe', 'spell', 'lang', 'hover'].forEach(group => CSS.highlights.delete('sc-' + group));
+  if (window.CSS && CSS.highlights) ['unsafe', 'hover'].forEach(group => CSS.highlights.delete('sc-' + group));
   hideBasicNotice();   // the notice belongs to the text checked last; applyCheck shows it again after onPass
 }
 function applyCheck(action, body, text, onPass) {
@@ -199,8 +176,8 @@ function applyCheck(action, body, text, onPass) {
       ownTrack = { items: findings, total: findings.length, lastValue: value }; renderOwnMarks();
     }
     installCheckKeyHandler();
-    showBanner('blocked', { findings, total: findings.length, canReplace: !mine || !!S.texts.mine?.id,
-      onHover: row => hoverIssues(row?.items, mine), onReplace: (row, suggestion) => replaceIssues(row, suggestion, mine), onNext: navigateIssues, onJump: row => {
+    showBanner('blocked', { findings, total: findings.length,
+      onHover: row => hoverIssues(row?.items, mine), onNext: navigateIssues, onJump: row => {
       if (mine) jumpMine(window.ScriptCheck.nextIssue(row.items, mineTrack.lastPos, 1));
       else jumpOwn(window.ScriptCheck.nextIssue(row.items, $('#ownText').selectionEnd));
     }, onEdit: () => {
@@ -225,15 +202,14 @@ export async function checkScriptThen(onPass) {
   }
   hideBanner(); clearMarks();
   checking = true; $('#useScript').disabled = true;
-  const done = busy(T('check.checkLanguage'), 0);
-  const timer = setTimeout(() => { if (checking) $('#busyText').textContent = T('check.checkSafety'); }, 600);
+  const done = busy(T('check.checkSafety'), 0);
   let res;
   try {
     const r = await api('/api/scripts/validate', { method: 'POST', json: { text, source } });
     const body = await r.json().catch(() => null);
     res = { ok: r.ok, status: r.status, body };
   } catch (_) { res = { ok: false, status: 0, body: null }; }
-  finally { clearTimeout(timer); done(); checking = false; $('#useScript').disabled = !!S.rec || !(S.pickerTab === 'own' ? $('#ownText').value.trim() : S.texts[S.pickerTab]); }
+  finally { done(); checking = false; $('#useScript').disabled = !!S.rec || !(S.pickerTab === 'own' ? $('#ownText').value.trim() : S.texts[S.pickerTab]); }
   if (S.pickerTab !== (source === 'write_own' ? 'own' : 'mine') || S.texts[S.pickerTab]?.text !== text || (source === 'write_own' && $('#ownText').value.trim() !== text)) return;
   const action = window.ScriptCheck.nextAction(res);
   if (['record', 'record_basic', 'blocked'].includes(action)) S.scriptCheck = { key, action, body: res.body };

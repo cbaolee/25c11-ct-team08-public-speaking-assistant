@@ -29,17 +29,13 @@
     const points = [...new Set([0, text.length, ...valid.flatMap(({ f }) => [map(f.start), map(f.end)])])].sort((a, b) => a - b);
     return points.slice(0, -1).map((start, i) => { const end = points[i + 1]; return { start, end, text: text.slice(start, end), findings: valid.filter(({ f }) => map(f.start) <= start && map(f.end) >= end).map(x => x.i) }; });
   }
-  function summarize(findings) {
-    const counts = { unsafe: 0, spelling: 0, language: 0 };
-    (findings || []).forEach(f => { if (f.kind === 'unsafe') counts.unsafe++; else if (['misspelled', 'unknown_word'].includes(f.kind)) counts.spelling++; else if (['non_english', 'non_english_passage'].includes(f.kind)) counts.language++; });
-    return counts;
-  }
+
   function nextAction(res) {
     if (!res.ok) return res.status === 422 && ['script_too_long', 'script_empty'].includes(res.body && res.body.error_code) ? 'invalid' : 'error';
     return ({ pass: 'record', pass_basic: 'record_basic', blocked: 'blocked' })[res.body && res.body.status] || 'error';
   }
   function checkKey(text, source) { return JSON.stringify([text, source]); }
-  function kindGroup(kind) { return kind === 'unsafe' ? 'unsafe' : ['misspelled', 'unknown_word'].includes(kind) ? 'spell' : 'lang'; }
+  function kindGroup() { return 'unsafe'; }
   function visibleRows(n, limit = 5) { const shown = Math.min(n, limit); return { shown, hidden: n - shown }; }
   function trackEdit(oldText, newText, items) {
     let p = 0, s = 0;
@@ -57,7 +53,7 @@
     return { items: kept, removed: items.length - kept.length };
   }
   function groupFindings(findings) {
-    const groups = ['unsafe', 'spell', 'lang'].map(group => ({ group, count: 0, rows: [] }));
+    const groups = ['unsafe'].map(group => ({ group, count: 0, rows: [] }));
     for (const finding of findings) {
       const group = groups.find(g => g.group === kindGroup(finding.kind));
       const key = (finding.text || '').normalize('NFC').toLowerCase();
@@ -71,14 +67,6 @@
     const sorted = [...items].sort((a, b) => a.start - b.start || a.end - b.end);
     if (!sorted.length) return null;
     return dir < 0 ? [...sorted].reverse().find(item => item.start < pos) || sorted[sorted.length - 1] : sorted.find(item => item.start > pos) || sorted[0];
-  }
-  function matchCase(original, suggestion) {
-    const letters = original.match(/\p{L}/gu) || [];
-    if (letters.length >= 2 && letters.every(letter => /\p{Lu}/u.test(letter))) return suggestion.toUpperCase();
-    return /^\p{Lu}/u.test(original) ? suggestion.charAt(0).toUpperCase() + suggestion.slice(1) : suggestion;
-  }
-  function replacementPlan(row, suggestion) {
-    return row.items.map(item => ({ start: item.start, end: item.end, text: matchCase(item.text, suggestion) })).sort((a, b) => b.start - a.start || b.end - a.end);
   }
   function flatOffsets(text, findings) {
     const parts = []; let at = 0, flat = 0;
@@ -105,7 +93,7 @@
     });
     return { text, entries };
   }
-  const api = { locateFindings, cpToUtf16Index, buildSegments, summarize, nextAction, checkKey, kindGroup, visibleRows, trackEdit, groupFindings, nextIssue, matchCase, replacementPlan, flatOffsets, flatParts };
+  const api = { locateFindings, cpToUtf16Index, buildSegments, nextAction, checkKey, kindGroup, visibleRows, trackEdit, groupFindings, nextIssue, flatOffsets, flatParts };
   root.ScriptCheck = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

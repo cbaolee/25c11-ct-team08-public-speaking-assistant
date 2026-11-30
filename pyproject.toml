@@ -34,7 +34,6 @@ dependencies = [
     "python-multipart>=0.0.33",
     "supabase>=2.34.1",
     "pillow>=13.0.0",
-    "pyspellchecker>=0.9.1",
 ]
 
 [tool.pytest.ini_options]

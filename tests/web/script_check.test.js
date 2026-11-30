@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {cpToUtf16Index, buildSegments, summarize, nextAction, checkKey, kindGroup, visibleRows} = require('../../src/web/static/js/script_check.js');
+const {cpToUtf16Index, buildSegments, nextAction, checkKey, visibleRows} = require('../../src/web/static/js/script_check.js');
 test('code point offsets map to UTF-16', () => { const map = cpToUtf16Index('a😀中b'); assert.deepEqual([0,1,2,3,4].map(map), [0,1,3,4,5]); });
 test('segments cover text and split overlaps and adjacent findings', () => {
  const text = '😀 bad word next'; const findings = [{start:2,end:10},{start:6,end:10},{start:10,end:15},{start:0,end:30},{start:3,end:3}];
@@ -10,7 +10,6 @@ test('segments cover text and split overlaps and adjacent findings', () => {
  assert.ok(segments.some(s => s.findings.join(',') === '2')); assert.ok(segments.every(s => !s.findings.includes(3)));
  assert.equal(text.slice(segments[1].start, segments[1].end), 'bad ');
 });
-test('summarize groups findings', () => assert.deepEqual(summarize(['unsafe','misspelled','unknown_word','non_english','non_english_passage'].map(kind => ({kind}))), {unsafe:1,spelling:2,language:2}));
 test('outcomes fail closed', () => {
  for (const [res, expected] of [[{ok:true,body:{status:'pass'}},'record'],[{ok:true,body:{status:'pass_basic'}},'record_basic'],[{ok:true,body:{status:'blocked'}},'blocked'],[{ok:false,status:503},'error'],[{ok:false},'error'],[{ok:false,status:422,body:{error_code:'script_too_long'}},'invalid'],[{ok:true,body:{status:'other'}},'error']]) assert.equal(nextAction(res), expected);
  assert.notEqual(checkKey('a','generated'),checkKey('a','my_script'));
@@ -62,7 +61,6 @@ test('practice gate uses mock validation, caches passes, blocks failures and gua
 });
 
 test('finding groups and collapsed row counts', () => {
- assert.deepEqual(['unsafe','misspelled','unknown_word','non_english','non_english_passage'].map(kindGroup), ['unsafe','spell','spell','lang','lang']);
  assert.deepEqual(visibleRows(3), {shown:3,hidden:0}); assert.deepEqual(visibleRows(8), {shown:5,hidden:3});
 });
 
@@ -76,16 +74,12 @@ test('track edits keeps unaffected ranges and removes changed or extended words'
  assert.equal(trackEdit('a bad!', 'a bXd!', [{...item, scope: 'paragraph'}]).removed, 1);
 });
 test('groups, navigation, case and paragraph offsets', () => {
- const {groupFindings, nextIssue, matchCase, flatOffsets} = require('../../src/web/static/js/script_check.js');
- const findings = [{kind:'misspelled',text:'Bad',start:4,end:7}, {kind:'unsafe',text:'x',start:0,end:1}, {kind:'misspelled',text:'bad',start:8,end:11}, {kind:'non_english',text:'z',start:12,end:13}];
+ const {groupFindings, nextIssue, flatOffsets} = require('../../src/web/static/js/script_check.js');
+ const findings = [{kind:'unsafe',text:'Bad',start:4,end:7}, {kind:'unsafe',text:'x',start:0,end:1}, {kind:'unsafe',text:'bad',start:8,end:11}, {kind:'unsafe',text:'z',start:12,end:13}];
  const groups = groupFindings(findings);
- assert.deepEqual(groups.map(g => g.group), ['unsafe', 'spell', 'lang']);
- assert.equal(groups[1].count, 2); assert.equal(groups[1].rows.length, 1);
+ assert.deepEqual(groups.map(g => g.group), ['unsafe']);
+ assert.equal(groups[0].count, 4); assert.equal(groups[0].rows.length, 3);
  assert.equal(nextIssue(findings, 12, 1), findings[1]); assert.equal(nextIssue(findings, 0, -1), findings[3]);
- assert.equal(matchCase('Recieve', 'receive'), 'Receive'); assert.equal(matchCase('recieve', 'receive'), 'receive');
- assert.equal(matchCase('TEH', 'the'), 'THE'); assert.equal(matchCase('Teh', 'the'), 'The');
- assert.equal(matchCase('teh', 'the'), 'the'); assert.equal(matchCase('I', 'idea'), 'Idea');
- assert.equal(matchCase('T-3EH', 'the'), 'THE');
  assert.deepEqual(flatOffsets('😀a\n \nbad', [{start:5,end:8}]).map(f => [f.start, f.end]), [[5, 8]]);
 });
 
@@ -96,14 +90,6 @@ test('flat paragraph model maps text node boundaries including emoji and empty p
  assert.deepEqual(model.entries.map(({start,end}) => [start,end]), [[0,1],[1,3],[5,5],[7,10]]);
 });
 
-test('replacement plan uses each occurrence case and descending offsets', () => {
- const {replacementPlan, trackEdit} = require('../../src/web/static/js/script_check.js');
- const row = {items: [{start:0,end:3,text:'Bad',scope:'word'}, {start:4,end:7,text:'bad',scope:'word'}]};
- assert.deepEqual(replacementPlan(row, 'good'), [{start:4,end:7,text:'good'}, {start:0,end:3,text:'Good'}]);
- let text = 'Bad bad', items = row.items;
- for (const plan of replacementPlan(row, 'good')) { const next = text.slice(0, plan.start) + plan.text + text.slice(plan.end); items = trackEdit(text, next, items).items; text = next; }
- assert.equal(text, 'Good good'); assert.equal(items.length, 0);
-});
 
 test('locates rejected sentences by code point in order', () => {
  const { locateFindings } = require('../../src/web/static/js/script_check.js');

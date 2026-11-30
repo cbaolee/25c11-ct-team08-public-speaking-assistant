@@ -1,4 +1,4 @@
-"""Offline language checks and layered script moderation."""
+"""Layered script moderation."""
 
 import hashlib
 import logging
@@ -6,21 +6,17 @@ import re
 import threading
 import time
 import unicodedata
-from bisect import bisect_right
 from collections import Counter, OrderedDict
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass
-from functools import lru_cache
 
-import cmudict
 import httpx
-from spellchecker import SpellChecker
 
 from src.app.constants import CONSTANTS
 from src.app.key_pool import KeyPool
 from src.text_processing.moderation import ContentModerator, Layer2UnavailableError
 
-VALIDATOR_VERSION = "2"
+VALIDATOR_VERSION = "3"
 logger = logging.getLogger(__name__)
 CATEGORY_LABELS = {
     "harassment": "Harassment",
@@ -138,232 +134,6 @@ def split_sentences(text: str, para: Span) -> list[Span]:
         start = end
     spans.append(_trim(text, start, para.end))
     return [span for span in spans if span.start < span.end]
-
-
-_dictionary_lock = threading.Lock()
-_words = None
-_spellers = {}
-
-
-def _dictionary(distance):
-    global _words
-    with _dictionary_lock:
-        if _words is None:
-            _words = set(cmudict.dict())
-        if distance not in _spellers:
-            _spellers[distance] = SpellChecker(language="en", distance=distance)
-        return _words, _spellers[distance]
-
-
-# Deterministic heuristics can accept some misspellings, such as "runned".
-_SUFFIX_RULES = (
-    ("ies", "y"), ("es", ""), ("s", ""), ("ity", ""), ("ity", "e"),
-    ("ality", "al"), ("ness", ""), ("ism", ""), ("ist", ""), ("ists", ""),
-    ("ize", ""), ("ise", ""), ("ization", "ize"), ("isation", "ise"),
-    ("ation", "e"), ("ation", ""), ("ally", "al"), ("ly", ""), ("al", ""),
-    ("ed", ""), ("ed", "e"), ("ing", ""), ("ing", "e"), ("er", ""),
-    ("ers", ""), ("ment", ""), ("ments", ""), ("ful", ""), ("less", ""),
-    ("able", ""), ("ible", ""), ("ive", ""), ("ivity", "ive"),
-)
-_PREFIXES = (
-    "hetero", "homo", "cis", "trans", "non", "un", "re", "inter", "intra",
-    "multi", "post", "pre", "neo", "anti", "counter", "dis", "over", "under",
-    "sub", "super", "hyper", "micro", "macro", "mis", "pseudo", "co", "bi",
-    "poly", "mono", "auto", "meta", "cyber",
-)
-_ENGLISH_FUNCTION_WORDS = frozenset(
-    "the a an is are was were be been and or but of to in on for with that this these "
-    "those it its by as at from not we you i they he she them our my your their have "
-    "has had will would can could should do does did there here what which who how why "
-    "when so if than then also about into".split()
-)
-_FOREIGN_EXCLUDED = _ENGLISH_FUNCTION_WORDS | frozenset(
-    "die a an in do no son per con as on me so be he us".split()
-) | frozenset("abcdefghijklmnopqrstuvwxyz")
-_FOREIGN_FUNCTION_WORDS = {
-    language: frozenset(words.split()) - _FOREIGN_EXCLUDED
-    for language, words in {
-        "fr": "le la les une des du et est sont je tu il elle nous vous ils elles ne pas "
-              "que qui pour dans sur avec tr\u00e8s mais ou au aux ce cette ces mon ma mes ton "
-              "ta notre votre leur \u00eatre avoir c'est n'est qu'il j'ai d'un d'une l'",
-        "es": "el los las una unos unas y es del que en por para con muy pero yo t\u00fa \u00e9l "
-              "ella nosotros ellos est\u00e1 est\u00e1n mi su sus como m\u00e1s tambi\u00e9n",
-        "de": "der das und ist sind ich du er sie wir ihr nicht ein eine einen mit auf "
-              "f\u00fcr zu von dem den des auch aber sehr ja nein wie was",
-        "it": "il lo gli \u00e8 sono di che non per una io noi voi loro ma molto della delle "
-              "dei nel con",
-        "pt": "os um uma \u00e9 s\u00e3o do da dos das que n\u00e3o em com para "
-              "eu n\u00f3s mas muito tamb\u00e9m voc\u00ea",
-    }.items()
-}
-
-
-@lru_cache(maxsize=16384)
-def _known_by_morphology(word):
-    # Dictionary membership is independent of the spellchecker's suggestion distance.
-    words, spell = _words, next(iter(_spellers.values()))
-    seen = {word}
-    current = {word}
-    for _ in range(3):
-        stems = set()
-        for value in current:
-            for suffix, replacement in _SUFFIX_RULES:
-                if value.endswith(suffix) and len(value) - len(suffix) >= 3:
-                    stems.add(value[:-len(suffix)] + replacement)
-            for prefix in _PREFIXES:
-                if value.startswith(prefix) and len(value) - len(prefix) >= 4:
-                    stems.add(value[len(prefix):])
-        current = stems - seen
-        if any(stem in words or stem in spell for stem in current):
-            return True
-        seen.update(current)
-    return False
-
-
-_TOKEN = re.compile(r"[^\W_]+(?:['’\-–][^\W_]+)*['’]?", re.UNICODE)
-_URL = re.compile(r"https?://\S+|www\.\S+|[\w.+-]+@[\w.-]+\.[\w-]+", re.I)
-
-
-def check_language(text: str, sentences: list[Span], constants: dict) -> list[Finding]:
-    """Check language and return findings with original-text Python code point offsets."""
-    words, spell = _dictionary(constants["spell_distance"])
-    excluded = [m.span() for m in _URL.finditer(text)]
-    tokens = list(_TOKEN.finditer(text))
-    sentence_starts = [s.start for s in sentences]
-    grouped = [[] for _ in sentences]
-    for match in tokens:
-        index = bisect_right(sentence_starts, match.start()) - 1
-        if index >= 0 and match.start() < sentences[index].end:
-            grouped[index].append(match)
-    starts = {group[0].start() if group else -1 for group in grouped}
-    proper = {m.group() for m in tokens if m.start() not in starts and m.group().istitle()}
-
-    def known(word):
-        word = unicodedata.normalize("NFKC", word).lower().replace("’", "'")
-        if word in words or word in spell:
-            return True
-        for suffix in ("n't", "'ll", "'re", "'ve", "'d", "'m", "'s", "'"):
-            if word.endswith(suffix) and (
-                word[: -len(suffix)] in words or word[: -len(suffix)] in spell
-            ):
-                return True
-        # A word one edit away from a dictionary word is treated as a misspelling ("runing",
-        # "goverment"); only words with no such neighbour may be accepted by morphology.
-        if any(c != word for c in spell.candidates(word) or ()):
-            return False
-        return _known_by_morphology(word)
-
-    findings = []
-    excluded_index = 0
-    for sentence, sentence_tokens in zip(sentences, grouped, strict=True):
-        found = []
-        checked = bad = 0
-        tokens_all = []
-        for match in sentence_tokens:
-            token = match.group()
-            while excluded_index < len(excluded) and excluded[excluded_index][1] <= match.start():
-                excluded_index += 1
-            in_url = (
-                excluded_index < len(excluded)
-                and excluded[excluded_index][0] <= match.start() < excluded[excluded_index][1]
-            )
-            if in_url or any(c.isdigit() for c in token):
-                continue
-            tokens_all.append(unicodedata.normalize("NFKC", token).lower().replace("\u2019", "'"))
-            letters = "".join(c for c in token if c.isalpha())
-            if (
-                letters.isascii()
-                and letters.isupper()
-                and 2 <= len(letters) <= constants["acronym_max_len"]
-            ):
-                continue
-            if (
-                letters.isascii()
-                and token.istitle()
-                and (match.start() not in starts or token in proper)
-            ):
-                continue
-            checked += 1
-            if letters.isascii() and known(token):
-                continue
-            pieces = list(re.finditer(r"[^\-–]+", token))
-            token_bad = False
-            for part in pieces:
-                value = part.group()
-                start = match.start() + part.start()
-                end = match.start() + part.end()
-                if any(c.isalpha() and not c.isascii() for c in value):
-                    finding = Finding(
-                        "non_english",
-                        start,
-                        end,
-                        text[start:end],
-                        "word",
-                        message="This word is not English.",
-                    )
-                elif known(value):
-                    continue
-                else:
-                    candidates = spell.candidates(value.lower().replace("’", "'")) or set()
-                    candidates = sorted(
-                        (c for c in candidates if c != value.lower()),
-                        key=lambda c: (-spell.word_frequency[c], c),
-                    )
-                    suggestions = tuple(candidates[: constants["max_suggestions"]])
-                    kind = "misspelled" if suggestions else "unknown_word"
-                    message = (
-                        "This word may be misspelled."
-                        if suggestions
-                        else "This word is not in the English dictionary."
-                    )
-                    finding = Finding(
-                        kind,
-                        start,
-                        end,
-                        text[start:end],
-                        "word",
-                        message=message,
-                        suggestions=suggestions,
-                    )
-                found.append(finding)
-                token_bad = True
-            bad += token_bad
-        en = sum(token in _ENGLISH_FUNCTION_WORDS for token in tokens_all)
-        foreign_best = max(
-            sum(
-                token in foreign_words
-                or (
-                    language == "fr"
-                    and token.startswith(("l'", "d'", "j'", "qu'", "c'", "n'", "s'"))
-                    and not known(token)
-                )
-                for token in tokens_all
-            )
-            for language, foreign_words in _FOREIGN_FUNCTION_WORDS.items()
-        )
-        foreign_passage = (
-            len(tokens_all) >= constants["foreign_min_tokens"]
-            and foreign_best >= constants["foreign_function_min_hits"]
-            and foreign_best > en
-            and foreign_best / len(tokens_all) >= constants["foreign_function_min_ratio"]
-        )
-        if foreign_passage or (
-            checked >= constants["non_english_min_tokens"]
-            and bad / checked >= constants["non_english_ratio"]
-        ):
-            findings.append(
-                Finding(
-                    "non_english_passage",
-                    sentence.start,
-                    sentence.end,
-                    text[sentence.start : sentence.end],
-                    "sentence",
-                    message="This sentence does not look like English.",
-                )
-            )
-        else:
-            findings.extend(found)
-    return findings
 
 
 class OpenAIModerationClient:
@@ -508,9 +278,8 @@ class ScriptValidator:
             return max(0, deadline - self.clock())
         paragraphs = split_paragraphs(text)
         sentences = [s for p in paragraphs for s in split_sentences(text, p)]
-        findings = check_language(text, sentences, self.constants)
-        language = "flagged" if findings else "ok"
-        findings.extend(layer1_findings(text, self.layer1, sentences))
+        findings = layer1_findings(text, self.layer1, sentences)
+        language = "ok"
         layer1 = "flagged" if any(f.category == "blocklist" for f in findings) else "ok"
         reasons = {"openai": None, "llama_guard": None}
         providers = set()

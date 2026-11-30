@@ -896,11 +896,7 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 .sc-button { min-height: 24px; padding: 2px 6px; border: 1px solid currentColor; border-radius: var(--r-ctl); background: transparent; color: inherit; font: inherit; cursor: pointer; text-align: left; }
 .sc-row { display: block; width: 100%; min-height: 32px; padding: 6px 8px; border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: background-color 120ms; }
 .sc-row:hover, .sc-row:focus-visible { background: rgba(255,255,255,.75); }
-.sc-k-unsafe, .sc-k-spell, .sc-k-lang { font-weight: 700; }
-.sc-k-unsafe { color: var(--chk-unsafe); }
-.sc-k-spell { color: var(--chk-spell); }
-.sc-k-lang { color: var(--chk-lang); }
-.sc-suggestion { color: var(--muted); }
+.sc-k-unsafe { font-weight: 700; color: var(--chk-unsafe); }
 .sc-more { display: flex; flex-direction: column; align-items: center; margin: 0 auto; padding: 0; border: 0; background: transparent; color: var(--bad); font: inherit; font-weight: 600; cursor: pointer; }
 .sc-more svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; transition: transform 120ms; }
 .sc-more[aria-expanded="true"] svg { transform: rotate(180deg); }
@@ -913,20 +909,15 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 @media (prefers-reduced-motion: reduce) { .sc-row, .sc-more svg, .sc-edit { transition: none; } }
 
 .sc-banner-ok { background: var(--ok-soft); color: var(--ok); }
-.sc-group-title { font-size: .875em; }
 .sc-editor { position: relative; background: var(--surface); border-radius: var(--r-ctl); }
 .sc-editor textarea { position: relative; background: transparent; z-index: 1; display: block; }
 .sc-editor #ownText, .sc-backdrop { scrollbar-gutter: stable; }
 .sc-backdrop { position: absolute; inset: 0; z-index: 0; overflow-y: scroll; scrollbar-color: transparent transparent; pointer-events: none; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; border: solid transparent; }
 .sc-m { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .sc-g-unsafe { text-decoration-color: var(--chk-unsafe); text-decoration-style: solid; }
-.sc-g-spell { text-decoration-color: var(--chk-spell); text-decoration-style: wavy; }
-.sc-g-lang { text-decoration-color: var(--chk-lang); text-decoration-style: dotted; }
 
 ::highlight(scr-unsafe) { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--chk-unsafe); text-decoration-style: solid; }
 ::highlight(sc-unsafe) { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--chk-unsafe); text-decoration-style: solid; }
-::highlight(sc-spell) { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--chk-spell); text-decoration-style: wavy; }
-::highlight(sc-lang) { text-decoration-line: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--chk-lang); text-decoration-style: dotted; }
 
 ::highlight(sc-hover) { text-decoration-thickness: 3px; background-color: rgba(27,36,51,.08); }
 .sc-m.sc-hover { text-decoration-thickness: 3px; background: rgba(27,36,51,.08); border-radius: 2px; }
@@ -936,7 +927,6 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 .sc-actions .sc-next:hover, .sc-actions .sc-next:focus-visible { background: rgba(255,255,255,.75); }
 .sc-actions .sc-next:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .sc-actions .sc-next { transition: none; } }
-.sc-use { margin: 0 8px 4px; }
 
 /* ---------- Gemini-style sentence citations, floating popover & jump-highlight ---------- */
 .cite-pill { display: inline-flex; align-items: center; gap: 4px; margin-left: 5px; padding: 2px 8px; border: 1px solid rgba(29, 78, 216, .22);

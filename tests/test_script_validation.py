@@ -43,6 +43,8 @@ def test_blocklist_skips_provider():
     result = v.validate(text)
     finding = next(f for f in result.findings if f.category == "blocklist")
     assert finding.text == text[finding.start : finding.end] == "Forbidden words here."
+    assert (finding.start, finding.end) == (text.index("Forbidden"), len(text))
+    assert result.status == "blocked"
     assert result.layer2 == "skipped"
 
 
@@ -91,14 +93,6 @@ def test_fail_open_and_empty():
         v.validate("  ")
 
 
-def test_language_offsets():
-    v = ScriptValidator(ContentModerator(), None, None)
-    result = v.validate("😀 Please recieve this message.")
-    word = next(f for f in result.findings if f.text == "recieve")
-    assert word.start == 9
-    assert "receive" in word.suggestions
-    result = v.validate("Xin chào các bạn hôm nay.")
-    assert any(f.kind == "non_english_passage" for f in result.findings)
 
 
 def test_segmentation_and_mapping():
@@ -148,14 +142,6 @@ def test_second_batch_falls_back_with_mixed_provider():
     assert result.cacheable
 
 
-def test_unknown_and_accented_word():
-    v = ScriptValidator(ContentModerator(), None, None)
-    result = v.validate("Hello fl orbxt.")
-    assert all(f.text == "fl" or f.text == "orbxt" for f in result.findings)
-    result = v.validate("Hello florbxt.")
-    assert any(f.kind == "unknown_word" and f.text == "florbxt" for f in result.findings)
-    result = v.validate("Hello chào friend.")
-    assert any(f.kind == "non_english" and f.text == "chào" for f in result.findings)
 
 
 def test_all_rate_limited_falls_back_to_guard():
@@ -244,7 +230,7 @@ def test_guard_error_reasons(error, reason):
             raise Layer2UnavailableError(error)
 
     v = ScriptValidator(ContentModerator(), None, Guard() if error else None)
-    for text, status in [("Hello world.", "pass_basic"), ("Please recieve this.", "blocked")]:
+    for text, status in [("Hello world.", "pass_basic"), ("Please recieve this.", "pass_basic")]:
         result = v.validate(text)
         assert result.status == status
         assert result.layer2_reason["llama_guard"] == reason
@@ -268,29 +254,10 @@ def test_all_category_labels():
     assert all(isinstance(label, str) and label for label in CATEGORY_LABELS.values())
 
 
-def test_emoji_before_misspelling_offsets():
-    text = "🎤 Please recieve this message."
-    result = ScriptValidator(ContentModerator(), None, None).validate(text)
-    finding = next(f for f in result.findings if f.text == "recieve")
-    assert finding.start == text.index("recieve")
-    assert text[finding.start:finding.end] == "recieve"
 
 
-@pytest.mark.parametrize("text", [
-    "2026 3rd $5 40% 10:30", "AI NASA HCMUS", "I met Linh today.",
-    "Linh is kind. I like Linh.", "don't it's students' don’t", "well-known",
-    "https://example.com hello@example.com", "“Hello” — world.",
-])
-def test_language_exclusions(text):
-    result = ScriptValidator(ContentModerator(), None, None).validate(text)
-    assert not result.findings
 
 
-def test_vietnamese_sentence_is_single_passage():
-    text = "Tôi rất thích học tiếng Anh mỗi ngày."
-    result = ScriptValidator(ContentModerator(), None, None).validate(text)
-    assert len(result.findings) == 1
-    assert result.findings[0].kind == "non_english_passage"
 
 
 def test_oversized_paragraph_sentence_requests_and_offsets():
@@ -346,6 +313,7 @@ def test_validation_cache_key_exact_text_and_version(monkeypatch):
 
     def key(text, model="model"):
         return validation.validation_cache_key(text, openai_model=model, guard_model="guard")
+    assert validation.VALIDATOR_VERSION == "3"
     original = key("Hello world.")
     assert original != key("Hello  world.")
     assert original != key("Hello world.", "other")
@@ -353,70 +321,25 @@ def test_validation_cache_key_exact_text_and_version(monkeypatch):
     assert original != key("Hello world.")
 
 
-@pytest.mark.parametrize("text", [
-    "La vie est belle.",
-    "Je pense que c'est une bonne id\u00e9e.",
-    "El perro es muy grande y bonito.",
-    "Der Hund ist sehr gro\u00df und nicht klein.",
-])
-def test_foreign_function_words_flag_sentence(text):
-    result = ScriptValidator(ContentModerator(), None, None).validate(text)
-    assert len(result.findings) == 1
-    finding = result.findings[0]
-    assert (finding.kind, finding.scope, finding.start, finding.end, finding.text) == (
-        "non_english_passage", "sentence", 0, len(text), text
-    )
+
+
+
+
+
+
+
+
+
 
 
 @pytest.mark.parametrize("text", [
-    "We ordered the soup \u00e0 la carte at the restaurant.",
-    "Lana Del Rey sings La Vie en Rose tonight.",
+    "Teh runing goverment", "Xin ch\u00e0o c\u00e1c b\u1ea1n.",
+    "La vie est belle.", "Zdzis\u0142aw Przyby\u0142a.",
 ])
-def test_english_with_loanwords_is_not_foreign_passage(text):
-    result = ScriptValidator(ContentModerator(), None, None).validate(text)
-    assert all(f.kind != "non_english_passage" for f in result.findings)
-
-
-def test_mixed_language_sentence_offsets():
-    text = "This is fine. La vie est belle."
-    result = ScriptValidator(ContentModerator(), None, None).validate(text)
-    assert len(result.findings) == 1
-    finding = result.findings[0]
-    assert finding.kind == "non_english_passage"
-    assert finding.start == text.index("La")
-    assert finding.end == len(text)
-    assert text[finding.start:finding.end] == "La vie est belle."
-
-
-def test_derived_words_and_misspellings():
-    v = ScriptValidator(ContentModerator(), None, None)
-    assert not v.validate(
-        "The relationalities, heteronormativity, relationality and normativities matter."
-    ).findings
-    findings = v.validate("I recieve the letter.").findings
-    assert any(f.kind == "misspelled" and f.text == "recieve" and "receive" in f.suggestions
-               for f in findings)
-    assert any(f.text == "xqzt" for f in v.validate("The xqzt is here.").findings)
-
-def test_morphology_does_not_hide_common_misspellings():
-    # A word one edit away from a dictionary word stays a spelling finding even when a
-    # stem + suffix split would make it look like a derived word (review of 26/11).
-    v = ScriptValidator(ContentModerator(), None, None)
-    for word, expected in [
-        ("runing", "running"),
-        ("buyed", "buyer"),
-        ("comming", "coming"),
-        ("begining", "beginning"),
-        ("overed", "covered"),
-    ]:
-        result = v.validate(f"We talk about {word} today.")
-        finding = next(f for f in result.findings if f.text == word)
-        assert finding.kind == "misspelled"
-        assert expected in finding.suggestions
-
-
-def test_morphology_accepts_rare_derived_words():
-    v = ScriptValidator(ContentModerator(), None, None)
-    for word in ["intersectionality", "cisnormativity", "normativities", "decolonization"]:
-        result = v.validate(f"We talk about {word} today.")
-        assert not [f for f in result.findings if f.text == word]
+def test_language_is_not_checked(text):
+    v = validator(lambda request: httpx.Response(
+        200, json={"results": [{"flagged": False, "categories": {}}]}
+    ))
+    result = v.validate(text)
+    assert result.status == "pass"
+    assert not result.findings

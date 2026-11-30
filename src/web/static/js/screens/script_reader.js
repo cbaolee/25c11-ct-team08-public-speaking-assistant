@@ -17,7 +17,7 @@ import { $, $$, clearErr, showErr } from '../utils.js';
 let readerTrack = null;
 function clearReaderMarks() {
   readerTrack = null;
-  if (window.CSS && CSS.highlights) ['unsafe', 'spell', 'lang'].forEach(group => CSS.highlights.delete('scr-' + group));
+  if (window.CSS && CSS.highlights) ['unsafe'].forEach(group => CSS.highlights.delete('scr-' + group));
 }
 export function markReaderRejected(sc, text, findings) {
   if (!isOpen() || S.readerScript !== sc || (draft ? editedText($('#mrBody')) : sc.text) !== text) return false;
