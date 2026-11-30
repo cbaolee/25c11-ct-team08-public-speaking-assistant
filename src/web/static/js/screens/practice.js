@@ -184,7 +184,7 @@ function applyCheck(action, body, text, onPass) {
       if (mine) { if (S.texts.mine.id) startMineEdit(S.texts.mine.id); else container.focus(); }
       else jumpOwn(ownTrack.items.reduce((first, item) => !first || item.start < first.start ? item : first, null));
     }, onOther: practiceSourceLock ? () => {
-      setPracticeSourceLock(null); $$('[data-src]').forEach(b => { b.disabled = false; }); $('[data-step="1"]').disabled = false;
+      setPracticeSourceLock(null); document.dispatchEvent(new Event('psc:practice-source-released')); $$('[data-src]').forEach(b => { b.disabled = false; }); $('[data-step="1"]').disabled = false;
       hideBanner(); clearMarks(); selectPickerTab('own');
     } : null });
   } else if (action === 'invalid') { clearMarks(); showBanner('invalid', { message: body && body.message }); }

@@ -37,7 +37,7 @@ export function saveProfileModal() {
     .then(r => {
       $('#mpSave').disabled = false;
       if (!r.ok) { if (r.status !== 401) toast(T('pm.saveErr'), true); return; }
-      S.profile = next;
+      S.profile = { ...next, emailReminders: S.profile?.emailReminders };
       S.user.name = userName(next.displayName, S.user.email); renderAccount();
       closeModal('profileModal'); toast(T('pm.saved')); fillTopicSelect();
       if (RENDER[S.screen]) RENDER[S.screen]();

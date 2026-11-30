@@ -25,6 +25,8 @@ function paintBanner() {
   text.textContent = T('schedule.scheduledPractice') + ' \u00B7 ' + (context.all_day ? T('schedule.allDay') + ' \u00B7 ' : '') + lengthLabel(context.duration_min, T('schedule')) + (context.category && context.category !== 'any' ? ' \u00B7 ' + TOPICS[context.category] : '') + (context.note ? ' \u00B7 ' + context.note : '') + (context.script?.kind === 'ai' ? ' \u00B7 ' + T('schedule.aiReadOnly') : context.script?.kind === 'saved' ? ' \u00B7 ' + T('schedule.scheduledScript', { title: context.script.title }) : '');
   banner.append(text);
 }
+export function releaseScript() { if (context) { context.script = { kind: 'free' }; paintBanner(); } }
+document.addEventListener('psc:practice-source-released', releaseScript);
 export function clearCheckIn() {
   context = null; setPracticeSourceLock(null);
   if (previousPractice) { S.texts.mine = previousPractice.mine; S.pickerTab = previousPractice.tab; previousPractice = null; if (S.audio) { S.audio = null; S.choosing = true; } }
@@ -128,13 +130,20 @@ document.addEventListener('psc:evaluation-complete', async event => {
   if (!context) return;
   if (shouldCompleteCheckIn(context, event.detail)) {
     const current = context;
-    const result = await complete(current.event_id, current.day, event.detail.session_id);
+    // The server may have marked the session done even if the user left Practice meanwhile,
+    // so only clearing the context is guarded; the refresh and the toast always follow a success.
+    const clearIfCurrent = () => { if (context === current) clearCheckIn(); };
+    let result = await complete(current.event_id, current.day, event.detail.session_id);
+    if (!result.ok && (['network', 'rate_limited', 'storage_unavailable'].includes(result.code) || result.status >= 500)) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      result = await complete(current.event_id, current.day, event.detail.session_id);
+    }
     if (result.ok) {
       try { const storage = window.localStorage; writeAiCache(storage, S.user.id, removeAiScript(readAiCache(storage, S.user.id), current.occKey)); } catch (_) {}
-      clearCheckIn(); callbacks.refresh();
+      clearIfCurrent(); callbacks.refresh();
       setTimeout(() => toast(T('schedule.checkInComplete')), 4000);
     } else if (result.code !== 'session_not_scorable') {
-      toast(T('schedule.completeRetry'), true); clearCheckIn();
+      toast(T('schedule.completeRetry'), true); clearIfCurrent();
     }
   } else if (S.screen !== 'practice') clearCheckIn();
 });

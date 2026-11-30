@@ -7,7 +7,7 @@ import { openModal, closeModal, toast, enhanceSelect } from '../ui.js';
 import { openConfirmDialog } from '../modals/confirm.js';
 import { dayKey, parseDay, addDays, expandOccurrences, occurrenceStatus, validateEvent, normalizeRecurrence, reminderState, reminderAt, zoneOffsetMs, REMINDER_LEAD_MIN, NOTE_MAX_CHARS, DURATIONS_MIN, previewOccurrenceDays, seriesSummary, ALL_DAY_REMINDER_HOUR, SCHEDULE_CATEGORIES, SCHEDULE_COLORS, DEFAULT_COLOR } from '../schedule/schedule_model.js';
 import { remainingCount } from '../schedule/schedule_store.js';
-import { ensureRange, invalidate, getSchedule as getCachedSchedule } from '../schedule/schedule_data.js';
+import { ensureRange, invalidate, cacheEpoch, getSchedule as getCachedSchedule } from '../schedule/schedule_data.js';
 import { createEvent, editOccurrence, deleteFromOccurrence as apiDelete, toServerPayload, changedFields } from '../schedule/schedule_api.js';
 import { monthGrid, formatDurationWords, closesTone, carouselStep, edgeFades, streakLabel, to12h, to24h, MINUTE_STEPS, moveDay, defaultTime, sessionsSummary, resultLink, wrapWheel, clampWheel, wheelWindow, occurrenceStyle, styleVars, sessionTimeLabel, lengthLabel, cardTags, cardScriptLine, chipsThatFit, weekDays, weekForMonthView, monthForWeekView, otherView, weekRangeLabel, wheelStep, reminderLine } from '../schedule/schedule_view.js';
 import { startCheckIn, configureCheckIn } from '../schedule/schedule_checkin.js';
@@ -47,7 +47,8 @@ function loadView() { if (viewUser !== S.user?.id) { viewUser = S.user?.id; try 
 const storage = () => { try { return window.localStorage; } catch (_) { return null; } };
 function pruneCache() { if (S.user?.id) { const store = storage(), cache = readAiCache(store, S.user.id), pruned = pruneAiCache(cache, Date.now()); if (Object.keys(pruned).length !== Object.keys(cache).length) writeAiCache(store, S.user.id, pruned); } }
 export function getSchedule() { return getCachedSchedule(); }
-let lastRequested, loadCounter = 0, todayCounter = 0, todayRequested, loadingUser, loadedUsers = new Set();
+let lastRequested, loadCounter = 0, todayCounter = 0, todayRequested, todayResolved, loadingUser, loadedUsers = new Set(), todayErrors = new Set();
+const stamp = () => `${S.user?.id}|${cacheEpoch()}`;
 function showScheduleError(code, retry) {
   $('schErrorText').textContent = T(code === 'rate_limited' ? 'schedule.errRateLimited' : code === 'network' ? 'schedule.errNetwork' : 'schedule.errServer');
   $('schError').hidden = false;
@@ -58,22 +59,22 @@ function visibleRange() {
   return [keys[0], keys[keys.length - 1]];
 }
 async function loadVisible() {
-  const [from, to] = visibleRange(), user = S.user?.id, token = ++loadCounter;
-  lastRequested = `${user}|${from}|${to}`;
-  if (!loadedUsers.has(user)) {
-    loadingUser = user;
+  const [from, to] = visibleRange(), user = S.user?.id, key = stamp(), token = ++loadCounter;
+  lastRequested = `${key}|${from}|${to}`;
+  if (!loadedUsers.has(key)) {
+    loadingUser = key;
     ['schGrid', 'schWeek'].forEach(id => { $(id).classList.add('sch-loading'); $(id).setAttribute('aria-busy', 'true'); });
   }
   const result = await ensureRange(from, to);
-  if (token !== loadCounter || user !== S.user?.id) return result;
-  if (loadingUser === user) ['schGrid', 'schWeek'].forEach(id => { $(id).classList.remove('sch-loading'); $(id).removeAttribute('aria-busy'); });
-  if (result.ok) { loadedUsers.add(user); $('schError').hidden = true; render(); }
+  if (token !== loadCounter || user !== S.user?.id || key !== stamp()) return result;
+  if (loadingUser === key) ['schGrid', 'schWeek'].forEach(id => { $(id).classList.remove('sch-loading'); $(id).removeAttribute('aria-busy'); });
+  if (result.ok) { loadedUsers.add(key); $('schError').hidden = true; render(); }
   else if (result.code !== 'stale') showScheduleError(result.code, loadVisible);
   return result;
 }
 function requestVisible() {
   const [from, to] = visibleRange();
-  if (lastRequested !== `${S.user?.id}|${from}|${to}`) loadVisible();
+  if (lastRequested !== `${stamp()}|${from}|${to}`) loadVisible();
 }
 export function occurrencesBetween(from, to) { const state = getSchedule(); return expandOccurrences(state.events, { from, to }, state.done); }
 const fmt = (value, opts, tz) => new Intl.DateTimeFormat('en-US', { ...opts, ...(tz ? { timeZone: tz } : {}) }).format(new Date(value));
@@ -389,7 +390,7 @@ function showFieldErrors(errors) {
   return fields;
 }
 async function applyServerError(result, retry) {
-  if (result.code === 'validation_failed' && result.fields) { showFieldErrors(result.fields); return; }
+  if (result.code === 'validation_failed' && result.fields) { const fields = showFieldErrors(result.fields); if (!fields.some(([key]) => Object.hasOwn(result.fields, key))) showScheduleError('server', retry); return; }
   if (result.code === 'schedule_locked') { showFieldErrors({ start: 'locked' }); invalidate(); todayRequested = null; await loadVisible(); applyScheduleLock(); return; }
   if (result.code === 'details_locked') { showFieldErrors({ start: 'too_late' }); return; }
   if (result.code === 'schedule_limit') { showFieldErrors({}); $('schStartError').textContent = T('schedule.limitReached'); $('schStartError').classList.add('show'); return; }
@@ -574,7 +575,7 @@ function init() {
     e.preventDefault(); const input = currentInput();
     if (editing && editing.event.recurrence.kind === 'none') input.recurrence = editing.event.recurrence;
     const recurrenceChanged = editing && JSON.stringify(input.recurrence) !== editing.initialRecurrence;
-    const result = validateEvent(input, Date.now()), errors = result.errors;
+    const result = validateEvent(editing ? { ...input, timezone: editing.event.timezone } : input, Date.now()), errors = result.errors;
     if (editing && !canEditDetails(editing.occ, Date.now())) errors.start = 'too_late';
     else if (editing && !canEditSchedule(editing.occ, Date.now()) && (input.date !== editing.occ.day || input.time !== editing.event.time || input.all_day !== editing.event.all_day || recurrenceChanged)) errors.start = 'locked';
     const fields = showFieldErrors(errors);
@@ -626,15 +627,18 @@ const todayButton = (text, cls, action) => {
 export function renderTodayPanel() {
   pruneCache();
   const now = Date.now(), today = parseDay(dayKey(now));
-  const from = dayKey(addDays(startOfWeek(now), -56)), to = dayKey(addDays(today, 2)), key = `${S.user?.id}|${from}|${to}`;
+  const from = dayKey(addDays(startOfWeek(now), -56)), to = dayKey(addDays(today, 2)), key = `${stamp()}|${from}|${to}`, panel = $('schTodayPanel');
   if (todayRequested !== key) {
     todayRequested = key; const token = ++todayCounter, user = S.user?.id;
-    ensureRange(from, to).then(result => { if (token !== todayCounter || user !== S.user?.id) return; if (result.ok) { $('schError').hidden = true; renderTodayPanel(); } else { todayRequested = null; if (result.code !== 'stale') showScheduleError(result.code, renderTodayPanel); } });
+    ensureRange(from, to).then(result => { if (token !== todayCounter || user !== S.user?.id || key !== `${stamp()}|${from}|${to}`) return; if (result.code === 'stale') { todayRequested = null; return; } todayResolved = key; if (result.ok) { $('schError').hidden = true; } else if (!todayErrors.has(key)) { todayErrors.add(key); toast(T(result.code === 'network' ? 'schedule.errNetwork' : 'schedule.errServer'), true); } renderTodayPanel(); if (!result.ok) todayRequested = null; /* the next render (60 s tick or Home) retries, no loop */ });
   }
+  const loading = todayResolved !== key;
+  panel.classList.toggle('sch-loading', loading);
+  if (loading) { panel.setAttribute('aria-busy', 'true'); panel.replaceChildren(); return; }
+  panel.removeAttribute('aria-busy');
   const occurrences = occurrencesBetween(addDays(startOfWeek(now), -56), addDays(today, 2));
   const summary = todaySummary(occurrences, now);
   const items = occurrences.filter(o => o.day === dayKey(now));
-  const panel = document.getElementById('schTodayPanel');
   const active = document.activeElement;
   const focusRole = panel.contains(active) ? active.dataset.todayRole : null;
   const focusKey = focusRole ? active.closest('.sch-card')?.dataset.todayKey : null;

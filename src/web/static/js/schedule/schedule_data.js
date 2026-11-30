@@ -52,6 +52,8 @@ export function createScheduleCache(loader = loadRange) {
   };
 }
 
+let epoch = 0;
+export const cacheEpoch = () => epoch;
 const caches = new Map(), cleaned = new Set();
 function current() {
   const id = S.user?.id;
@@ -67,5 +69,5 @@ export function ensureRange(from, to) {
   return current().ensureRange(from, to);
 }
 export function invalidate() { current().invalidate(); }
-export function clearScheduleCache() { for (const cache of caches.values()) cache.clear(); caches.clear(); }
+export function clearScheduleCache() { epoch++; for (const cache of caches.values()) cache.clear(); caches.clear(); }
 export function getSchedule() { return current().getSchedule(); }

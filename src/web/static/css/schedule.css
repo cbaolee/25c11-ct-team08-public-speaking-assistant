@@ -244,7 +244,7 @@
 
 .sch-switch:disabled, .sch-segment:disabled, .sch-day-toggle:disabled, .sch-swatch:disabled { opacity: .5; cursor: not-allowed; }
 
-.sch-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; background: var(--warn-soft); color: var(--warn); border-radius: var(--r-ctl); }
+.sch-error { flex: none; flex-wrap: wrap; margin: 0 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; background: var(--warn-soft); color: var(--warn); border-radius: var(--r-ctl); }
 .sch-error[hidden] { display: none; }
 .sch-loading { opacity: .55; animation: sch-shimmer 1.2s ease-in-out infinite alternate; pointer-events: none; }
 @keyframes sch-shimmer { to { opacity: .8; } }

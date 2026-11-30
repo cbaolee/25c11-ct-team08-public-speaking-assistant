@@ -4,7 +4,13 @@ globalThis.setInterval = () => 0;
 globalThis.window = { addEventListener() {} };
 globalThis.MutationObserver = class { observe() {} };
 globalThis.document = { addEventListener() {}, getElementById() { return { addEventListener() {} }; }, querySelector() { return null; }, querySelectorAll() { return []; } };
-const { createScheduleCache } = await import('../../src/web/static/js/schedule/schedule_data.js');
+const { createScheduleCache, clearScheduleCache, cacheEpoch } = await import('../../src/web/static/js/schedule/schedule_data.js');
+
+test('clearing the schedule cache advances its epoch', () => {
+  const before = cacheEpoch();
+  clearScheduleCache();
+  assert.equal(cacheEpoch(), before + 1);
+});
 
 const response = (events = [], checkins = [], reminders = []) => ({ ok: true, data: { events, checkins, reminders } });
 const event = id => ({ id, date: '2026-01-01', recurrence: { kind: 'daily', days: [], end: { kind: 'never' } }, schedule_set_at: '2026-01-01T00:00:00Z', details_edited_at: null });

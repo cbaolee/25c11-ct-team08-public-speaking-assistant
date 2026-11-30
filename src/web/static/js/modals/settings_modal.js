@@ -269,7 +269,7 @@ export function setupSettings() {
   $$('[data-settings]').forEach(b => { b.onclick = () => showPane(b.getAttribute('data-settings')); });
   $$('[data-settings-back]').forEach(b => { b.onclick = () => showList(true); });
   $('#emailReminders').onchange = async e => {
-    const input = e.currentTarget, user = S.user, previous = S.profile.emailReminders, value = input.checked;
+    const input = e.currentTarget, user = S.user, previous = S.profile.emailReminders !== false, value = input.checked;
     input.disabled = true;
     try {
       const response = await api('/api/profile', { method: 'PATCH', json: { preferences: { email_reminders: value } } });
