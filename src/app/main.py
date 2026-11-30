@@ -387,6 +387,7 @@ async def web_config() -> dict[str, Any]:
         },
         "coach": {"max_focus_items": CONSTANTS["coach"]["max_focus_items"]},
         "retention": {"insufficient_days": CONSTANTS["retention"]["insufficient_days"]},
+        "feedback": dict(CONSTANTS["feedback"]),
     }
 
 

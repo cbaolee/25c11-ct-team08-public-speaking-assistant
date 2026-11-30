@@ -249,3 +249,16 @@ def test_static_files_are_revalidated():
     response = TestClient(main.app).get("/static/css/base.css")
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-cache"
+
+
+def test_api_config_returns_feedback_limits():
+    body = TestClient(main.app).get("/api/config").json()
+    data = constants.load_constants()["feedback"]
+    assert body["feedback"] == data
+    assert set(data) == {
+        "message_min_chars",
+        "message_max_chars",
+        "sends_per_hour",
+        "send_cooldown_s",
+        "send_timeout_ms",
+    }
