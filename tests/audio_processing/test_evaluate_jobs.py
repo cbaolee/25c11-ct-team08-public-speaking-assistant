@@ -1,3 +1,4 @@
+import threading
 from pathlib import Path
 
 import pytest
@@ -171,9 +172,106 @@ def test_running_job_survives_ttl(tmp_path):
     now = [0.0]
     store = EvaluateJobStore(clock=lambda: now[0], ttl=10)
     job = store.create_job("user", tmp_path / "job")
-    store.mark_running(job)
+    store.acquire_slot(job)
     now[0] = 100
     assert store.get(job.job_id, "user")["status"] == "running"
+
+
+# ---- server-wide line (max_running_global) ----
+
+WAIT_S = 2.0   # upper bound for thread hand-offs; the tests finish far sooner
+
+
+def _start_blocking_job(store, user, tmp_path, name):
+    """Run a job in a thread; its evaluate step waits until `release` is set."""
+    job = store.create_job(user, tmp_path / name)
+    started, release = threading.Event(), threading.Event()
+
+    def evaluate(*, on_stage, should_cancel):
+        started.set()
+        release.wait(WAIT_S)
+        return {"status": "ok"}
+
+    worker = threading.Thread(target=run_evaluate_job, args=(store, job, evaluate, lambda r: r))
+    worker.start()
+    return job, started, release, worker
+
+
+def test_second_job_waits_first_in_line_then_runs(tmp_path):
+    store = EvaluateJobStore(global_limit=1)
+    job1, started1, release1, worker1 = _start_blocking_job(store, "user-a", tmp_path, "a")
+    assert started1.wait(WAIT_S)
+    job2, started2, release2, worker2 = _start_blocking_job(store, "user-b", tmp_path, "b")
+
+    state2 = store.get(job2.job_id, "user-b")
+    assert state2["status"] == "queued"
+    assert state2["queue_position"] == 1
+    assert store.get(job1.job_id, "user-a")["queue_position"] is None
+    assert not started2.wait(0.2)   # still waiting while job 1 runs
+
+    release1.set()
+    worker1.join(WAIT_S)
+    assert started2.wait(WAIT_S)   # job 2 runs once job 1 is done
+    assert store.get(job2.job_id, "user-b")["queue_position"] is None
+    release2.set()
+    worker2.join(WAIT_S)
+    assert store.get(job2.job_id, "user-b")["status"] == "done"
+
+
+def test_line_keeps_arrival_order_and_positions(tmp_path):
+    store = EvaluateJobStore(global_limit=1)
+    job1, started1, release1, worker1 = _start_blocking_job(store, "user-a", tmp_path, "a")
+    assert started1.wait(WAIT_S)
+    job2, _, release2, worker2 = _start_blocking_job(store, "user-b", tmp_path, "b")
+    job3, started3, release3, worker3 = _start_blocking_job(store, "user-c", tmp_path, "c")
+    assert store.get(job2.job_id, "user-b")["queue_position"] == 1
+    assert store.get(job3.job_id, "user-c")["queue_position"] == 2
+
+    release1.set()
+    worker1.join(WAIT_S)
+    assert not started3.wait(0.2)   # job 2 is ahead of job 3
+    assert store.get(job3.job_id, "user-c")["queue_position"] == 1
+    for release, worker in ((release2, worker2), (release3, worker3)):
+        release.set()
+        worker.join(WAIT_S)
+    assert store.get(job3.job_id, "user-c")["status"] == "done"
+
+
+def test_cancel_waiting_job_leaves_the_line(tmp_path):
+    store = EvaluateJobStore(global_limit=1)
+    job1, started1, release1, worker1 = _start_blocking_job(store, "user-a", tmp_path, "a")
+    assert started1.wait(WAIT_S)
+    job2, started2, _, worker2 = _start_blocking_job(store, "user-b", tmp_path, "b")
+    job3, started3, release3, worker3 = _start_blocking_job(store, "user-c", tmp_path, "c")
+
+    store.cancel(job2.job_id, "user-b")
+    worker2.join(WAIT_S)
+    assert store.get(job2.job_id, "user-b")["status"] == "cancelled"
+    assert not started2.is_set()
+    assert store.get(job3.job_id, "user-c")["queue_position"] == 1
+
+    release1.set()
+    worker1.join(WAIT_S)
+    assert started3.wait(WAIT_S)
+    release3.set()
+    worker3.join(WAIT_S)
+
+
+def test_each_user_still_has_one_job_while_waiting(tmp_path):
+    store = EvaluateJobStore(limit=1, global_limit=1)
+    job1, started1, release1, worker1 = _start_blocking_job(store, "user-a", tmp_path, "a")
+    assert started1.wait(WAIT_S)
+    job2, _, release2, worker2 = _start_blocking_job(store, "user-b", tmp_path, "b")
+    with pytest.raises(RateLimited):
+        store.create_job("user-b", tmp_path / "b2")   # user b already has a waiting job
+    for release, worker in ((release1, worker1), (release2, worker2)):
+        release.set()
+        worker.join(WAIT_S)
+
+
+def test_global_limit_must_be_positive():
+    with pytest.raises(ValueError):
+        EvaluateJobStore(global_limit=0)
 
 
 def test_cancel_between_stages_via_api(monkeypatch, tmp_path):
