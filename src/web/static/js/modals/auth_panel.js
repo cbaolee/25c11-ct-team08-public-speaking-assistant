@@ -10,7 +10,7 @@ import { heroLightsOn } from '../screens/home.js';
 import { loadHistory, sessionFromSummary } from '../screens/history.js';
 import { setStageAuth } from '../screens/landing.js';
 import { applySavedScripts, loadSavedScripts } from '../screens/saved_scripts.js';
-import { applyFollowWpm } from '../screens/practice.js';
+import { applyFollowWpm, offerPendingRecording } from '../screens/practice.js';
 import { addBubble, fillTopicSelect, renderChatFile, restoreChat } from '../screens/script_studio.js';
 import { CONFIG, RENDER, S } from '../state.js';
 import { toast, withBusy } from '../ui.js';
@@ -232,7 +232,10 @@ function showApp(fresh, user, baselineDone) {
     if (cur) slideIn(cur, 1, 120);
     if (S.screen === 'home') heroLightsOn();
     if (fresh) toast(T('auth.okLogin'));
-    const followLink = () => { let link; try { link = takeCheckinLink(window.sessionStorage); } catch (_) {} if (link) openScheduleLink(link); };
+    const followLink = () => {
+      let link; try { link = takeCheckinLink(window.sessionStorage); } catch (_) {}
+      if (link) openScheduleLink(link); else offerPendingRecording();
+    };
     // The gate needs to know whether a baseline exists, so a check-in link waits for that too.
     baselineDone.then(needGate => {
       if (S.user !== user) return;

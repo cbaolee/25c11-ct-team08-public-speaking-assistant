@@ -4,6 +4,7 @@ import { T } from '../i18n.js';
 import { openBaselineGate } from '../modals/baseline_gate.js';
 import { openConfirmDialog } from '../modals/confirm.js';
 import { go } from '../nav.js';
+import { localCache } from '../local_cache.js';
 import { requireConsent, startRecorder } from '../recorder.js';
 import { loadSavedScripts, patchSavedScript, renderSavedLists, saveScriptAs } from '../screens/saved_scripts.js';
 import { CONFIG, RENDER, S } from '../state.js';
@@ -832,6 +833,9 @@ export function runEvalReal(txt) {
   fd.append('audio', blob, fname); fd.append('script', txt.text);   // the server reads the baseline itself
   if (txt.id) fd.append('script_id', txt.id);
   if (txt.short) fd.append('topic', txt.short);
+  // Kept in IndexedDB until the server has scored it, so a reload or a lost connection does not
+  // lose the recording (offerPendingRecording asks to send it again).
+  keepRecording('evaluate', { blob, mime: au.mime || '', name: fname, kind: au.kind, dur: au.dur, txt: { text: txt.text, id: txt.id || null, short: txt.short || '', topic: txt.topic || null } });
   const ctrl = new AbortController(), ev = S.evaluation = { timers: [], counter: 0, ctrl, jobId: null, shown: 0, target: 0, waiting: null, stage: '', sttStarted: null, background: false, result: null };
   const active = () => S.evaluation === ev;
   const end = () => { stopEvalTimers(ev); if (active()) S.evaluation = null; closeModal('evaluatingOverlay', false); };
@@ -943,6 +947,7 @@ export function finishEvalReal(j, txt, background) {
     ses = Object.assign({ id: j.saved && j.session_id ? j.session_id : 'local-' + S.nextId++, audioUrl: URL.createObjectURL(S.audio.blob || S.audio.file), fresh: true, remote: !!j.saved }, base);
     if (j.saved) S.sessions.push(ses);   // D-06: only saved sessions are in History (they come back after F5)
   }
+  dropRecording('evaluate');   // the server has the result: nothing left to send
   document.dispatchEvent(new CustomEvent('psc:evaluation-complete', { detail: { status: m.sc.status, overall: m.sc.overall, session_id: ses.id } }));
   S.audio = null;
   const open = () => { S.currentSession = ses; go('report'); };
@@ -952,6 +957,29 @@ export function finishEvalReal(j, txt, background) {
   openConfirmDialog(T('eval.readyT'), T('eval.readyD', { title: txt.short || '' }), T('eval.readyView'), open, { cancelLabel: T('common.close'), primary: true });
   note();
   if (S.screen === 'home') safeRun(RENDER.home);   // the new session shows in History at once
+}
+/* ---- recordings waiting for an upload (local_cache.recordings) ---- */
+export function keepRecording(kind, data) {
+  if (S.user) localCache.recordings.put(S.user.id, kind, data);
+}
+export function dropRecording(kind) {
+  if (S.user) localCache.recordings.remove(S.user.id, kind);
+}
+/* After log in or a reload: a practice recording that never got its score (the page closed or
+   the connection dropped during the upload) is offered again instead of being lost. */
+export function offerPendingRecording() {
+  if (!S.user || S.evaluation) return Promise.resolve(false);
+  const user = S.user;
+  return localCache.recordings.get(user.id, 'evaluate').then(rec => {
+    if (!rec || S.user !== user || S.evaluation) return false;
+    openConfirmDialog(T('eval.pendingT'), T('eval.pendingD', { title: rec.txt.short || T('history.untitled') }), T('eval.pendingOk'), () => {
+      S.audio = rec.kind === 'file' ? { kind: 'file', name: rec.name, dur: rec.dur ?? null, file: rec.blob, mime: rec.mime } : { kind: 'rec', dur: rec.dur, blob: rec.blob, mime: rec.mime };
+      S.choosing = false;
+      go('practice');
+      requireConsent(() => runEvalReal(rec.txt));
+    }, { primary: true, cancelLabel: T('eval.pendingDrop'), onCancel: () => dropRecording('evaluate') });
+    return true;
+  });
 }
 /* Runs a screen render and logs its error, so the pop-up that follows or precedes it still works. */
 function safeRun(fn) {

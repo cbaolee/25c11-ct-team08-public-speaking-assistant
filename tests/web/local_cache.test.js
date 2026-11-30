@@ -104,6 +104,31 @@ test('keeps outbox writes per user until they are removed', async () => {
   assert.equal((await cache.outbox.list('u2')).length, 1);
 });
 
+test('keeps one recording per kind until it is removed', async () => {
+  const { createLocalCache } = await cacheModule;
+  const cache = createLocalCache(() => memoryStore());
+  const blob = { size: 3 };   // stands for a Blob; IndexedDB stores the real one as it is
+  await cache.recordings.put('u1', 'evaluate', { blob, mime: 'audio/webm', txt: { text: 'Hi.' } });
+  await cache.recordings.put('u1', 'evaluate', { blob, mime: 'audio/ogg' });   // a new recording replaces it
+  await cache.recordings.put('u1', 'baseline', { blob, mime: 'audio/webm' });
+  assert.equal((await cache.recordings.get('u1', 'evaluate')).mime, 'audio/ogg');
+  assert.equal(await cache.recordings.get('u2', 'evaluate'), null);
+  await cache.recordings.remove('u1', 'evaluate');
+  assert.equal(await cache.recordings.get('u1', 'evaluate'), null);
+  assert.ok(await cache.recordings.get('u1', 'baseline'));
+  await cache.clearUser('u1');   // log out
+  assert.equal(await cache.recordings.get('u1', 'baseline'), null);
+});
+
+test('ignores unknown kinds and entries without audio', async () => {
+  const { createLocalCache } = await cacheModule;
+  const store = memoryStore();
+  const cache = createLocalCache(() => store);
+  await cache.recordings.put('u1', 'video', { blob: {} });
+  await cache.recordings.put('u1', 'evaluate', { mime: 'audio/webm' });
+  assert.equal(store.map.size, 0);
+});
+
 test('the app instance works without IndexedDB (Node has none)', async () => {
   const { localCache } = await cacheModule;
   await localCache.savePart('u1', 'profile', { id: 'u1' });

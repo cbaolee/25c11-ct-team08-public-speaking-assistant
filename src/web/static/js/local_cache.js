@@ -72,7 +72,22 @@ export function createLocalCache(openStore) {
       : Promise.resolve()),
     remove: (userId, id) => (userId ? safely(s => s.deletePrefix(outboxPrefix(userId) + id), undefined) : Promise.resolve())
   };
-  return { readAll, savePart, clearUser, readDetail, saveDetail, deleteDetail, outbox };
+  /* Recordings waiting for an upload, one per kind ('evaluate', 'baseline'):
+     "<user_id>:recording:<kind>". IndexedDB keeps the Blob itself, so a reload does not lose it.
+     Removed when the server has the result, when the user drops it, or on log out. */
+  const RECORDING_KINDS = ['evaluate', 'baseline'];
+  const recordingKey = (userId, kind) => userId + ':recording:' + kind;
+  const okKind = (userId, kind) => !!userId && RECORDING_KINDS.includes(kind);
+  const recordings = {
+    get: (userId, kind) => (okKind(userId, kind)
+      ? safely(s => s.get(recordingKey(userId, kind)).then(rec => (rec && rec.version === CACHE_SCHEMA_VERSION && rec.data && rec.data.blob ? rec.data : null)), null)
+      : Promise.resolve(null)),
+    put: (userId, kind, data) => (okKind(userId, kind) && data && data.blob
+      ? safely(s => s.put(recordingKey(userId, kind), { version: CACHE_SCHEMA_VERSION, saved_at: Date.now(), data }), undefined)
+      : Promise.resolve()),
+    remove: (userId, kind) => (okKind(userId, kind) ? safely(s => s.deletePrefix(recordingKey(userId, kind)), undefined) : Promise.resolve())
+  };
+  return { readAll, savePart, clearUser, readDetail, saveDetail, deleteDetail, outbox, recordings };
 }
 
 /* IndexedDB store with the interface above. Rejects when IndexedDB cannot be opened. */

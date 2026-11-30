@@ -11,7 +11,7 @@ const HOLD_MS = 3000;         // CONFIG.EVAL_DOCK_HOLD_MS in the harness
 function harness(replies) {
   const source = fs.readFileSync('src/web/static/js/screens/practice.js', 'utf8');
   const code = source.slice(source.indexOf('export function cancelEval()'), source.indexOf('export function finishEvalReal')).replaceAll('export ', '');
-  const nodes = new Map(), calls = [], timers = [], intervals = [], errors = [], finished = [], closed = [], dialogs = [], screens = [];
+  const nodes = new Map(), calls = [], kept = [], timers = [], intervals = [], errors = [], finished = [], closed = [], dialogs = [], screens = [];
   const node = () => ({ textContent: '', innerHTML: '', hidden: false, offsetWidth: 0, style: {}, dataset: {}, attrs: {}, classes: new Set(),
     setAttribute(k, v) { this.attrs[k] = v; },
     get classList() { const c = this.classes; return { add: (...x) => x.forEach(n => c.add(n)), remove: (...x) => x.forEach(n => c.delete(n)), contains: n => c.has(n), toggle: (n, on) => (on ? c.add(n) : c.delete(n)) }; } });
@@ -24,11 +24,11 @@ function harness(replies) {
     setTimeout: (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; }, clearTimeout: t => { if (t) t.cleared = true; },
     setInterval: (fn, ms) => { const t = { fn, ms }; intervals.push(t); return t; }, clearInterval: t => { if (t) t.cleared = true; },
     matchMedia: () => ({ matches: true }),
-    finishEvalReal: (...args) => finished.push(args), api: (url, opts = {}) => { calls.push([url, opts.method || 'GET', opts]); const reply = replies.shift(); return Promise.resolve(reply).then(r => ({ status: r.status, ok: r.status < 400, json: () => Promise.resolve(r.body) })); } };
+    keepRecording: (...args) => kept.push(args), finishEvalReal: (...args) => finished.push(args), api: (url, opts = {}) => { calls.push([url, opts.method || 'GET', opts]); const reply = replies.shift(); return Promise.resolve(reply).then(r => ({ status: r.status, ok: r.status < 400, json: () => Promise.resolve(r.body) })); } };
   vm.createContext(ctx); vm.runInContext(code, ctx); ctx.showEvalError = msg => errors.push(msg);
   const tick = (n = 1) => { const t = intervals.at(-1); for (let i = 0; i < n && !t.cleared; i++) t.fn(); };
   const poll = () => timers.filter(t => t.ms === 700 && !t.cleared).at(-1).fn();
-  return { ctx, calls, timers, errors, finished, nodes, closed, dialogs, screens, tick, poll };
+  return { ctx, calls, kept, timers, errors, finished, nodes, closed, dialogs, screens, tick, poll };
 }
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const running = (progress, stage) => ({ status: 200, body: { status: 'running', progress, stage, stages: [{ key: stage, state: 'running' }] } });
@@ -37,6 +37,11 @@ test('202 job polls without overlap and passes the completed result once the cou
   const h = harness([{ status: 202, body: { job_id: 'id' } }, running(5, 'vad'), { status: 200, body: { status: 'done', progress: 100, stages: [], result: { value: 1 } } }]);
   h.ctx.runEvalReal({ text: 'hello' }); await flush();
   assert.deepEqual(h.calls.map(x => x[1]), ['POST', 'GET']);
+  // the recording is kept (IndexedDB) before the upload starts, with what is needed to send it again
+  assert.equal(h.kept.length, 1);
+  assert.equal(h.kept[0][0], 'evaluate');
+  assert.equal(h.kept[0][1].blob, 'audio');
+  assert.equal(h.kept[0][1].txt.text, 'hello');
   h.poll(); await flush();
   assert.equal(h.finished.length, 0);   // still counting up
   h.tick(120);
