@@ -8,7 +8,7 @@ import { go } from '../nav.js';
 import { CONFIG, S } from '../state.js';
 import { toast, openModal, closeModal } from '../ui.js';
 import { canCheckIn, occurrenceStatus, windowClosesAt } from './schedule_model.js';
-import { markDone } from './schedule_store.js';
+import { checkIn, complete } from './schedule_api.js';
 import { shouldCompleteCheckIn, shouldClearOnLeave, lengthLabel } from './schedule_view.js';
 
 let context = null, callbacks, previousPractice = null, generation = null, loading = new Set();
@@ -23,9 +23,7 @@ function paintBanner() {
   if (banner.hidden) return;
   const text = document.createElement('span');
   text.textContent = T('schedule.scheduledPractice') + ' \u00B7 ' + (context.all_day ? T('schedule.allDay') + ' \u00B7 ' : '') + lengthLabel(context.duration_min, T('schedule')) + (context.category && context.category !== 'any' ? ' \u00B7 ' + TOPICS[context.category] : '') + (context.note ? ' \u00B7 ' + context.note : '') + (context.script?.kind === 'ai' ? ' \u00B7 ' + T('schedule.aiReadOnly') : context.script?.kind === 'saved' ? ' \u00B7 ' + T('schedule.scheduledScript', { title: context.script.title }) : '') + ' \u00B7';
-  const badge = document.createElement('span');
-  badge.className = 'badge-demo'; badge.textContent = T('schedule.demo');
-  banner.append(text, badge);
+  banner.append(text);
 }
 export function clearCheckIn() {
   context = null; setPracticeSourceLock(null);
@@ -33,7 +31,7 @@ export function clearCheckIn() {
   paintBanner();
 }
 function begin(occ, at, script) {
-  context = { occKey: occ.key, event_id: occ.event_id, start: occ.start, duration_min: occ.duration_min, all_day: occ.all_day, category: occ.category, note: occ.note, script: occ.script, checkin_at: at };
+  context = { occKey: occ.key, event_id: occ.event_id, day: occ.day, start: occ.start, duration_min: occ.duration_min, all_day: occ.all_day, category: occ.category, note: occ.note, script: occ.script, checkin_at: at };
   if (script) {
     if (previousPractice === null) previousPractice = { mine: S.texts.mine, tab: S.pickerTab };
     // Use the Studio handoff so issue #123 can validate unsaved generated scripts.
@@ -86,27 +84,37 @@ function showGeneration(occ, at) {
 function handoffAi(occ, at, entry) {
   begin(occ, at, { text: entry.text, title: entry.title, cardName: entry.title, savedId: null, topic: occ.category, duration_min: occ.duration_min, source: 'generated' });
 }
-export function startCheckIn(occ) {
+export async function startCheckIn(occ) {
   if (context?.occKey === occ.key || loading.has(occ.key) || generation?.occKey === occ.key) return;
   const now = Date.now();
-  if (!canCheckIn(occ, now) || occurrenceStatus(occ, now) !== 'active') { toast(T('schedule.checkInClosed')); callbacks.rerender(); return; }
+  if (!canCheckIn(occ, now) || occurrenceStatus(occ, now) !== 'active') { toast(T('schedule.checkInClosed')); callbacks.refresh(); return; }
   if (S.evaluation?.background) { go('practice'); return; }
-  if (occ.script?.kind === 'saved') {
-    loading.add(occ.key);
-    api('/api/scripts/' + encodeURIComponent(occ.script.script_id)).then(readJson).then(({ ok, status, j }) => {
-      if (status === 404) { openConfirmDialog(T('schedule.savedUnavailable'), T('schedule.savedUnavailableDetail'), T('schedule.practiceFree'), () => begin({ ...occ, script: { kind: 'free' } }, now), { primary: true }); return; }
+  loading.add(occ.key);
+  const retry = () => {
+    toast(T('schedule.checkInRetry'), true);
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-sm'; button.textContent = T('schedule.genRetry');
+    button.onclick = () => { document.getElementById('toast').classList.remove('show'); startCheckIn(occ); };
+    document.getElementById('toast').append(button);
+  };
+  try {
+    const result = await checkIn(occ.event_id, occ.day);
+    if (!result.ok) {
+      if (result.code === 'not_started' || result.code === 'window_closed') { toast(T('schedule.checkInClosed')); callbacks.refresh(); }
+      else retry();
+      return;
+    }
+    const at = Date.parse(result.data.checkin_at);
+    if (occ.script?.kind === 'saved') {
+      const { ok, status, j } = await api('/api/scripts/' + encodeURIComponent(occ.script.script_id)).then(readJson);
+      if (status === 404) { openConfirmDialog(T('schedule.savedUnavailable'), T('schedule.savedUnavailableDetail'), T('schedule.practiceFree'), () => begin({ ...occ, script: { kind: 'free' } }, at), { primary: true }); return; }
       if (!ok || !j || typeof j.body !== 'string') throw new Error('request');
-      begin(occ, now, { text: j.body, title: j.title, cardName: j.title, savedId: occ.script.script_id, topic: null, duration_min: occ.duration_min });
-    }).catch(() => {
-      toast(T('schedule.checkInRetry'), true);
-      const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'btn btn-sm'; retry.textContent = T('schedule.genRetry');
-      retry.onclick = () => { document.getElementById('toast').classList.remove('show'); startCheckIn(occ); };
-      document.getElementById('toast').append(retry);
-    }).finally(() => loading.delete(occ.key));
-  } else if (occ.script?.kind === 'ai') {
-    const storage = cacheStorage(), cached = getAiScript(readAiCache(storage, S.user.id), occ.key, now);
-    if (cached) handoffAi(occ, now, cached); else showGeneration(occ, now);
-  } else begin(occ, now);
+      begin(occ, at, { text: j.body, title: j.title, cardName: j.title, savedId: occ.script.script_id, topic: null, duration_min: occ.duration_min });
+    } else if (occ.script?.kind === 'ai') {
+      const storage = cacheStorage(), cached = getAiScript(readAiCache(storage, S.user.id), occ.key, now);
+      if (cached) handoffAi(occ, at, cached); else showGeneration(occ, at);
+    } else begin(occ, at);
+  } catch (_) { retry(); }
+  finally { loading.delete(occ.key); }
 }
 new MutationObserver(() => {
   if (context && shouldClearOnLeave(S.screen === 'practice', !!S.evaluation?.background)) clearCheckIn();
@@ -116,12 +124,17 @@ new MutationObserver(() => {
 new MutationObserver(() => {
   if (context && shouldClearOnLeave(S.screen === 'practice', !!S.evaluation?.background) && document.getElementById('evDock').hidden) clearCheckIn();
 }).observe(document.getElementById('evDock'), { attributes: true, attributeFilter: ['hidden'] });
-document.addEventListener('psc:evaluation-complete', event => {
+document.addEventListener('psc:evaluation-complete', async event => {
   if (!context) return;
   if (shouldCompleteCheckIn(context, event.detail)) {
-    callbacks.saveScheduleState(markDone(callbacks.getSchedule(), context.occKey, { checkin_at: context.checkin_at, done_at: Date.now(), session_id: event.detail.session_id }));
-    try { const storage = window.localStorage; writeAiCache(storage, S.user.id, removeAiScript(readAiCache(storage, S.user.id), context.occKey)); } catch (_) {}
-    clearCheckIn(); callbacks.rerender();
-    setTimeout(() => toast(T('schedule.checkInComplete')), 4000);
+    const current = context;
+    const result = await complete(current.event_id, current.day, event.detail.session_id);
+    if (result.ok) {
+      try { const storage = window.localStorage; writeAiCache(storage, S.user.id, removeAiScript(readAiCache(storage, S.user.id), current.occKey)); } catch (_) {}
+      clearCheckIn(); callbacks.refresh();
+      setTimeout(() => toast(T('schedule.checkInComplete')), 4000);
+    } else if (result.code !== 'session_not_scorable') {
+      toast(T('schedule.completeRetry'), true); clearCheckIn();
+    }
   } else if (S.screen !== 'practice') clearCheckIn();
 });

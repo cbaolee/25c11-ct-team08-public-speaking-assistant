@@ -81,7 +81,7 @@ export function rgba(hex, opacity) { return `rgba(${channels(hex).join(', ')}, $
 export function styleVars(style) {
   return { '--sch-ev-fill': style.fill ? rgba(style.fill, style.fillOpacity) : 'transparent', '--sch-ev-border': rgba(style.border, style.borderOpacity), '--sch-ev-border-style': style.borderStyle, '--sch-ev-text': style.text, '--sch-ev-ring': style.ring ? style.border : 'transparent' };
 }
-export function sessionTimeLabel(occ, fmtTime, words) { return occ.all_day ? words.allDay : fmtTime(occ.start); }
+export function sessionTimeLabel(occ, fmtTime, words) { return occ.all_day ? words.allDay : fmtTime(occ.start, occ.timezone); }
 export function lengthLabel(min, words) { return min == null ? words.anyLength : words.minutes.replace('{n}', String(min)); }
 export function cardTags(durationMin, category, words) {
   const anyCategory = category === 'any' || !category;
@@ -134,4 +134,14 @@ export function wheelStep(state, deltaY, deltaMode, now, opts = { ...WHEEL_STEP,
   const step = Math.abs(next.acc) >= threshold ? Math.sign(next.acc) : 0;
   if (step) { next.acc = 0; next.lastStep = now; next.armed = false; }
   return { step, state: next };
+}
+
+// at = reminderAt(occ); skipped = reminderState(...) === 'skipped'. Passed in so this file has no imports.
+export function reminderLine(reminder, emailRemindersOn, at, skipped, now) {
+  if (reminder?.status === 'sent') return { key: 'reminderSentAt', at: reminder.sent_at };
+  if (reminder?.status === 'skipped') return { key: 'reminderTooClose', at };
+  if (reminder?.status === 'failed') return { key: 'reminderNotSent', at };
+  if (emailRemindersOn === false) return { key: 'remindersOff', at };
+  if (skipped) return { key: 'reminderTooClose', at };
+  return { key: now < at ? 'reminderWillSend' : 'reminderNotSent', at };
 }

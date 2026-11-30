@@ -2,7 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const source = fs.readFileSync(path.join(__dirname, '../../src/web/static/js/schedule/schedule_view.js'), 'utf8');
+const modelSource = fs.readFileSync(path.join(__dirname, '../../src/web/static/js/schedule/schedule_model.js'), 'utf8');
+const modelUrl = 'data:text/javascript;base64,' + Buffer.from(modelSource).toString('base64');
+const source = fs.readFileSync(path.join(__dirname, '../../src/web/static/js/schedule/schedule_view.js'), 'utf8').replace('./schedule_model.js', modelUrl);
 const view = import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 test('other view toggles month and week and defaults to month', async () => {
   const { otherView } = await view;
@@ -252,4 +254,16 @@ test('card script line retains the complete text in its title', async () => {
   for (const [script, text] of [[{ kind: 'free' }, words.free], [undefined, words.free], [{ kind: 'saved', title: 'A very long saved script title that should remain complete' }, 'Saved script: A very long saved script title that should remain complete'], [{ kind: 'saved' }, words.savedNoTitle], [{ kind: 'ai' }, words.ai]]) {
     assert.deepEqual(cardScriptLine(script, words), { text, title: text });
   }
+});
+
+test('reminder line follows server status, preferences and timing', async () => {
+  const { reminderLine } = await view;
+  const at = Date.parse('2026-12-01T11:30:00Z');
+  assert.deepEqual(reminderLine({ status: 'sent', sent_at: at + 5 }, false, at, false, at), { key: 'reminderSentAt', at: at + 5 });
+  assert.equal(reminderLine({ status: 'skipped' }, false, at, false, at).key, 'reminderTooClose');
+  assert.equal(reminderLine({ status: 'failed' }, false, at, false, at).key, 'reminderNotSent');
+  assert.equal(reminderLine(null, false, at, false, at).key, 'remindersOff');
+  assert.equal(reminderLine(null, true, at, true, at - 1).key, 'reminderTooClose');
+  assert.deepEqual(reminderLine(null, true, at, false, at - 1), { key: 'reminderWillSend', at });
+  assert.equal(reminderLine(null, true, at, false, at).key, 'reminderNotSent');
 });

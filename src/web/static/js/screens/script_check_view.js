@@ -55,7 +55,10 @@ function renderBlockedBanner() {
     toggle.addEventListener('click', () => { blockedState.expanded = !blockedState.expanded; renderBlockedBanner(); $('#scriptCheckBanner').querySelector('.sc-more')?.focus(); }); banner.appendChild(toggle);
   }
   const actions = element('div', 'sc-actions'), edit = button(T('check.edit'), onEdit); edit.className = 'sc-edit'; actions.appendChild(edit);
-  const next = button(T('check.nextIssue'), () => onNext(1)); next.classList.add('sc-next'); next.title = T('check.nextIssueHint'); next.setAttribute('aria-keyshortcuts', 'F8'); actions.appendChild(next); banner.appendChild(actions);
+  const next = button(T('check.nextIssue'), () => onNext(1)); next.classList.add('sc-next'); next.title = T('check.nextIssueHint'); next.setAttribute('aria-keyshortcuts', 'F8'); actions.appendChild(next);
+  // Scheduled check-in only: leave the fixed script and practise another text.
+  if (blockedState.onOther) actions.appendChild(button(T('schedule.practiceOther'), blockedState.onOther));
+  banner.appendChild(actions);
 }
 export function showBanner(kind, opts = {}) {
   const banner = $('#scriptCheckBanner'); banner.replaceChildren(); banner.classList.remove('sc-banner-ok'); blockedState = null; $('#scriptCheckStatus').textContent = '';

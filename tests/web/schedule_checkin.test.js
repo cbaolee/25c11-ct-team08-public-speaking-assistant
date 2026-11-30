@@ -3,7 +3,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const load = name => import('data:text/javascript;base64,' + Buffer.from(fs.readFileSync(path.join(__dirname, '../../src/web/static/js/schedule', name), 'utf8')).toString('base64'));
+const load = name => {
+  let source = fs.readFileSync(path.join(__dirname, '../../src/web/static/js/schedule', name), 'utf8');
+  if (name === 'schedule_view.js') {
+    const model = fs.readFileSync(path.join(__dirname, '../../src/web/static/js/schedule/schedule_model.js'), 'utf8');
+    source = source.replace('./schedule_model.js', 'data:text/javascript;base64,' + Buffer.from(model).toString('base64'));
+  }
+  return import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+};
 
 test('completion requires a context and a scored successful evaluation', async () => {
   const { shouldCompleteCheckIn, shouldClearOnLeave } = await load('schedule_view.js');

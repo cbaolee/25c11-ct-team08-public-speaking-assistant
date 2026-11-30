@@ -9,7 +9,7 @@ import { dayKey, parseDay, addDays, expandOccurrences, occurrenceStatus, validat
 import { remainingCount } from '../schedule/schedule_store.js';
 import { ensureRange, invalidate, getSchedule as getCachedSchedule } from '../schedule/schedule_data.js';
 import { createEvent, editOccurrence, deleteFromOccurrence as apiDelete, toServerPayload, changedFields } from '../schedule/schedule_api.js';
-import { monthGrid, formatDurationWords, closesTone, carouselStep, edgeFades, streakLabel, to12h, to24h, MINUTE_STEPS, moveDay, defaultTime, sessionsSummary, resultLink, wrapWheel, clampWheel, wheelWindow, occurrenceStyle, styleVars, sessionTimeLabel, lengthLabel, cardTags, cardScriptLine, chipsThatFit, weekDays, weekForMonthView, monthForWeekView, otherView, weekRangeLabel, wheelStep } from '../schedule/schedule_view.js';
+import { monthGrid, formatDurationWords, closesTone, carouselStep, edgeFades, streakLabel, to12h, to24h, MINUTE_STEPS, moveDay, defaultTime, sessionsSummary, resultLink, wrapWheel, clampWheel, wheelWindow, occurrenceStyle, styleVars, sessionTimeLabel, lengthLabel, cardTags, cardScriptLine, chipsThatFit, weekDays, weekForMonthView, monthForWeekView, otherView, weekRangeLabel, wheelStep, reminderLine } from '../schedule/schedule_view.js';
 import { startCheckIn, configureCheckIn } from '../schedule/schedule_checkin.js';
 import { canCheckIn, canEditSchedule, canEditDetails } from '../schedule/schedule_model.js';
 import { startOfWeek, todaySummary, motivationKey, windowClosesAt } from '../schedule/schedule_model.js';
@@ -47,8 +47,6 @@ function loadView() { if (viewUser !== S.user?.id) { viewUser = S.user?.id; try 
 const storage = () => { try { return window.localStorage; } catch (_) { return null; } };
 function pruneCache() { if (S.user?.id) { const store = storage(), cache = readAiCache(store, S.user.id), pruned = pruneAiCache(cache, Date.now()); if (Object.keys(pruned).length !== Object.keys(cache).length) writeAiCache(store, S.user.id, pruned); } }
 export function getSchedule() { return getCachedSchedule(); }
-// step 3c replaces this
-export function saveScheduleState() {}
 let lastRequested, loadCounter = 0, todayCounter = 0, todayRequested, loadingUser, loadedUsers = new Set();
 function showScheduleError(code, retry) {
   $('schErrorText').textContent = T(code === 'rate_limited' ? 'schedule.errRateLimited' : code === 'network' ? 'schedule.errNetwork' : 'schedule.errServer');
@@ -78,11 +76,12 @@ function requestVisible() {
   if (lastRequested !== `${S.user?.id}|${from}|${to}`) loadVisible();
 }
 export function occurrencesBetween(from, to) { const state = getSchedule(); return expandOccurrences(state.events, { from, to }, state.done); }
-const fmt = (value, opts) => new Intl.DateTimeFormat('en-US', opts).format(new Date(value));
-const time = value => fmt(value, { hour: 'numeric', minute: '2-digit' });
+const fmt = (value, opts, tz) => new Intl.DateTimeFormat('en-US', { ...opts, ...(tz ? { timeZone: tz } : {}) }).format(new Date(value));
+const time = (value, tz) => fmt(value, { hour: 'numeric', minute: '2-digit' }, tz);
 const shortDate = value => fmt(value, { month: 'short', day: 'numeric' });
 const fullDate = value => fmt(value, { weekday: 'long', month: 'long', day: 'numeric' });
-const dateTime = value => fmt(value, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const dateTime = (value, tz) => fmt(value, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }, tz);
+const otherZone = tz => tz && tz !== Intl.DateTimeFormat().resolvedOptions().timeZone;
 const node = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const button = (text, fn, cls = 'btn btn-sm') => { const b = node('button', text, cls); b.type = 'button'; b.onclick = fn; return b; };
 function pickerShell(container, paint) {
@@ -283,7 +282,7 @@ function openDay(key, highlightKey = null) {
     if (occ.key === highlightKey) { row.classList.add('sch-entry-highlight'); }
     const status = occurrenceStatus(occ, Date.now()), start = sessionTimeLabel(occ, time, labelWords()), length = lengthLabel(occ.duration_min, labelWords());
     applyEventStyle(row, status, occ.color);
-    const end = !occ.all_day && occ.duration_min != null ? ` \u2013 ${time(occ.start + occ.duration_min * 60000)}` : '';
+    const end = !occ.all_day && occ.duration_min != null ? ` \u2013 ${time(occ.start + occ.duration_min * 60000, occ.timezone)}` : '';
     row.append(node('strong', `${start}${end} \u00B7 ${length}`));
     row.append(chip(status, null, false, occ.color));
     if (categoryLabel(occ)) row.append(node('p', categoryLabel(occ)));
@@ -294,7 +293,9 @@ function openDay(key, highlightKey = null) {
       row.append(node('p', (event.recurrence.end.kind === 'until' ? event.recurrence.end.until : null) ? T('schedule.repeatsUntil', { kind, date: shortDate(parseDay((event.recurrence.end.kind === 'until' ? event.recurrence.end.until : null))) }) : T('schedule.repeats', { kind }), 'note'));
     }
     const actions = node('div', null, 'sch-actions');
-    actions.append(button(T('schedule.email'), () => openEmail(occ, event)));
+    const reminder = reminderLine(getSchedule().reminders[occ.key], S.profile?.emailReminders, reminderAt(occ), reminderState(occ, event, Date.now()) === 'skipped', Date.now());
+    row.append(node('p', T('schedule.' + reminder.key, { time: dateTime(reminder.at, occ.timezone) }), 'note'));
+    if (otherZone(occ.timezone)) row.append(node('p', T('schedule.timesIn', { tz: occ.timezone }), 'note'));
     if (occurrenceStatus(occ, Date.now()) === 'done') {
       const id = resultLink(getSchedule().done[occ.key], S.sessions);
       if (id) {
@@ -413,6 +414,8 @@ function openEvent(key, occ = null, event = null) {
   ['Start', 'Length', 'Category', 'Script', 'Color', 'Note', 'Repeat', 'Days', 'Until', 'Count'].forEach(k => { $('sch' + k + 'Error').textContent = ''; $('sch' + k + 'Error').classList.remove('show'); });
   ['schDate', 'schTime', 'schLength', 'schNote', 'schRepeat', 'schUntil'].forEach(id => $(id).removeAttribute('aria-invalid'));
   $('schEventTitle').textContent = T(editing ? 'schedule.editEvent' : 'schedule.newEvent');
+  $('schEventZone').hidden = !editing || !otherZone(occ.timezone);
+  $('schEventZone').textContent = editing && otherZone(occ.timezone) ? T('schedule.timesIn', { tz: occ.timezone }) : '';
   $('schDelete').hidden = !editing;
   $('schRepeatFields').hidden = !!editing && event.recurrence.kind === 'none';
   applyScheduleLock();
@@ -429,17 +432,6 @@ function openEvent(key, occ = null, event = null) {
   $("schNoteCount").textContent = T('schedule.count', { n: $('schNote').value.length, max: NOTE_MAX_CHARS });
   clearInterval(lockTimer); lockTimer = setInterval(() => { if (!$('schEventModal').classList.contains('show')) { clearInterval(lockTimer); lockTimer = null; } else applyScheduleLock(); }, 15000);
   openModal('schEventModal', { focus: !$('schDate').disabled ? '#schDate' : !$('schTime').disabled ? '#schTime' : '#schNote' });
-}
-function openEmail(occ, event) {
-  const body = $('schEmailBody'); body.replaceChildren();
-  const length = occ.duration_min == null ? T('schedule.anyLengthLower') : lengthLabel(occ.duration_min, labelWords());
-  const subject = occ.all_day ? T('schedule.subjectAllDay', { length }) : T('schedule.subjectWithLength', { lead: REMINDER_LEAD_MIN, length, time: time(occ.start) });
-  const when = occ.all_day ? T('schedule.whenAllDay', { date: fmt(occ.start, { weekday: 'short', month: 'short', day: 'numeric' }) }) : T('schedule.when', { when: dateTime(occ.start) });
-  [T('schedule.to', { value: S.user.email }), T('schedule.from'), subject, S.user.name?.trim() ? T('schedule.greeting', { name: S.user.name }) : T('schedule.greetingNameless'), when, T('schedule.emailLengthLabel', { length }), ...(occ.note ? [T('schedule.emailNote', { note: occ.note })] : [])].forEach(text => body.append(node('p', text)));
-  const disabled = button(T('schedule.openPractice'), () => {}, 'btn btn-primary'); disabled.disabled = true; disabled.setAttribute('aria-disabled', 'true'); body.append(disabled);
-  const state = reminderState(occ, event, Date.now());
-  $('schEmailFooter').textContent = T('schedule.' + ({ skipped: 'skipped', scheduled: 'wouldSend', sent: 'reminderSent', sent_then_edited: 'reminderSentEdited' }[state]), { when: dateTime(reminderAt(occ)) });
-  openModal('schEmailModal');
 }
 function init() {
   makeSegments('schViewToggle', ['month', 'week'], value => T('schedule.' + value + 'View'), () => {
@@ -695,12 +687,12 @@ export function renderTodayPanel() {
         const remaining = windowClosesAt(item) - now; statusLine.classList.add('sch-tone-' + closesTone(remaining));
         const clock = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); clock.setAttribute('viewBox', '0 0 24 24'); clock.setAttribute('aria-hidden', 'true'); clock.setAttribute('class', 'sch-card-clock'); clock.innerHTML = '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'; statusLine.append(clock, document.createTextNode(T('schedule.todayPanel.closesIn', { time: formatDurationWords(remaining, words) })));
       } else if (status === 'upcoming') statusLine.textContent = T('schedule.todayPanel.startsIn', { time: formatDurationWords(item.start - now, words) });
-      else if (status === 'done') statusLine.textContent = T('schedule.todayPanel.completedAt', { time: time(item.done_at) });
+      else if (status === 'done') statusLine.textContent = T('schedule.todayPanel.completedAt', { time: time(item.done_at, item.timezone) });
       else statusLine.textContent = T('schedule.todayPanel.windowClosed');
       const actions = node('div', null, 'sch-card-actions');
       if (status === 'active' || status === 'upcoming') {
         const check = todayButton(T('schedule.todayPanel.checkIn'), 'btn btn-primary', () => startCheckIn(item)); check.dataset.schCheckin = item.key; check.dataset.todayRole = 'check-in'; check.disabled = status === 'upcoming'; actions.append(check);
-        if (status === 'upcoming') actions.append(node('span', T('schedule.todayPanel.opensAt', { time: time(item.start) }), 'sch-card-helper'));
+        if (status === 'upcoming') actions.append(node('span', T('schedule.todayPanel.opensAt', { time: time(item.start, item.timezone) }), 'sch-card-helper'));
       } else if (status === 'done') {
         const id = resultLink(getSchedule().done[item.key], S.sessions);
         if (id) { const result = todayButton(T('schedule.viewResult'), 'btn', null); result.dataset.open = id; result.dataset.todayRole = 'result'; actions.append(result); }
@@ -749,4 +741,4 @@ export function renderTodayPanel() {
   }
 }
 
-configureCheckIn({ getSchedule, saveScheduleState, rerender: () => { if (S.screen === 'home') renderTodayPanel(); if (S.screen === 'schedule') { render(); if (S.modal.includes('schDayDrawer')) openDay(selectedDay); } } });
+configureCheckIn({ getSchedule, refresh: async () => { invalidate(); todayRequested = null; await loadVisible(); renderTodayPanel(); if (S.modal.includes('schDayDrawer')) openDay(selectedDay); } });
