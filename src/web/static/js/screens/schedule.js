@@ -5,15 +5,17 @@ import { go } from '../nav.js';
 import { S, RENDER } from '../state.js';
 import { openModal, closeModal, toast, enhanceSelect } from '../ui.js';
 import { openConfirmDialog } from '../modals/confirm.js';
-import { dayKey, parseDay, addDays, expandOccurrences, occurrenceStatus, validateEvent, normalizeRecurrence, seedSchedule, reminderState, reminderAt, REMINDER_LEAD_MIN, NOTE_MAX_CHARS, DURATIONS_MIN, previewOccurrenceDays, seriesSummary, ALL_DAY_REMINDER_HOUR, SCHEDULE_CATEGORIES, SCHEDULE_COLORS, DEFAULT_COLOR } from '../schedule/schedule_model.js';
-import { loadSchedule, saveSchedule, resetSchedule, addEvent, editOccurrence, deleteFromOccurrence, newEventId, remainingCount } from '../schedule/schedule_store.js';
+import { dayKey, parseDay, addDays, expandOccurrences, occurrenceStatus, validateEvent, normalizeRecurrence, reminderState, reminderAt, REMINDER_LEAD_MIN, NOTE_MAX_CHARS, DURATIONS_MIN, previewOccurrenceDays, seriesSummary, ALL_DAY_REMINDER_HOUR, SCHEDULE_CATEGORIES, SCHEDULE_COLORS, DEFAULT_COLOR } from '../schedule/schedule_model.js';
+import { remainingCount } from '../schedule/schedule_store.js';
+import { ensureRange, invalidate, getSchedule as getCachedSchedule } from '../schedule/schedule_data.js';
+import { createEvent, editOccurrence, deleteFromOccurrence as apiDelete, toServerPayload, changedFields } from '../schedule/schedule_api.js';
 import { monthGrid, formatDurationWords, closesTone, carouselStep, edgeFades, streakLabel, to12h, to24h, MINUTE_STEPS, moveDay, defaultTime, sessionsSummary, resultLink, wrapWheel, clampWheel, wheelWindow, occurrenceStyle, styleVars, sessionTimeLabel, lengthLabel, cardTags, cardScriptLine, chipsThatFit, weekDays, weekForMonthView, monthForWeekView, otherView, weekRangeLabel, wheelStep } from '../schedule/schedule_view.js';
 import { startCheckIn, configureCheckIn } from '../schedule/schedule_checkin.js';
 import { canCheckIn, canEditSchedule, canEditDetails } from '../schedule/schedule_model.js';
 import { startOfWeek, todaySummary, motivationKey, windowClosesAt } from '../schedule/schedule_model.js';
 
 const $ = id => document.getElementById(id);
-let cachedUser, cachedState, month = new Date(), selectedDay, editing = null, datePicker, timePicker, untilPicker;
+let month = new Date(), selectedDay, editing = null, datePicker, timePicker, untilPicker;
 let openPopover = null, gridObserver, gridFrame = 0, view = 'month', viewUser;
 const VIEW_EXIT_MS = 120, VIEW_ENTER_MS = 180;
 let viewAnimations = [], viewTransition = 0;
@@ -43,14 +45,38 @@ async function changeView(visible) {
 }
 function loadView() { if (viewUser !== S.user?.id) { viewUser = S.user?.id; try { view = storage()?.getItem('psa.schedule.view.v1.' + viewUser) === 'week' ? 'week' : 'month'; } catch (_) { view = 'month'; } } }
 const storage = () => { try { return window.localStorage; } catch (_) { return null; } };
-const options = () => ({ storage: storage(), seed: seedSchedule, now: Date.now() });
 function pruneCache() { if (S.user?.id) { const store = storage(), cache = readAiCache(store, S.user.id), pruned = pruneAiCache(cache, Date.now()); if (Object.keys(pruned).length !== Object.keys(cache).length) writeAiCache(store, S.user.id, pruned); } }
-export function getSchedule() {
-  const id = S.user?.id;
-  if (cachedUser !== id || !cachedState) { cachedUser = id; cachedState = loadSchedule(id, options()); }
-  return cachedState;
+export function getSchedule() { return getCachedSchedule(); }
+// step 3c replaces this
+export function saveScheduleState() {}
+let lastRequested, loadCounter = 0, todayCounter = 0, todayRequested, loadingUser, loadedUsers = new Set();
+function showScheduleError(code, retry) {
+  $('schErrorText').textContent = T(code === 'rate_limited' ? 'schedule.errRateLimited' : code === 'network' ? 'schedule.errNetwork' : 'schedule.errServer');
+  $('schError').hidden = false;
+  $('schErrorRetry').onclick = () => { $('schError').hidden = true; retry(); };
 }
-export function saveScheduleState(state) { cachedUser = S.user?.id; cachedState = state; return saveSchedule(cachedUser, state, storage()); }
+function visibleRange() {
+  const keys = view === 'week' ? weekDays(dayKey(month)) : monthGrid(month.getFullYear(), month.getMonth());
+  return [keys[0], keys[keys.length - 1]];
+}
+async function loadVisible() {
+  const [from, to] = visibleRange(), user = S.user?.id, token = ++loadCounter;
+  lastRequested = `${user}|${from}|${to}`;
+  if (!loadedUsers.has(user)) {
+    loadingUser = user;
+    ['schGrid', 'schWeek'].forEach(id => { $(id).classList.add('sch-loading'); $(id).setAttribute('aria-busy', 'true'); });
+  }
+  const result = await ensureRange(from, to);
+  if (token !== loadCounter || user !== S.user?.id) return result;
+  if (loadingUser === user) ['schGrid', 'schWeek'].forEach(id => { $(id).classList.remove('sch-loading'); $(id).removeAttribute('aria-busy'); });
+  if (result.ok) { loadedUsers.add(user); $('schError').hidden = true; render(); }
+  else if (result.code !== 'stale') showScheduleError(result.code, loadVisible);
+  return result;
+}
+function requestVisible() {
+  const [from, to] = visibleRange();
+  if (lastRequested !== `${S.user?.id}|${from}|${to}`) loadVisible();
+}
 export function occurrencesBetween(from, to) { const state = getSchedule(); return expandOccurrences(state.events, { from, to }, state.done); }
 const fmt = (value, opts) => new Intl.DateTimeFormat('en-US', opts).format(new Date(value));
 const time = value => fmt(value, { hour: 'numeric', minute: '2-digit' });
@@ -203,7 +229,7 @@ function render() {
   $('schViewToggle').dataset.view = view;
   $('schViewToggle').querySelectorAll('button').forEach(b => { const selected = b.value === view; b.setAttribute('aria-checked', String(selected)); b.tabIndex = selected ? 0 : -1; });
   $('schPrev').setAttribute('aria-label', T(view === 'week' ? 'schedule.previousWeek' : 'schedule.previous')); $('schNext').setAttribute('aria-label', T(view === 'week' ? 'schedule.nextWeek' : 'schedule.nextMonth'));
-  if (view === 'week') { $('schMonth').textContent = weekRangeLabel(dayKey(month), fmt); $('schMonthLive').textContent = $('schMonth').textContent; $('schEmpty').hidden = true; renderWeek(Date.now()); return; }
+  if (view === 'week') { $('schMonth').textContent = weekRangeLabel(dayKey(month), fmt); $('schMonthLive').textContent = $('schMonth').textContent; $('schEmpty').hidden = true; renderWeek(Date.now()); requestVisible(); return; }
   const state = getSchedule(), keys = monthGrid(month.getFullYear(), month.getMonth()), now = Date.now();
   $('schMonth').textContent = fmt(month, { month: 'long', year: 'numeric' });
   $('schMonthLive').textContent = $('schMonth').textContent;
@@ -245,6 +271,7 @@ function render() {
     if (fit.more) b.append(node('span', T('schedule.more', { n: fit.more }), 'sch-more'));
   });
   if (focusedDay) grid.querySelector(`[data-sch-day="${focusedDay}"].${focusedAdd ? 'sch-add' : 'sch-day'}`)?.focus();
+  requestVisible();
 }
 function openDay(key, highlightKey = null) {
   selectedDay = key; $('schDayTitle').textContent = fullDate(parseDay(key));
@@ -352,6 +379,20 @@ function updateRecurrence() {
   const result = end.kind === 'count' && (!Number.isInteger(end.count) || end.count < 1 || end.count > 99) ? null : end.kind === 'until' && !end.until ? null : seriesSummary(input);
   $('schUntilSummary').textContent = end.kind === 'never' ? T('schedule.noEndSummary') : result?.last ? T('schedule.sessionsSummary', { n: result.n, date: shortDate(parseDay(result.last)) }) : T('schedule.noSessionsSummary');
 }
+function showFieldErrors(errors) {
+  const fields = [['start', 'Start', errors.start === 'locked' ? 'scheduleLockedError' : errors.start === 'too_late' ? 'editTooLate' : errors.start === 'past' ? 'past' : errors.start === 'all_day_today' ? 'allDayToday' : 'invalid', 'schTime'], ['duration_min', 'Length', errors.duration_min === 'ai_needs_length' ? 'aiNeedsLength' : 'invalidLength', 'schLength'], ['category', 'Category', errors.category === 'ai_needs_category' ? 'aiNeedsCategory' : 'invalidCategory', 'schCategory'], ['script', 'Script', 'savedMissing', 'schScript'], ['color', 'Color', 'invalidColor', 'schColor'], ['count', 'Count', 'invalidCount', 'schCount'], ['note', 'Note', 'invalidNote', 'schNote'], ['recurrence', 'Repeat', 'invalidRepeat', 'schRepeat'], ['days', 'Days', 'invalidDays', 'schDayChecks'], ['until', 'Until', 'invalidUntil', 'schUntil']];
+  fields.forEach(([key, target, message, id]) => { $('sch' + target + 'Error').textContent = errors[key] ? T('schedule.' + message) : ''; $('sch' + target + 'Error').classList.toggle('show', !!errors[key]); if (id) { if (['schLength', 'schCategory'].includes(id)) markInvalid(id, !!errors[key]); else $(id).setAttribute('aria-invalid', String(!!errors[key])); } });
+  $('schDate').setAttribute('aria-invalid', String(!!errors.start));
+  return fields;
+}
+async function applyServerError(result, retry) {
+  if (result.code === 'validation_failed' && result.fields) { showFieldErrors(result.fields); return; }
+  if (result.code === 'schedule_locked') { showFieldErrors({ start: 'locked' }); invalidate(); todayRequested = null; await loadVisible(); applyScheduleLock(); return; }
+  if (result.code === 'details_locked') { showFieldErrors({ start: 'too_late' }); return; }
+  if (result.code === 'schedule_limit') { showFieldErrors({}); $('schStartError').textContent = T('schedule.limitReached'); $('schStartError').classList.add('show'); return; }
+  if (result.code === 'event_not_found') { toast(T('schedule.eventGone')); closeModal('schEventModal'); invalidate(); todayRequested = null; await loadVisible(); return; }
+  showScheduleError(result.code, retry);
+}
 let lockTimer = null;
 function applyScheduleLock() {
   const locked = !!editing && !canEditSchedule(editing.occ, Date.now());
@@ -449,12 +490,13 @@ function init() {
   $('schDelete').onclick = () => {
     if (!editing) return;
     const { occ, event } = editing;
-    openConfirmDialog(T(event.recurrence.kind === 'none' ? 'schedule.deleteSingleQuestion' : 'schedule.deleteFollowingQuestion'), '', T('schedule.delete'), () => {
+    openConfirmDialog(T(event.recurrence.kind === 'none' ? 'schedule.deleteSingleQuestion' : 'schedule.deleteFollowingQuestion'), '', T('schedule.delete'), async () => {
       if (!canEditDetails(occ, Date.now())) { $('schStartError').textContent = T('schedule.editTooLate'); $('schStartError').classList.add('show'); return; }
-      saveScheduleState(deleteFromOccurrence(getSchedule(), event.id, occ.day)); closeModal('schEventModal'); render(); openDay(selectedDay); toast(T('schedule.deleted'));
+      const result = await apiDelete(event.id, occ.day);
+      if (!result.ok) { await applyServerError(result, () => $('schDelete').click()); return; }
+      invalidate(); todayRequested = null; closeModal('schEventModal'); await loadVisible(); render(); if (S.modal.includes('schDayDrawer')) openDay(selectedDay); toast(T('schedule.deleted'));
     });
   };
-  $('schReset').onclick = () => openConfirmDialog(T('schedule.resetQuestion'), T('schedule.resetDetail'), T('schedule.reset'), () => { writeAiCache(storage(), S.user.id, {}); cachedState = resetSchedule(S.user.id, options()); cachedUser = S.user.id; render(); toast(T('schedule.resetDone')); });
   const picker = $('schMonthPicker'), label = $('schMonth');
   let pickedMonth, pickedYear, minYear, maxYear;
   const closePicker = () => { picker.hidden = true; label.setAttribute('aria-expanded', 'false'); label.focus(); };
@@ -534,20 +576,25 @@ function init() {
     e.preventDefault(); const result = wheelStep(wheelState, e.deltaY, e.deltaMode, Date.now()); wheelState = result.state;
     if (result.step) shiftPeriod(result.step);
   }, { passive: false });
-  $('schForm').onsubmit = e => {
+  $('schForm').onsubmit = async e => {
     e.preventDefault(); const input = currentInput();
     if (editing && editing.event.recurrence.kind === 'none') input.recurrence = editing.event.recurrence;
     const recurrenceChanged = editing && JSON.stringify(input.recurrence) !== editing.initialRecurrence;
     const result = validateEvent(input, Date.now()), errors = result.errors;
     if (editing && !canEditDetails(editing.occ, Date.now())) errors.start = 'too_late';
     else if (editing && !canEditSchedule(editing.occ, Date.now()) && (input.date !== editing.occ.day || input.time !== editing.event.time || input.all_day !== editing.event.all_day || recurrenceChanged)) errors.start = 'locked';
-    const fields = [['start', 'Start', errors.start === 'locked' ? 'scheduleLockedError' : errors.start === 'too_late' ? 'editTooLate' : errors.start === 'past' ? 'past' : errors.start === 'all_day_today' ? 'allDayToday' : 'invalid', 'schTime'], ['duration_min', 'Length', errors.duration_min === 'ai_needs_length' ? 'aiNeedsLength' : 'invalidLength', 'schLength'], ['category', 'Category', errors.category === 'ai_needs_category' ? 'aiNeedsCategory' : 'invalidCategory', 'schCategory'], ['script', 'Script', 'savedMissing', 'schScript'], ['color', 'Color', 'invalidColor', 'schColor'], ['count', 'Count', 'invalidCount', 'schCount'], ['note', 'Note', 'invalidNote', 'schNote'], ['recurrence', 'Repeat', 'invalidRepeat', 'schRepeat'], ['days', 'Days', 'invalidDays', 'schDayChecks'], ['until', 'Until', 'invalidUntil', 'schUntil']];
-    fields.forEach(([key, target, message, id]) => { $('sch' + target + 'Error').textContent = errors[key] ? T('schedule.' + message) : ''; $('sch' + target + 'Error').classList.toggle('show', !!errors[key]); if (id) { if (['schLength', 'schCategory'].includes(id)) markInvalid(id, !!errors[key]); else $(id).setAttribute('aria-invalid', String(!!errors[key])); } });
-    $('schDate').setAttribute('aria-invalid', String(!!errors.start));
-    if (Object.keys(errors).length) { const first = fields.find(([key]) => errors[key]); if (first[0] === 'start' && !$('schDate').disabled) $('schDate').focus(); else if (['schRepeat', 'schColor', 'schScript'].includes(first[3])) $(first[3]).querySelector('[aria-checked="true"]').focus(); else if (first[3] === 'schDayChecks') $('schDayChecks').querySelector('button').focus(); else if (first[3]) $(first[3]).focus(); return; }
+    const fields = showFieldErrors(errors);
+    if (Object.keys(errors).length) { const first = fields.find(([key]) => errors[key]); if (first?.[0] === 'start' && !$('schDate').disabled) $('schDate').focus(); else if (first && ['schRepeat', 'schColor', 'schScript'].includes(first[3])) $(first[3]).querySelector('[aria-checked="true"]').focus(); else if (first?.[3] === 'schDayChecks') $('schDayChecks').querySelector('button').focus(); else if (first?.[3]) $(first[3]).focus(); return; }
     if (editing && editing.event.recurrence.kind !== 'none') { if (input.date === editing.occ.day) delete input.date; if (!recurrenceChanged) delete input.recurrence; }
     const wasEditing = !!editing;
-    saveScheduleState(editing ? editOccurrence(getSchedule(), editing.event.id, editing.occ.day, input, { now: Date.now(), newId: newEventId() }) : addEvent(getSchedule(), { ...input, id: newEventId(), created_at: Date.now(), details_edited_at: null, sample: false })); if (openPopover) openPopover(false); closeModal('schEventModal'); render(); if (S.modal.includes('schDayDrawer')) openDay(selectedDay); toast(T(wasEditing ? 'schedule.updated' : 'schedule.created'));
+    const changes = editing ? changedFields(editing.event, input) : null;
+    if (editing && !Object.keys(changes).length) { if (openPopover) openPopover(false); closeModal('schEventModal'); return; }
+    const submit = $('schForm').querySelector('[type="submit"]'); submit.disabled = true;
+    let response;
+    try { response = editing ? await editOccurrence(editing.event.id, editing.occ.day, changes) : await createEvent(toServerPayload(input, Intl.DateTimeFormat().resolvedOptions().timeZone)); }
+    finally { submit.disabled = false; }
+    if (!response.ok) { await applyServerError(response, () => $('schForm').requestSubmit()); return; }
+    invalidate(); todayRequested = null; if (openPopover) openPopover(false); closeModal('schEventModal'); await loadVisible(); render(); if (S.modal.includes('schDayDrawer')) openDay(selectedDay); toast(T(wasEditing ? 'schedule.updated' : 'schedule.created'));
   };
 }
 let initialized = false;
@@ -585,6 +632,11 @@ const todayButton = (text, cls, action) => {
 export function renderTodayPanel() {
   pruneCache();
   const now = Date.now(), today = parseDay(dayKey(now));
+  const from = dayKey(addDays(startOfWeek(now), -56)), to = dayKey(addDays(today, 2)), key = `${S.user?.id}|${from}|${to}`;
+  if (todayRequested !== key) {
+    todayRequested = key; const token = ++todayCounter, user = S.user?.id;
+    ensureRange(from, to).then(result => { if (token !== todayCounter || user !== S.user?.id) return; if (result.ok) { $('schError').hidden = true; renderTodayPanel(); } else { todayRequested = null; if (result.code !== 'stale') showScheduleError(result.code, renderTodayPanel); } });
+  }
   const occurrences = occurrencesBetween(addDays(startOfWeek(now), -56), addDays(today, 2));
   const summary = todaySummary(occurrences, now);
   const items = occurrences.filter(o => o.day === dayKey(now));
@@ -603,7 +655,7 @@ export function renderTodayPanel() {
   const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   path.setAttribute('d', 'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z');
   svg.append(path); streak.append(svg, document.createTextNode(streakLabel(summary.streak, T('schedule.todayPanel.noStreak'), T('schedule.todayPanel.streak'))));
-  head.append(heading, node('span', T('schedule.demo'), 'badge-demo'), streak, node('span', T('schedule.todayPanel.weekCount', summary.week), 'sch-week-count'));
+  head.append(heading, streak, node('span', T('schedule.todayPanel.weekCount', summary.week), 'sch-week-count'));
   panel.append(head);
   const body = node('div', null, 'sch-today-body'), occ = summary.primary;
   if (items.length) {
