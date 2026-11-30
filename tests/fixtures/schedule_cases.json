@@ -1,0 +1,858 @@
+[
+  {
+    "name": "late evening",
+    "event": {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "date": "2026-12-01",
+      "time": "22:00",
+      "all_day": false,
+      "timezone": "Asia/Ho_Chi_Minh",
+      "duration_min": 10,
+      "category": "sports",
+      "color": "lime",
+      "script": {
+        "kind": "free"
+      },
+      "note": "",
+      "recurrence": {
+        "kind": "none",
+        "days": [],
+        "end": {
+          "kind": "never"
+        }
+      },
+      "schedule_set_at": "2026-11-29T00:00:00Z",
+      "details_edited_at": null
+    },
+    "now": "2026-11-30T00:00:00Z",
+    "range": {
+      "from": "2026-12-01",
+      "to": "2026-12-01"
+    },
+    "expect": {
+      "occurrences": [
+        {
+          "day": "2026-12-01",
+          "start": "2026-12-01T15:00:00Z",
+          "window_closes_at": "2026-12-01T17:00:00Z",
+          "reminder_at": "2026-12-01T14:30:00Z",
+          "can_edit_schedule": true,
+          "can_edit_details": true,
+          "status": "upcoming",
+          "reminder_state": "scheduled"
+        }
+      ],
+      "series_until": "2026-12-01",
+      "validate": {}
+    }
+  },
+  {
+    "name": "spring gap",
+    "event": {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "date": "2027-03-28",
+      "time": "02:30",
+      "all_day": false,
+      "timezone": "Europe/Berlin",
+      "duration_min": 10,
+      "category": "sports",
+      "color": "lime",
+      "script": {
+        "kind": "free"
+      },
+      "note": "",
+      "recurrence": {
+        "kind": "none",
+        "days": [],
+        "end": {
+          "kind": "never"
+        }
+      },
+      "schedule_set_at": "2026-11-29T00:00:00Z",
+      "details_edited_at": null
+    },
+    "now": "2027-03-27T00:00:00Z",
+    "range": {
+      "from": "2027-03-28",
+      "to": "2027-03-28"
+    },
+    "expect": {
+      "occurrences": [
+        {
+          "day": "2027-03-28",
+          "start": "2027-03-28T01:30:00Z",
+          "window_closes_at": "2027-03-28T07:30:00Z",
+          "reminder_at": "2027-03-28T01:00:00Z",
+          "can_edit_schedule": true,
+          "can_edit_details": true,
+          "status": "upcoming",
+          "reminder_state": "scheduled"
+        }
+      ],
+      "series_until": "2027-03-28",
+      "validate": {}
+    }
+  },
+  {
+    "name": "autumn overlap",
+    "event": {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "date": "2026-10-25",
+      "time": "02:30",
+      "all_day": false,
+      "timezone": "Europe/Berlin",
+      "duration_min": 10,
+      "category": "sports",
+      "color": "lime",
+      "script": {
+        "kind": "free"
+      },
+      "note": "",
+      "recurrence": {
+        "kind": "none",
+        "days": [],
+        "end": {
+          "kind": "never"
+        }
+      },
+      "schedule_set_at": "2026-10-01T00:00:00Z",
+      "details_edited_at": null
+    },
+    "now": "2026-10-24T00:00:00Z",
+    "range": {
+      "from": "2026-10-25",
+      "to": "2026-10-25"
+    },
+    "expect": {
+      "occurrences": [
+        {
+          "day": "2026-10-25",
+          "start": "2026-10-25T00:30:00Z",
+          "window_closes_at": "2026-10-25T06:30:00Z",
+          "reminder_at": "2026-10-25T00:00:00Z",
+          "can_edit_schedule": true,
+          "can_edit_details": true,
+          "status": "upcoming",
+          "reminder_state": "scheduled"
+        }
+      ],
+      "series_until": "2026-10-25",
+      "validate": {}
+    }
+  },
+  {
+    "name": "all day tomorrow",
+    "event": {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "date": "2026-12-01",
+      "time": null,
+      "all_day": true,
+      "timezone": "Asia/Ho_Chi_Minh",
+      "duration_min": 10,
+      "category": "sports",
+      "color": "lime",
+      "script": {
+        "kind": "free"
+      },
+      "note": "",
+      "recurrence": {
+        "kind": "none",
+        "days": [],
+        "end": {
+          "kind": "never"
+        }
+      },
+      "schedule_set_at": "2026-11-29T00:00:00Z",
+      "details_edited_at": null
+    },
+    "now": "2026-11-30T00:00:00Z",
+    "range": {
+      "from": "2026-12-01",
+      "to": "2026-12-01"
+    },
+    "expect": {
+      "occurrences": [
+        {
+          "day": "2026-12-01",
+          "start": "2026-11-30T17:00:00Z",
+          "window_closes_at": "2026-12-01T17:00:00Z",
+          "reminder_at": "2026-12-01T01:00:00Z",
+          "can_edit_schedule": true,
+          "can_edit_details": true,
+          "status": "upcoming",
+          "reminder_state": "scheduled"
+        }
+      ],
+      "series_until": "2026-12-01",
+      "validate": {}
+    }
+  },
+  {
+    "name": "last minute missed",
+    "event": {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "date": "2026-12-01",
+      "time": "23:59",
+      "all_day": false,
+      "timezone": "Asia/Ho_Chi_Minh",
+      "duration_min": 10,
+      "category": "sports",
+      "color": "lime",
+      "script": {
+        "kind": "free"
+      },
+      "note": "",
+      "recurrence": {
+        "kind": "none",
+        "days": [],
+        "end": {
+          "kind": "never"
+        }
+      },
+      "schedule_set_at": "2026-11-29T00:00:00Z",
+      "details_edited_at": null
+    },
+    "now": "2026-12-01T17:00:00Z",
+    "range": {
+      "from": "2026-12-01",
+      "to": "2026-12-01"
+    },
+    "expect": {
+      "occurrences": [
+        {
+          "day": "2026-12-01",
+          "start": "2026-12-01T16:59:00Z",
+          "window_closes_at": "2026-12-01T17:00:00Z",
+          "reminder_at": "2026-12-01T16:29:00Z",
+          "can_edit_schedule": false,
+          "can_edit_details": false,
+          "status": "missed",
+          "reminder_state": "sent"
+        }
+      ],
+      "series_until": "2026-12-01",
+      "validate": {
+        "start": "past"
+      }
+    }
+  },
+  {
+    "name": "active after edit",
+    "event": {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "date": "2026-12-01",
+      "time": "22:00",
+      "all_day": false,
+      "timezone": "Asia/Ho_Chi_Minh",
+      "duration_min": 10,
+      "category": "sports",
+      "color": "lime",
+      "script": {
+        "kind": "free"
+      },
+      "note": "",
+      "recurrence": {
+        "kind": "none",
+        "days": [],
+        "end": {
+          "kind": "never"
+        }
+      },
+      "schedule_set_at": "2026-11-29T00:00:00Z",
+      "details_edited_at": "2026-12-01T14:30:00Z"
+    },
+    "now": "2026-12-01T15:10:00Z",
+    "range": {
+      "from": "2026-12-01",
+      "to": "2026-12-01"
+    },
+    "expect": {
+      "occurrences": [
+        {
+          "day": "2026-12-01",
+          "start": "2026-12-01T15:00:00Z",
+          "window_closes_at": "2026-12-01T17:00:00Z",
+          "reminder_at": "2026-12-01T14:30:00Z",
+          "can_edit_schedule": false,
+          "can_edit_details": false,
+          "status": "active",
+          "reminder_state": "sent_then_edited"
+        }
+      ],
+      "series_until": "2026-12-01",
+      "validate": {
+        "start": "past"
+      }
+    }
+  },
+  {
+    "name": "skipped reminder",
+    "event": {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "date": "2026-12-01",
+      "time": "22:00",
+      "all_day": false,
+      "timezone": "Asia/Ho_Chi_Minh",
+      "duration_min": 10,
+      "category": "sports",
+      "color": "lime",
+      "script": {
+        "kind": "free"
+      },
+      "note": "",
+      "recurrence": {
+        "kind": "none",
+        "days": [],
+        "end": {
+          "kind": "never"
+        }
+      },
+      "schedule_set_at": "2026-12-01T14:31:00Z",
+      "details_edited_at": null
+    },
+    "now": "2026-12-01T14:40:00Z",
+    "range": {
+      "from": "2026-12-01",
+      "to": "2026-12-01"
+    },
+    "expect": {
+      "occurrences": [
+        {
+          "day": "2026-12-01",
+          "start": "2026-12-01T15:00:00Z",
+          "window_closes_at": "2026-12-01T17:00:00Z",
+          "reminder_at": "2026-12-01T14:30:00Z",
+          "can_edit_schedule": false,
+          "can_edit_details": true,
+          "status": "upcoming",
+          "reminder_state": "skipped"
+        }
+      ],
+      "series_until": "2026-12-01",
+      "validate": {}
+    }
+  },
+  {
+    "name": "done after window",
+    "event": {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "date": "2026-12-01",
+      "time": "22:00",
+      "all_day": false,
+      "timezone": "Asia/Ho_Chi_Minh",
+      "duration_min": 10,
+      "category": "sports",
+      "color": "lime",
+      "script": {
+        "kind": "free"
+      },
+      "note": "",
+      "recurrence": {
+        "kind": "none",
+        "days": [],
+        "end": {
+          "kind": "never"
+        }
+      },
+      "schedule_set_at": "2026-11-29T00:00:00Z",
+      "details_edited_at": null
+    },
+    "now": "2026-12-01T18:00:00Z",
+    "range": {
+      "from": "2026-12-01",
+      "to": "2026-12-01"
+    },
+    "expect": {
+      "occurrences": [
+        {
+          "day": "2026-12-01",
+          "start": "2026-12-01T15:00:00Z",
+          "window_closes_at": "2026-12-01T17:00:00Z",
+          "reminder_at": "2026-12-01T14:30:00Z",
+          "can_edit_schedule": false,
+          "can_edit_details": false,
+          "status": "done",
+          "reminder_state": "sent"
+        }
+      ],
+      "series_until": "2026-12-01",
+      "validate": {
+        "start": "past"
+      }
+    },
+    "checkins": {
+      "2026-12-01": {
+        "checkin_at": "2026-12-01T15:10:00Z",
+        "done_at": "2026-12-01T17:30:00Z"
+      }
+    }
+  },
+  {
+    "name": "daily count three",
+    "event": {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "date": "2026-12-01",
+      "time": "22:00",
+      "all_day": false,
+      "timezone": "Asia/Ho_Chi_Minh",
+      "duration_min": 10,
+      "category": "sports",
+      "color": "lime",
+      "script": {
+        "kind": "free"
+      },
+      "note": "",
+      "recurrence": {
+        "kind": "daily",
+        "days": [],
+        "end": {
+          "kind": "count",
+          "count": 3
+        }
+      },
+      "schedule_set_at": "2026-11-29T00:00:00Z",
+      "details_edited_at": null
+    },
+    "now": "2026-11-30T00:00:00Z",
+    "range": {
+      "from": "2026-12-01",
+      "to": "2026-12-04"
+    },
+    "expect": {
+      "occurrences": [
+        {
+          "day": "2026-12-01",
+          "start": "2026-12-01T15:00:00Z",
+          "window_closes_at": "2026-12-01T17:00:00Z",
+          "reminder_at": "2026-12-01T14:30:00Z",
+          "can_edit_schedule": true,
+          "can_edit_details": true,
+          "status": "upcoming",
+          "reminder_state": "scheduled"
+        },
+        {
+          "day": "2026-12-02",
+          "start": "2026-12-02T15:00:00Z",
+          "window_closes_at": "2026-12-02T17:00:00Z",
+          "reminder_at": "2026-12-02T14:30:00Z",
+          "can_edit_schedule": true,
+          "can_edit_details": true,
+          "status": "upcoming",
+          "reminder_state": "scheduled"
+        },
+        {
+          "day": "2026-12-03",
+          "start": "2026-12-03T15:00:00Z",
+          "window_closes_at": "2026-12-03T17:00:00Z",
+          "reminder_at": "2026-12-03T14:30:00Z",
+          "can_edit_schedule": true,
+          "can_edit_details": true,
+          "status": "upcoming",
+          "reminder_state": "scheduled"
+        }
+      ],
+      "series_until": "2026-12-03",
+      "validate": {},
+      "remaining_count": {
+        "day": "2026-12-02",
+        "value": 2
+      }
+    }
+  },
+  {
+    "name": "weekly until",
+    "event": {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "date": "2026-12-01",
+      "time": "22:00",
+      "all_day": false,
+      "timezone": "Asia/Ho_Chi_Minh",
+      "duration_min": 10,
+      "category": "sports",
+      "color": "lime",
+      "script": {
+        "kind": "free"
+      },
+      "note": "",
+      "recurrence": {
+        "kind": "weekly",
+        "days": [],
+        "end": {
+          "kind": "until",
+          "until": "2026-12-15"
+        }
+      },
+      "schedule_set_at": "2026-11-29T00:00:00Z",
+      "details_edited_at": null
+    },
+    "now": "2026-11-30T00:00:00Z",
+    "range": {
+      "from": "2026-12-01",
+      "to": "2026-12-20"
+    },
+    "expect": {
+      "occurrences": [
+        {
+          "day": "2026-12-01",
+          "start": "2026-12-01T15:00:00Z",
+          "window_closes_at": "2026-12-01T17:00:00Z",
+          "reminder_at": "2026-12-01T14:30:00Z",
+          "can_edit_schedule": true,
+          "can_edit_details": true,
+          "status": "upcoming",
+          "reminder_state": "scheduled"
+        },
+        {
+          "day": "2026-12-08",
+          "start": "2026-12-08T15:00:00Z",
+          "window_closes_at": "2026-12-08T17:00:00Z",
+          "reminder_at": "2026-12-08T14:30:00Z",
+          "can_edit_schedule": true,
+          "can_edit_details": true,
+          "status": "upcoming",
+          "reminder_state": "scheduled"
+        },
+        {
+          "day": "2026-12-15",
+          "start": "2026-12-15T15:00:00Z",
+          "window_closes_at": "2026-12-15T17:00:00Z",
+          "reminder_at": "2026-12-15T14:30:00Z",
+          "can_edit_schedule": true,
+          "can_edit_details": true,
+          "status": "upcoming",
+          "reminder_state": "scheduled"
+        }
+      ],
+      "series_until": "2026-12-15",
+      "validate": {}
+    }
+  },
+  {
+    "name": "custom weekdays",
+    "event": {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "date": "2026-12-07",
+      "time": "22:00",
+      "all_day": false,
+      "timezone": "Asia/Ho_Chi_Minh",
+      "duration_min": 10,
+      "category": "sports",
+      "color": "lime",
+      "script": {
+        "kind": "free"
+      },
+      "note": "",
+      "recurrence": {
+        "kind": "custom",
+        "days": [
+          1,
+          3,
+          5
+        ],
+        "end": {
+          "kind": "never"
+        }
+      },
+      "schedule_set_at": "2026-11-29T00:00:00Z",
+      "details_edited_at": null
+    },
+    "now": "2026-11-30T00:00:00Z",
+    "range": {
+      "from": "2026-12-07",
+      "to": "2026-12-13"
+    },
+    "expect": {
+      "occurrences": [
+        {
+          "day": "2026-12-07",
+          "start": "2026-12-07T15:00:00Z",
+          "window_closes_at": "2026-12-07T17:00:00Z",
+          "reminder_at": "2026-12-07T14:30:00Z",
+          "can_edit_schedule": true,
+          "can_edit_details": true,
+          "status": "upcoming",
+          "reminder_state": "scheduled"
+        },
+        {
+          "day": "2026-12-09",
+          "start": "2026-12-09T15:00:00Z",
+          "window_closes_at": "2026-12-09T17:00:00Z",
+          "reminder_at": "2026-12-09T14:30:00Z",
+          "can_edit_schedule": true,
+          "can_edit_details": true,
+          "status": "upcoming",
+          "reminder_state": "scheduled"
+        },
+        {
+          "day": "2026-12-11",
+          "start": "2026-12-11T15:00:00Z",
+          "window_closes_at": "2026-12-11T17:00:00Z",
+          "reminder_at": "2026-12-11T14:30:00Z",
+          "can_edit_schedule": true,
+          "can_edit_details": true,
+          "status": "upcoming",
+          "reminder_state": "scheduled"
+        }
+      ],
+      "series_until": null,
+      "validate": {}
+    }
+  },
+  {
+    "name": "split old",
+    "event": {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "date": "2026-12-01",
+      "time": "22:00",
+      "all_day": false,
+      "timezone": "Asia/Ho_Chi_Minh",
+      "duration_min": 10,
+      "category": "sports",
+      "color": "lime",
+      "script": {
+        "kind": "free"
+      },
+      "note": "",
+      "recurrence": {
+        "kind": "daily",
+        "days": [],
+        "end": {
+          "kind": "until",
+          "until": "2026-12-01"
+        }
+      },
+      "schedule_set_at": "2026-11-29T00:00:00Z",
+      "details_edited_at": null
+    },
+    "now": "2026-11-30T00:00:00Z",
+    "range": {
+      "from": "2026-12-01",
+      "to": "2026-12-03"
+    },
+    "expect": {
+      "occurrences": [
+        {
+          "day": "2026-12-01",
+          "start": "2026-12-01T15:00:00Z",
+          "window_closes_at": "2026-12-01T17:00:00Z",
+          "reminder_at": "2026-12-01T14:30:00Z",
+          "can_edit_schedule": true,
+          "can_edit_details": true,
+          "status": "upcoming",
+          "reminder_state": "scheduled"
+        }
+      ],
+      "series_until": "2026-12-01",
+      "validate": {}
+    }
+  },
+  {
+    "name": "split new",
+    "event": {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "date": "2026-12-02",
+      "time": "22:00",
+      "all_day": false,
+      "timezone": "Asia/Ho_Chi_Minh",
+      "duration_min": 10,
+      "category": "sports",
+      "color": "lime",
+      "script": {
+        "kind": "free"
+      },
+      "note": "",
+      "recurrence": {
+        "kind": "daily",
+        "days": [],
+        "end": {
+          "kind": "count",
+          "count": 2
+        }
+      },
+      "schedule_set_at": "2026-11-29T00:00:00Z",
+      "details_edited_at": null
+    },
+    "now": "2026-11-30T00:00:00Z",
+    "range": {
+      "from": "2026-12-02",
+      "to": "2026-12-04"
+    },
+    "expect": {
+      "occurrences": [
+        {
+          "day": "2026-12-02",
+          "start": "2026-12-02T15:00:00Z",
+          "window_closes_at": "2026-12-02T17:00:00Z",
+          "reminder_at": "2026-12-02T14:30:00Z",
+          "can_edit_schedule": true,
+          "can_edit_details": true,
+          "status": "upcoming",
+          "reminder_state": "scheduled"
+        },
+        {
+          "day": "2026-12-03",
+          "start": "2026-12-03T15:00:00Z",
+          "window_closes_at": "2026-12-03T17:00:00Z",
+          "reminder_at": "2026-12-03T14:30:00Z",
+          "can_edit_schedule": true,
+          "can_edit_details": true,
+          "status": "upcoming",
+          "reminder_state": "scheduled"
+        }
+      ],
+      "series_until": "2026-12-03",
+      "validate": {},
+      "remaining_count": {
+        "day": "2026-12-02",
+        "value": 2
+      }
+    }
+  },
+  {
+    "name": "all day today",
+    "event": {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "date": "2026-12-01",
+      "time": null,
+      "all_day": true,
+      "timezone": "Asia/Ho_Chi_Minh",
+      "duration_min": 10,
+      "category": "sports",
+      "color": "lime",
+      "script": {
+        "kind": "free"
+      },
+      "note": "",
+      "recurrence": {
+        "kind": "none",
+        "days": [],
+        "end": {
+          "kind": "never"
+        }
+      },
+      "schedule_set_at": "2026-11-29T00:00:00Z",
+      "details_edited_at": null
+    },
+    "now": "2026-12-01T00:00:00Z",
+    "range": {
+      "from": "2026-12-01",
+      "to": "2026-12-01"
+    },
+    "expect": {
+      "occurrences": [
+        {
+          "day": "2026-12-01",
+          "start": "2026-11-30T17:00:00Z",
+          "window_closes_at": "2026-12-01T17:00:00Z",
+          "reminder_at": "2026-12-01T01:00:00Z",
+          "can_edit_schedule": false,
+          "can_edit_details": false,
+          "status": "active",
+          "reminder_state": "scheduled"
+        }
+      ],
+      "series_until": "2026-12-01",
+      "validate": {
+        "start": "all_day_today"
+      }
+    }
+  },
+  {
+    "name": "one minute before midnight",
+    "event": {
+      "id": "00000000-0000-0000-0000-000000000091",
+      "date": "2026-12-03",
+      "time": "23:59",
+      "all_day": false,
+      "timezone": "Asia/Ho_Chi_Minh",
+      "duration_min": 10,
+      "category": "sports",
+      "color": "lime",
+      "script": {
+        "kind": "free"
+      },
+      "note": "",
+      "recurrence": {
+        "kind": "none",
+        "days": [],
+        "end": {
+          "kind": "never"
+        }
+      },
+      "schedule_set_at": "2026-12-01T00:00:00Z",
+      "details_edited_at": null
+    },
+    "now": "2026-12-03T16:59:30Z",
+    "range": {
+      "from": "2026-12-03",
+      "to": "2026-12-03"
+    },
+    "expect": {
+      "occurrences": [
+        {
+          "day": "2026-12-03",
+          "start": "2026-12-03T16:59:00Z",
+          "window_closes_at": "2026-12-03T17:00:00Z",
+          "reminder_at": "2026-12-03T16:29:00Z",
+          "can_edit_schedule": false,
+          "can_edit_details": false,
+          "status": "active",
+          "reminder_state": "sent"
+        }
+      ],
+      "series_until": "2026-12-03",
+      "validate": {
+        "start": "past"
+      }
+    }
+  },
+  {
+    "name": "ai script needs length",
+    "event": {
+      "id": "00000000-0000-0000-0000-000000000092",
+      "date": "2026-12-10",
+      "time": "10:00",
+      "all_day": false,
+      "timezone": "UTC",
+      "duration_min": null,
+      "category": "sports",
+      "color": "lime",
+      "script": {
+        "kind": "ai"
+      },
+      "note": "",
+      "recurrence": {
+        "kind": "none",
+        "days": [],
+        "end": {
+          "kind": "never"
+        }
+      },
+      "schedule_set_at": "2026-11-29T00:00:00Z",
+      "details_edited_at": null
+    },
+    "now": "2026-11-30T00:00:00Z",
+    "range": {
+      "from": "2026-12-10",
+      "to": "2026-12-10"
+    },
+    "expect": {
+      "occurrences": [
+        {
+          "day": "2026-12-10",
+          "start": "2026-12-10T10:00:00Z",
+          "window_closes_at": "2026-12-10T16:00:00Z",
+          "reminder_at": "2026-12-10T09:30:00Z",
+          "can_edit_schedule": true,
+          "can_edit_details": true,
+          "status": "upcoming",
+          "reminder_state": "scheduled"
+        }
+      ],
+      "series_until": "2026-12-10",
+      "validate": {
+        "duration_min": "ai_needs_length"
+      }
+    }
+  }
+]

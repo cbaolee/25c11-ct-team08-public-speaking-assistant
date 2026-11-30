@@ -1,16 +1,16 @@
-"""Stub for the Part 1 Schedule rules.
-
-This temporary implementation has the ADR-016 signatures. Replace it with the merged
-Part 1 implementation without changing route call sites.
-"""
+"""Schedule rules shared with the web model."""
 
 import re
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-CHECKIN_WINDOW_H = 6
-REMINDER_LEAD_MIN = 30
-ALL_DAY_REMINDER_HOUR = 8
+from src.app.constants import CONSTANTS
+
+CHECKIN_WINDOW_H = CONSTANTS["schedule"]["checkin_window_h"]
+REMINDER_LEAD_MIN = CONSTANTS["schedule"]["reminder_lead_min"]
+ALL_DAY_REMINDER_HOUR = CONSTANTS["schedule"]["all_day_reminder_hour"]
+NOTE_MAX_CHARS = CONSTANTS["schedule"]["note_max_chars"]
+COUNT_MAX = CONSTANTS["schedule"]["count_max"]
 
 
 def _event_dict(event):
@@ -35,6 +35,20 @@ def _occurrence(event, day):
         "start": aware.astimezone(UTC),
         "all_day": event["all_day"],
         "timezone": event["timezone"],
+        **{
+            key: event.get(key)
+            for key in (
+                "duration_min",
+                "category",
+                "color",
+                "note",
+                "script_kind",
+                "script_id",
+                "script_title",
+                "schedule_set_at",
+                "details_edited_at",
+            )
+        },
     }
 
 
@@ -85,7 +99,9 @@ def expand_occurrences(events: list, from_day: date, to_day: date) -> list[dict]
 
 def reminder_at(occ: dict) -> datetime:
     if occ["all_day"]:
-        local = datetime.combine(occ["day"], time(8, 0), tzinfo=ZoneInfo(occ["timezone"]))
+        local = datetime.combine(
+            occ["day"], time(ALL_DAY_REMINDER_HOUR, 0), tzinfo=ZoneInfo(occ["timezone"])
+        )
         return local.astimezone(UTC)
     return occ["start"] - timedelta(minutes=REMINDER_LEAD_MIN)
 
@@ -111,7 +127,12 @@ def window_closes_at(occ: dict) -> datetime:
 
 
 def occurrence_status(occ: dict, checkin: dict | None, now: datetime) -> str:
-    if checkin is not None and checkin.get("done_at") is not None:
+    if (
+        checkin is not None
+        and checkin.get("done_at") is not None
+        and checkin.get("checkin_at") is not None
+        and can_check_in(occ, checkin["checkin_at"])
+    ):
         return "done"
     if now < occ["start"]:
         return "upcoming"
@@ -201,26 +222,44 @@ def validate_event(payload: dict, now: datetime) -> dict[str, str]:
         if payload.get("category") == "any":
             errors["category"] = "ai_needs_category"
     note = payload.get("note", "")
-    if len(note) > 200:
+    # Python counts code points; JavaScript counts UTF-16 units for astral characters.
+    if not isinstance(note, str) or len(note) > NOTE_MAX_CHARS:
         errors["note"] = "too_long"
-    recurrence = payload.get("recurrence") or {}
+    recurrence = payload.get("recurrence")
+    if not isinstance(recurrence, dict):
+        recurrence = {}
+    if not recurrence:
+        errors["recurrence"] = "invalid"
     if recurrence:
         kind = recurrence.get("kind")
         if kind not in {"none", "daily", "weekly", "custom"}:
             errors["recurrence"] = "invalid"
-        if kind == "custom" and not recurrence.get("days"):
+        if kind == "custom" and (
+            not isinstance(recurrence.get("days"), list)
+            or not recurrence["days"]
+            or any(type(day) is not int or not 1 <= day <= 7 for day in recurrence["days"])
+        ):
             errors["days"] = "empty"
-        end = recurrence.get("end") or {}
+        end = recurrence.get("end")
+        if not isinstance(end, dict):
+            end = {}
         if end.get("kind") not in {"never", "until", "count"}:
             errors["recurrence"] = "invalid"
+        # The web form normalizes this before validateEvent; the server must still refuse it
+        # (DB check schedule_events_no_repeat_end).
         if kind == "none" and end.get("kind") != "never":
             errors["recurrence"] = "invalid"
-        if end.get("kind") == "until" and end.get("until") is not None:
-            if end["until"] < start_date:
+        if end.get("kind") == "until":
+            until = end.get("until")
+            if (
+                not isinstance(until, date)
+                or not isinstance(start_date, date)
+                or until < start_date
+            ):
                 errors["until"] = "before_start"
         if end.get("kind") == "count":
             count = end.get("count")
-            if not isinstance(count, int) or isinstance(count, bool) or not 1 <= count <= 99:
+            if not isinstance(count, int) or isinstance(count, bool) or not 1 <= count <= COUNT_MAX:
                 errors["count"] = "invalid"
     return errors
 
@@ -245,4 +284,6 @@ def reminder_state(occ: dict, event, now: datetime) -> str:
         return "skipped"
     if now < at:
         return "scheduled"
+    if row.get("details_edited_at") is not None and row["details_edited_at"] >= at:
+        return "sent_then_edited"
     return "sent"
