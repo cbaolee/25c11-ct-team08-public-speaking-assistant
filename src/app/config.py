@@ -205,6 +205,7 @@ class Settings(BaseSettings):
     )
     app_env: str = "dev"
     schedule_cron_secret: str = ""
+    feedback_discord_webhook_url: str = ""
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""

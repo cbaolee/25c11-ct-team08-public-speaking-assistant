@@ -90,6 +90,7 @@ from src.app.key_pool import KeyPool
 from src.app.rate_limit import SlidingWindowLimiter
 from src.app.routes import auth as auth_routes
 from src.app.routes import baselines, coach, practice
+from src.app.routes import feedback as feedback_routes
 from src.app.routes import profile as profile_routes
 from src.app.routes import schedule as schedule_routes
 from src.app.script_guards import (
@@ -257,6 +258,7 @@ class RevalidatedStaticFiles(StaticFiles):
 app.mount("/static", RevalidatedStaticFiles(directory=WEB_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=WEB_DIR / "templates")
 app.include_router(auth_routes.router)
+app.include_router(feedback_routes.router)
 app.include_router(profile_routes.router)
 app.include_router(schedule_routes.router)
 app.include_router(schedule_routes.cron_router)
@@ -401,7 +403,11 @@ async def web_config() -> dict[str, Any]:
         },
         "coach": {"max_focus_items": CONSTANTS["coach"]["max_focus_items"]},
         "retention": {"insufficient_days": CONSTANTS["retention"]["insufficient_days"]},
-        "feedback": dict(CONSTANTS["feedback"]),
+        "feedback": {
+            key: CONSTANTS["feedback"][key]
+            for key in ("message_min_chars", "message_max_chars", "sends_per_hour",
+                        "send_cooldown_s", "send_timeout_ms")
+        },
         "app_version": APP_VERSION,
         "app_env": settings.app_env,
     }

@@ -302,13 +302,16 @@ save = 5
 insufficient_days = 7
 
 [feedback]
-# Feedback Form and Report Modal. Reports go from the browser straight to the team, not through
-# this server, so these limits are checked on the client only. Provisional values, not measured.
+# Reports go from the browser to POST /api/feedback; the server posts them to the team's
+# Discord webhook (ADR-022). Limits are checked by hit_rate_limit and on the client for a quick answer.
+# Provisional values, not measured.
 message_min_chars = 1     # characters, after trimming spaces
 message_max_chars = 1000  # characters
-sends_per_hour = 5        # reports per user per hour, counted in localStorage by user_id
+sends_per_hour = 5        # reports per user per hour (server: hit_rate_limit; client: localStorage)
 send_cooldown_s = 30      # seconds, shortest gap between two reports
-send_timeout_ms = 15000   # milliseconds to wait for deliverToTeam before showing Try again
+send_timeout_ms = 15000   # milliseconds the client waits for POST /api/feedback before showing Try again
+delivery_timeout_s = 8    # seconds the server waits for Discord; below send_timeout_ms. Provisional
+global_per_minute = 20    # reports per minute for the whole app, to stay under Discord's webhook limit. Provisional
 
 [script_validation]
 # Provisional values, not measured (issue #123, ADR-018). Calibrate in M7.
