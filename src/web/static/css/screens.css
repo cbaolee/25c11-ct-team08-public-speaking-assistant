@@ -89,6 +89,24 @@ table.t th, table.t td { text-align: left; padding: 12px 10px; border-bottom: 1p
 table.t th { font: 600 13px var(--sans); color: var(--muted); }
 table.t td.num { font-variant-numeric: tabular-nums; }
 table.t tr:last-child td { border-bottom: 0; }
+/* Phones: each History row becomes a card. Script and score on top, date and length under them, buttons last.
+   Column headings stay for screen readers only. */
+@media (max-width: 720px) {
+  .hist .tablewrap { position: relative; overflow: visible; }
+  .hist table.t { display: block; min-width: 0; }
+  .hist table.t thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .hist table.t tbody { display: block; }
+  .hist table.t tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "script score" "date dur" "act act"; column-gap: 12px; row-gap: 4px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .hist table.t tr:last-child { border-bottom: 0; }
+  .hist table.t td { display: block; padding: 0; border: 0; }
+  .hist table.t td:nth-child(1) { grid-area: date; color: var(--muted); font-size: 14px; }
+  .hist table.t td:nth-child(2) { grid-area: script; font-weight: 600; overflow-wrap: anywhere; }
+  .hist table.t td:nth-child(3) { grid-area: dur; color: var(--muted); font-size: 14px; text-align: right; }
+  .hist table.t td:nth-child(4) { grid-area: score; font-weight: 700; font-size: 17px; text-align: right; }
+  .hist table.t td:nth-child(4)::after { content: " / 100"; font-weight: 400; font-size: 13px; color: var(--muted); }
+  .hist table.t td:nth-child(5) { grid-area: act; margin-top: 6px; }
+  .hist table.t td:nth-child(5) .row { justify-content: flex-start !important; gap: 8px; }
+}
 
 /* ---------- profile ---------- */
 .kvt { width: 100%; border-collapse: collapse; }
@@ -477,6 +495,8 @@ body:has(#screenScriptStudio.active) main { padding-top: 0; padding-bottom: 0; }
   .prwork.split { grid-template-columns: minmax(0, 1fr); grid-template-areas: "side" "text"; }
   .prwork.split .prbar { position: static; max-height: none; }
 }
+/* Phones: Voice Input is no longer sticky, so the sticky offset must not push it down onto the Script Sheet */
+@media (max-width: 720px) { .prwork.split #pStep2 { top: auto; } }
 
 /* ---------- home ----------
    Hero fills the first screen: greeting, one summary line, one main action. Progress, charts and
@@ -680,6 +700,16 @@ body:has(#screenScriptStudio.active) main { padding-top: 0; padding-bottom: 0; }
 .steps.pill-on li.cur { background: transparent; border-color: transparent; color: #fff; }
 .steps.pill-on li.cur .n { background: #fff; color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .steps::before, .steps li { transition: none; } }
+/* Phones: the three Practice Steps and the three Text Picker tabs each stay on one row */
+@media (max-width: 720px) {
+  .steps { flex-wrap: nowrap; gap: 6px; }
+  .steps li { flex: none; gap: 6px; padding: 4px 10px 4px 4px; font-size: 13px; white-space: nowrap; }
+  .steps button { gap: 6px; }
+  .steps .n { width: 22px; height: 22px; font-size: 12px; }
+  .picker-bar { flex-wrap: wrap; }
+  .picker-bar .seg { display: flex; flex-wrap: nowrap; width: 100%; }
+  .picker-bar .seg button { flex: 1 1 0; min-width: 0; padding: 7px 6px; white-space: nowrap; }
+}
 
 /* Report right column, compact so Key numbers and the score card fit one screen without their own scrollbar */
 .rep-aside > .panel { padding: 16px 18px; }
@@ -807,6 +837,11 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 .saved-list::-webkit-scrollbar-button:single-button:vertical:decrement { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1 7l4-4 4 4' fill='none' stroke='%235B6475' stroke-width='1.6'/%3E%3C/svg%3E"); }
 .saved-list::-webkit-scrollbar-button:single-button:vertical:increment { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1 3l4 4 4-4' fill='none' stroke='%235B6475' stroke-width='1.6'/%3E%3C/svg%3E"); }
 .studio-saved-menu .saved-list { max-height: 55vh; }   /* a quarter taller than before */
+/* Phones: the Saved Menu lines up with Show my scripts (left edge to the Report Flag) and stays below the top bar */
+@media (max-width: 720px) {
+  .studio-saved-menu { left: 0; right: -40px; width: auto; }
+  .studio-saved-menu .saved-list { max-height: 40vh; max-height: 40dvh; }
+}
 
 /* ---------- Script Reader: Edit / Save / Close / menu, edit in place, menu sliding out from the right ---------- */
 .box.reader-box { position: relative; }
@@ -1063,6 +1098,13 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 .hero-guide:hover .hg-hint-long, .hero-guide:focus-visible .hg-hint-long { opacity: 1; transition-delay: .12s; }
 .hero-guide.hg-flown .hg-hint { opacity: 0; transition: none; }
 @media (prefers-reduced-motion: reduce) { .hg-hint { transition: opacity .2s; transform: none; } .hg-hint-txt { transition: none; } }
+/* Phones: the Guide Hint sits at the right edge of the stage, beside the mic, and its bubble opens to the left */
+@media (max-width: 720px) {
+  .hero-guide { left: auto; right: 0; top: 2%; width: 72px; }
+  .hg-hint { left: auto; right: calc(100% + 18px); transform-origin: 100% 100%; }
+  .hg-hint::before { left: auto; right: -12px; border-width: 8px 0 8px 12px; border-color: transparent transparent transparent #162650; }
+  .hg-hint::after { left: auto; right: -8px; border-width: 6px 0 6px 9px; border-color: transparent transparent transparent #FAF7F0; }
+}
 /* closed: only plain paper edges show; open: the Guide picture shows and the cover label turns away */
 .hero-guide:not(:hover):not(:focus-visible):not(.hg-open) .hg-card-shot { opacity: 0; }
 .hg-cover-label { transition: opacity .3s; }
