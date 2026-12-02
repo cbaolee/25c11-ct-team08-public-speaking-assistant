@@ -38,9 +38,9 @@ const W = 1040;   // width the copies are laid out at, then scaled to the stage
 /* narrower layout width for small parts, so they are not drawn tiny */
 const WIDTHS = { 'Your next step': 1040, 'Today\'s practice': 860, 'See a chart as a table': 680, 'Chat with the assistant': 780, 'Topic and length': 860, 'Use your own material': 860,
   'Saved scripts': 600, 'Read with the highlight': 820, 'Record your voice': 640, 'Or upload a file': 640, 'Scoring takes a few seconds': 640, 'See every word': 760,
-  'Plan a session': 600, 'Your week': 1000, 'One day at a time': 640, 'Check in and practise': 860, 'Open your account': 560, 'Settings': 560, 'Report a problem': 1000,
-  'Your script is ready': 780, 'Read and edit': 900, 'Not quite right? Regenerate': 860, 'Pick a reading speed': 640, 'Practise one word': 520,
-  'Look closer at each part': 760, 'Listen again': 760, 'Practise again': 900, 'Reading speed': 560, 'Change your password': 560, 'Delete your account': 560 };
+  'Plan a session': 600, 'Your week': 1000, 'One day at a time': 640, 'Check in and practice': 860, 'Open your account': 560, 'Settings': 560, 'Report a problem': 1000,
+  'Your script is ready': 780, 'Read and edit': 900, 'Not quite right? Regenerate': 860, 'Pick a reading speed': 640, 'Practice one word': 520,
+  'Look closer at each part': 760, 'Listen again': 760, 'Practice again': 900, 'Reading speed': 560, 'Change your password': 560, 'Delete your account': 560 };
 const wrap = (cls, ...kids) => { const d = document.createElement('div'); d.className = cls; kids.filter(Boolean).forEach(k => d.append(k)); return d; };
 const screen = (id, ...kids) => { const d = wrap('screen active', ...kids); d.id = id; return d; };
 const pick = (root, sel) => root.querySelector(sel);
@@ -100,7 +100,7 @@ function typeInto(el, text, ms) {
 
 const FEATURES = [
   { id: 'gHome', name: 'Home', icon: '<path d="M4 11l8-7 8 7M6 10v9h12v-9"/>', line: 'Your progress at a glance.', slides: [
-    { title: 'Your next step', text: 'Home greets you with how often you practised and one button for the area that needs work most.',
+    { title: 'Your next step', text: 'Home greets you with how often you practiced and one button for the area that needs work most.',
       build: r => r.append(heroPicture()),
       steps: [{ at: '.g-spot-main', tap: true, wait: 1400 }, { at: '.g-spot-other', tap: true, wait: 1400 }] },
     { title: 'Today\'s practice', text: 'Sessions planned in Schedule for today show here, with a countdown.',
@@ -143,7 +143,7 @@ const FEATURES = [
       build: r => r.append(screen('screenScriptStudio', wrap('studio', SNAP.composer))),
       reset: r => { pick(r, '#composerFile').innerHTML = ''; },
       steps: [{ at: '#attachBtn', tap: true, run: r => growChip(pick(r, '#composerFile'), 'meetup_notes.pdf'), wait: 2200 }] },
-    { title: 'Your script is ready', text: 'The script comes as a file card. Open it, practise with it, save it, copy it or download it.',
+    { title: 'Your script is ready', text: 'The script comes as a file card. Open it, practice with it, save it, copy it or download it.',
       build: r => { const feed = wrap('chat g-chat', SNAP.scriptBubble); feed.id = 'chatFeed'; r.append(screen('screenScriptStudio', wrap('studio', feed))); },
       steps: [{ at: '.fcard', tap: true, wait: 1300 }, { at: '.bubble button.btn-primary, .bubble [data-a="practice"]', wait: 1200 }, { at: '.bubble [data-a="save"], .bubble button:nth-of-type(2)', wait: 1200 }] },
     { title: 'Read and edit', text: 'The Script Reader shows the whole script. Edit changes its name and text. The menu button has Save, Copy, Download and Practice.',
@@ -199,10 +199,10 @@ const FEATURES = [
         { at: '.ov-card.good', say: 'Strongest: the part you did best.', wait: 2000 },
         { at: '.ov-card.warn', say: 'Improve: the part with the lowest score.', wait: 2000 },
         { at: '.ov-card.focus', say: 'Focus next: one thing to change in your next try.', wait: 2400 }] },
-    { title: 'See every word', text: 'Red: wrong. Amber: almost right. Struck out: missed. Tap a word to practise it again.',
+    { title: 'See every word', text: 'Red: wrong. Amber: almost right. Struck out: missed. Tap a word to practice it again.',
       build: r => r.append(screen('screenReport', SNAP.transcript)),
       steps: [{ at: '.w-wrong', tap: true, wait: 1500 }, { at: '.w-near', tap: true, wait: 1500 }, { at: '.w-missing', wait: 1300 }, { at: '.fillerchip', wait: 1300 }] },
-    { title: 'Practise one word', text: 'Word Coach shows what the app heard. Hear the word, record yourself, and try again. Your score does not change.',
+    { title: 'Practice one word', text: 'Word Coach shows what the app heard. Hear the word, record yourself, and try again. Your score does not change.',
       build: r => r.append(wrap('g-modal g-coach', SNAP.coach)),
       steps: [{ at: '#wordCoach .btn', tap: true, wait: 1300 }, { at: '#wordCoach .btn:nth-of-type(2)', tap: true, wait: 1300 }] },
     { title: 'Key numbers', text: 'Words per minute, pauses, fillers and pitch range, compared with your own baseline.',
