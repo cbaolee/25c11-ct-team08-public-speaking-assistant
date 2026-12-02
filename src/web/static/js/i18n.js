@@ -51,7 +51,7 @@ export const TEXT = {
     ctaFirst: 'Start your first practice', ctaFocus: 'Practice', ctaScript: 'Create a script',
     more: 'Your progress and history', moreNew: 'Your progress will appear below',
     later: 'Your charts and practice history will appear here after your first practice.',
-    progressTitle: 'Your progress', detailsTitle: 'Pace, pitch and clarity',
+    progressTitle: 'Your progress', detailsTitle: 'Pace, pitch and clarity', detailsShow: 'Show the charts', detailsHide: 'Hide the charts',
     cScore: 'Score over time', cActivity: 'Practice minutes (last 14 days)', cWpm: 'Speaking pace (WPM)', cPitch: 'Pitch range (semitones)', cClarity: 'Clarity score',
     capScore: 'Latest {v}. Range {lo} to {hi}.', capActivity: 'Practiced on {days} of the last {n} days. Current streak: {streak}.',
     capWpm: 'Latest {v} WPM. Target 130 to 160.', capPitch: 'Latest {v} st. Below 4 st sounds monotone.', capClarity: 'Latest {v}. Based on what the recogniser heard, not a pronunciation grade.',
