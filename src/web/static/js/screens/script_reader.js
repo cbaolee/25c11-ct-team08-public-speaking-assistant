@@ -408,7 +408,8 @@ export function toggleMenu() {
   const menu = $('#mrMenu'), open = !menu.classList.contains('open');
   menu.classList.toggle('open', open);
   $('#mrMoreButton').setAttribute('aria-expanded', String(open));
-  if (open) { const first = $$('[data-ra]:not([hidden])', menu)[0]; if (first) first.focus(); }
+  // phones: focus without scrolling, or the box jumps to show the menu while it is still sliding in
+  if (open) { const first = $$('[data-ra]:not([hidden])', menu)[0]; if (first) first.focus(matchMedia('(max-width: 720px)').matches ? { preventScroll: true } : undefined); }
 }
 export function closeMenu() {
   $('#mrMenu').classList.remove('open');

@@ -4,7 +4,7 @@
    Behaviour that goes with these rules is in mobile_ui.js. --kb is the on-screen keyboard height. */
 
 /* Elements that exist for phones only */
-.details-fold, .rep-mbar { display: none; }
+.details-fold, .rep-mbar, .studio-saved-btn .ic-scripts { display: none; }
 .dpage[hidden] { display: none; }
 
 @media (max-width: 720px) {
@@ -60,6 +60,41 @@
   .dpage-sub { align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   .dpage-sec .tablewrap, .dpage-sec table { max-width: 100%; }
   .dpage-sec .tablewrap { overflow-x: auto; }
+
+  /* ---- Script Studio ---- */
+  .studio-bar { padding-top: 8px; }
+  #composerFileHint { display: none; }
+  /* Category and Duration: label above, the two lists side by side, each as wide as its longest choice.
+     At the right end, one above the other: the Report Flag, then the scripts icon (Show my scripts).
+     The fold arrow is not used (tap the feed instead). */
+  .composer { padding-left: 12px; padding-right: 12px; }
+  .composer > .row:has(#composerTopic) { display: grid !important; grid-template-columns: max-content max-content minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 0; position: static; }
+  .composer > .row:has(#composerTopic) > label { margin: 0 !important; font-size: 14px; align-self: end; }
+  .composer > .row:has(#composerTopic) > label[for^="composerTopic"] { grid-column: 1; grid-row: 1; }
+  .composer > .row:has(#composerTopic) > label[for^="composerDuration"] { grid-column: 2; grid-row: 1; }
+  .composer > .row:has(#composerTopic) > .csel { width: auto !important; min-width: 0 !important; grid-row: 2; justify-self: start; }
+  .composer > .row:has(#composerTopic) > .csel:has(#composerTopicBtn) { grid-column: 1; }
+  .composer > .row:has(#composerTopic) > .csel:has(#composerDurationBtn) { grid-column: 2; }
+  .composer > .row:has(#composerTopic) .csel-btn { font-size: 13px; padding: 8px; gap: 4px; min-height: 40px; }
+  .composer > .row:has(#composerTopic) > .composer-fold { display: none; }
+  .composer > .row:has(#composerTopic) > .composer-fb { grid-column: 4; grid-row: 1; position: static; width: 32px; height: 32px; }
+  .composer > .row:has(#composerTopic) > .studio-saved { grid-column: 4; grid-row: 2; position: static; margin: 0; }
+  .studio-saved-btn.csel-btn { position: static; width: 32px; height: 32px !important; min-height: 32px !important; padding: 0; justify-content: center; border-radius: 50%; }
+  .studio-saved-btn .v, .studio-saved-btn > svg:not(.ic-scripts) { display: none; }
+  .studio-saved-btn .ic-scripts { display: block; width: 16px; height: 16px; }
+  .studio-saved-btn[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .studio-saved-btn[aria-expanded] .ic-scripts { transform: none !important; transition: none; }   /* the icon never turns */
+  .studio-saved-menu { left: 0; right: 0; width: auto; max-height: 60dvh; overflow-y: auto; }
+
+  /* ---- Script Reader: buttons on the first row, the title under them, the text below ---- */
+  .reader-head { flex-wrap: wrap; row-gap: 10px; }
+  .reader-head h2 { order: 2; flex: 1 1 100%; font-size: 22px; }
+  .reader-tools { order: 1; flex: 1 1 100%; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+  .reader-tools .btn { padding: 0 10px; min-height: 38px; font-size: 14px; }
+  .reader-tools .btn.iconbtn { width: 38px; padding: 0; }
+  .box.reader-box > .row { padding: 0 20px 12px; }
+  .box.reader-box .reader { padding: 8px 20px 24px; font-size: 1.125rem; }
+  .reader-menu { top: 64px; }
 
 }
 

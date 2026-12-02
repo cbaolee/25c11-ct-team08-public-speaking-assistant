@@ -138,7 +138,39 @@ function setupDetailPage() {
     .observe($('#screenReport'), { attributes: true, attributeFilter: ['class'] });
 }
 
+/* ---- 3. Script Studio ---- */
+function fitStudioSelects() {
+  if (!isPhone()) { $$('#screenScriptStudio .composer .csel-btn').forEach(b => { b.style.width = ''; }); return; }
+  ['#composerTopic', '#composerDuration'].forEach(sel => {
+    const native = $(sel), btn = $(sel + 'Btn'), v = btn && $('.v', btn);
+    if (!native || !v || !btn.offsetParent) return;
+    const keep = v.textContent;
+    btn.style.width = 'max-content';
+    let w = 0;
+    [...native.options].forEach(o => { v.textContent = o.textContent; w = Math.max(w, btn.offsetWidth); });
+    v.textContent = keep;
+    btn.style.width = Math.ceil(w) + 'px';
+  });
+}
+function setupStudio() {
+  const feed = $('#chatFeed');
+  if (!feed) return;
+  // A tap on empty space in the feed (not on a bubble, card or button) folds a tall Composer and closes the keyboard
+  feed.addEventListener('click', e => {
+    if (!isPhone() || e.target.closest('.bubble, button, a, input, textarea, .msg-av')) return;
+    const fold = $('#composerFold'), ta = $('#composerInput');
+    if (fold && !fold.hidden && fold.getAttribute('aria-expanded') === 'true') fold.click();
+    if (ta && document.activeElement === ta) ta.blur();
+  });
+  const studio = $('#screenScriptStudio');
+  new MutationObserver(() => { if (studio.classList.contains('active')) requestAnimationFrame(fitStudioSelects); })
+    .observe(studio, { attributes: true, attributeFilter: ['class'] });
+  matchMedia(PHONE_QUERY).addEventListener('change', fitStudioSelects);
+  if (document.fonts) document.fonts.ready.then(fitStudioSelects);
+}
+
 export function setupMobileUi() {
   setupDetailsFold();
   setupDetailPage();
+  setupStudio();
 }
