@@ -47,6 +47,7 @@ import { initHeroMic } from './hero_mic.js';
 import { watchLineNumbers } from './line_numbers.js';
 import { closeUserMenu, onUserButtonClick, setupUserMenuHover } from './top_bar.js';
 import { setupNavDrawer } from './nav_drawer.js';
+import { setupMobileUi } from './mobile_ui.js';
 import { FOCUSABLE, closeModal, focusHeading, openModal, setupPwEyes, setupSelects, toast, usable, withBusy } from './ui.js';
 import { $, $$, clearErr, esc, showErr } from './utils.js';
 
@@ -179,6 +180,7 @@ export function init() {
   setupSelects();
   setupUserMenuHover();
   setupNavDrawer();
+  setupMobileUi();
   $('#userBtn').onclick = onUserButtonClick;
   $('#userMenu').addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
