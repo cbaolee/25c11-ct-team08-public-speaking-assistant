@@ -169,6 +169,31 @@ function setupStudio() {
   if (document.fonts) document.fonts.ready.then(fitStudioSelects);
 }
 
+/* ---- 4. On-screen keyboard ---- */
+const TYPED = 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]), textarea, [contenteditable="true"]';
+function keepFieldVisible() {
+  const el = document.activeElement;
+  if (!isPhone() || !el || !el.matches || !el.matches(TYPED)) return;
+  const vv = window.visualViewport, r = el.getBoundingClientRect();
+  const top = vv ? vv.offsetTop : 0, bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+  if (r.top >= top + 8 && r.bottom <= bottom - 8) return;   // already in sight
+  el.scrollIntoView({ block: r.height > (bottom - top) * .6 ? 'start' : 'center', behavior: calmMotion() ? 'auto' : 'smooth' });
+}
+function setupKeyboard() {
+  const vv = window.visualViewport, root = document.documentElement;
+  const sync = () => {
+    // Space the keyboard takes from the bottom of the layout viewport (0 where the browser already shrinks the page for it)
+    const kb = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
+    const on = isPhone() && kb > 80;
+    root.style.setProperty('--kb', on ? kb + 'px' : '0px');
+    document.body.classList.toggle('kb-open', on || (isPhone() && !!document.activeElement && !!document.activeElement.matches && document.activeElement.matches(TYPED)));
+  };
+  if (vv) { vv.addEventListener('resize', () => { sync(); setTimeout(keepFieldVisible, 60); }); vv.addEventListener('scroll', sync); }
+  document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches(TYPED)) { sync(); setTimeout(keepFieldVisible, 320); } });
+  document.addEventListener('focusout', () => setTimeout(sync, 0));
+  sync();
+}
+
 /* ---- 5. Practice › Mine: the fold arrow sits in the "x / 10 saved" row; picking or editing a script folds the list ---- */
 function placeMineFold() {
   const fold = $('#mineFold'), left = $('#pStep1Go .use-left'), side = $('.mine-side');
@@ -318,6 +343,7 @@ export function setupMobileUi() {
   setupDetailsFold();
   setupDetailPage();
   setupStudio();
+  setupKeyboard();
   setupMineFold();
   setupRecFloat();
   setupEvalDock();

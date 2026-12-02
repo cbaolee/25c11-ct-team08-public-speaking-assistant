@@ -159,6 +159,14 @@
   #fbModal .fb-ctx { display: none; }
   #fbModal .fb-meta { justify-content: flex-end; }
 
+  /* ---- On-screen keyboard: dialogs and the Script Studio end above it ---- */
+  .mbg { padding-bottom: calc(16px + var(--kb, 0px)); }
+  .mbg .box:not(.reader-box):not(.settings-box) { max-height: calc(100dvh - 32px - var(--kb, 0px)); overflow-y: auto; }
+  /* Settings: a fixed box that never scrolls itself (only its panes do), so moving to a sub-screen cannot shift it */
+  .box.settings-box { height: min(600px, calc(100dvh - 32px - var(--kb, 0px))); overflow: hidden; overflow: clip; }
+  .box.reader-box { height: calc(100dvh - 32px - var(--kb, 0px)); max-height: none; }
+  #screenScriptStudio .studio { height: calc(100dvh - var(--hh, 61px) - var(--kb, 0px)); }
+  .dpage { bottom: var(--kb, 0px); }
 }
 
 @media (max-width: 720px) and (prefers-reduced-motion: reduce) {
