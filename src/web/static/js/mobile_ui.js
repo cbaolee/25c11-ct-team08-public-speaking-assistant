@@ -169,8 +169,118 @@ function setupStudio() {
   if (document.fonts) document.fonts.ready.then(fitStudioSelects);
 }
 
+/* ---- 5. Practice › Mine: the fold arrow sits in the "x / 10 saved" row; picking or editing a script folds the list ---- */
+function placeMineFold() {
+  const fold = $('#mineFold'), left = $('#pStep1Go .use-left'), side = $('.mine-side');
+  if (!fold || !left || !side) return;
+  if (isPhone()) { if (fold.parentElement !== left) left.prepend(fold); }
+  else if (fold.parentElement !== side) side.prepend(fold);
+}
+function setupMineFold() {
+  placeMineFold();
+  matchMedia(PHONE_QUERY).addEventListener('change', placeMineFold);
+  const list = $('#mineList');
+  if (!list) return;
+  list.addEventListener('click', e => {
+    if (!isPhone() || !e.target.closest('[data-act="open"], [data-act="edit"]')) return;
+    if (!$('#pickerMinePane').classList.contains('list-folded')) $('#mineFold').click();
+    setTimeout(() => $('.mine-view').scrollIntoView({ block: 'start', behavior: calmMotion() ? 'auto' : 'smooth' }), calmMotion() ? 0 : 600);
+  });
+}
+
+/* ---- 6. Floating controls (Rec Float, Eval Dock): drag with a finger, let go and they move to the nearest screen edge ---- */
+const EDGE_GAP = 10, DRAG_START_PX = 6, TUCK_PX = 14;   // TUCK_PX: a finger this close to a side edge tucks the Eval Dock away
+function clampToScreen(el, x, y) {
+  const top = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hh')) || 61) + EDGE_GAP;
+  return [Math.min(Math.max(EDGE_GAP, x), window.innerWidth - el.offsetWidth - EDGE_GAP), Math.min(Math.max(top, y), window.innerHeight - el.offsetHeight - EDGE_GAP)];
+}
+/* Moves the element to the nearest of the four edges, keeping the other coordinate */
+function snapToEdge(el, store, sidesOnly = false) {
+  const r = el.getBoundingClientRect(), hh = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hh')) || 61);
+  const d = { left: r.left, right: window.innerWidth - r.right, top: r.top - hh, bottom: window.innerHeight - r.bottom };
+  const edge = Object.keys(d).filter(k => !sidesOnly || k === 'left' || k === 'right').reduce((m, k) => (d[k] < d[m] ? k : m), 'right');
+  let x = r.left, y = r.top;
+  if (edge === 'left') x = 0; else if (edge === 'right') x = window.innerWidth; else if (edge === 'top') y = 0; else y = window.innerHeight;
+  [x, y] = clampToScreen(el, x, y);
+  el.classList.add('snap');
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+  el.dataset.edge = edge;
+  setTimeout(() => el.classList.remove('snap'), 300);
+  try { localStorage.setItem(store, JSON.stringify({ x: x / window.innerWidth, y: y / window.innerHeight })); } catch { /* storage off: position is not kept */ }
+}
+function placeFloating(el, store, fallback) {
+  let pos = null;
+  try { pos = JSON.parse(localStorage.getItem(store) || 'null'); } catch { pos = null; }
+  const [x, y] = clampToScreen(el, pos ? pos.x * window.innerWidth : fallback[0](el), pos ? pos.y * window.innerHeight : fallback[1](el));
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+}
+/* onDrop(overshoot): overshoot is how far the finger went past a screen edge (used to tuck the Eval Dock away) */
+function makeDraggable(el, store, onDrop) {
+  let start = null, moved = false;
+  el.addEventListener('pointerdown', e => {
+    if (!isPhone() || e.button > 0) return;
+    const r = el.getBoundingClientRect();
+    start = { x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId };
+    moved = false;
+  });
+  el.addEventListener('pointermove', e => {
+    if (!start || e.pointerId !== start.id) return;
+    if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < DRAG_START_PX) return;
+    if (!moved) { moved = true; try { el.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ } el.classList.add('dragging'); }
+    const [x, y] = clampToScreen(el, e.clientX - start.dx, e.clientY - start.dy);
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+    e.preventDefault();
+  });
+  const end = e => {
+    if (!start || e.pointerId !== start.id) return;
+    start = null;
+    if (!moved) return;
+    el.classList.remove('dragging');
+    const over = Math.max(-e.clientX, e.clientX - window.innerWidth, 0) + Math.max(0, TUCK_PX - Math.min(e.clientX, window.innerWidth - e.clientX));
+    snapToEdge(el, store);
+    if (onDrop) onDrop(over);
+    // the click that follows a drag is not a tap
+    el.addEventListener('click', ev => { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true });
+    setTimeout(() => { moved = false; }, 0);
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+}
+
+/* Rec Float: shown on phones while recording; mirrors the timer, Pause/Resume and Stop of Voice Input */
+function syncRecFloat() {
+  const f = $('#recFloat'), pause = $('#recPause');
+  if (!f || !pause) return;
+  const on = isPhone() && !pause.hidden && $('#screenPractice').classList.contains('active');
+  if (on && f.hidden) {
+    f.hidden = false;
+    placeFloating(f, 'psa.recFloat.v1', [el => window.innerWidth - el.offsetWidth, el => window.innerHeight * 0.55]);
+  } else if (!on) f.hidden = true;
+  $('#recFloatTime').textContent = $('#recTimer').textContent;
+  const paused = /resume/i.test(pause.textContent);
+  f.classList.toggle('paused', paused);
+  $('#recFloatPause').innerHTML = paused ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+  $('#recFloatPause').setAttribute('aria-label', T(paused ? 'practice.resume' : 'practice.pause'));
+}
+function setupRecFloat() {
+  const f = $('#recFloat');
+  if (!f) return;
+  makeDraggable(f, 'psa.recFloat.v1');
+  $('#recFloatPause').addEventListener('click', () => $('#recPause').click());
+  $('#recFloatStop').addEventListener('click', () => $('#recBtn').click());
+  const watch = new MutationObserver(syncRecFloat);
+  watch.observe($('#recTimer'), { childList: true, characterData: true, subtree: true });
+  watch.observe($('#recPause'), { attributes: true, childList: true, subtree: true });
+  watch.observe($('#screenPractice'), { attributes: true, attributeFilter: ['class'] });
+  matchMedia(PHONE_QUERY).addEventListener('change', syncRecFloat);
+  window.addEventListener('resize', () => { if (!f.hidden) snapToEdge(f, 'psa.recFloat.v1'); });
+}
+
 export function setupMobileUi() {
   setupDetailsFold();
   setupDetailPage();
   setupStudio();
+  setupMineFold();
+  setupRecFloat();
 }

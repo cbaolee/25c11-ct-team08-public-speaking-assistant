@@ -4,7 +4,7 @@
    Behaviour that goes with these rules is in mobile_ui.js. --kb is the on-screen keyboard height. */
 
 /* Elements that exist for phones only */
-.details-fold, .rep-mbar, .studio-saved-btn .ic-scripts { display: none; }
+.details-fold, .rep-mbar, .studio-saved-btn .ic-scripts, .rec-float { display: none; }
 .dpage[hidden] { display: none; }
 
 @media (max-width: 720px) {
@@ -100,6 +100,42 @@
   .nav { bottom: auto; width: max-content; max-width: 84vw; height: auto; padding: 8px; border-bottom: 1px solid var(--line-strong); border-radius: 0 0 var(--r-panel) 0; }
   .nav button { min-height: 46px; padding: 0 20px 0 14px; }
 
+  /* ---- Practice ---- */
+  /* Text Picker tabs and the Report Flag share one row; Make a script is left out */
+  .picker-bar { flex-wrap: nowrap; align-items: center; gap: 8px; }
+  .picker-bar .seg { flex: 1 1 auto; width: auto; min-width: 0; }
+  #goScript { display: none; }
+  /* Mine: the fold arrow, "x / 10 saved" and Use this script share one row (mobile_ui.js moves the arrow here) */
+  #pStep1Go { flex-wrap: nowrap; align-items: center; gap: 8px; }
+  #pStep1Go .use-left { flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-width: 0; }
+  #practicePanel { padding-left: 14px; padding-right: 14px; }
+  #pStep1Go, #pStep1Go .use-left { gap: 6px; }
+  #pStep1Go #mineCount { white-space: nowrap; font-size: 12px; padding: 3px 8px; }
+  #pStep1Go #useScript { flex: none; margin-left: auto; margin-right: 0; white-space: nowrap; padding-left: 12px; padding-right: 12px; font-size: 14px; }
+  #pStep1Go .mine-fold { flex: none; }
+  #pStep1:has(#pickerMinePane[hidden]) #pStep1Go .mine-fold { display: none; }
+  #pStep1Go .mine-fold svg { transform: rotate(90deg); transition: transform .3s; }
+  #pStep1Go .mine-fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+  /* Folding: the list slides out to the left, then the text moves up into its place */
+  .mine-side { max-height: 62vh; transition: max-height .35s cubic-bezier(.4, 0, .2, 1) .25s, margin .35s .25s; }
+  #mineList { max-height: 62vh; overflow-y: auto; }
+  .mine-pane.list-folded { row-gap: 0; }
+  .mine-pane.list-folded .mine-side { max-height: 0; overflow: hidden; margin: 0; }
+  .list-folded #mineList, .list-folded #mineEmpty { transform: translateX(-110%); }
+
+  /* Rec Float: the recording controls float at a screen edge while recording */
+  .rec-float { position: fixed; z-index: 70; display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-pop); touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+  .rec-float[hidden] { display: none; }
+  .rec-float.dragging { cursor: grabbing; opacity: .92; }
+  .rec-float.snap { transition: left .25s cubic-bezier(.2, .7, .3, 1), top .25s cubic-bezier(.2, .7, .3, 1), width .3s; }
+  .rec-float-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--record); animation: recBlink 1.2s infinite; }
+  .rec-float.paused .rec-float-dot { animation: none; opacity: .4; }
+  .rec-float-time { font: 600 15px var(--sans); font-variant-numeric: tabular-nums; color: var(--ink); min-width: 44px; text-align: center; }
+  .rec-float button { width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: var(--accent-soft); color: var(--accent); cursor: pointer; }
+  .rec-float button svg { width: 18px; height: 18px; fill: currentColor; }
+  #recFloatStop { background: var(--record); color: #fff; }
+
   /* ---- Schedule: no intro line; Month / Week at the top left, level with the Report Flag ---- */
   #screenSchedule > .head > .sub { display: none; }
   #screenSchedule .sch-toolbar { grid-template-columns: minmax(0, 1fr) auto; justify-items: stretch; align-items: center; }
@@ -114,5 +150,8 @@
 }
 
 @media (max-width: 720px) and (prefers-reduced-motion: reduce) {
-  .dpage, #homeDetails, #homeDetails.folded, .details-fold svg { transition: none; }
+  .dpage, #homeDetails, #homeDetails.folded, .details-fold svg, .mine-side, .rec-float.snap { transition: none; }
+  .rec-float-dot { animation: none; }
 }
+
+@keyframes recBlink { 50% { opacity: .3; } }

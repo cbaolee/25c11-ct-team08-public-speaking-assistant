@@ -670,6 +670,7 @@ export function followTick(s) {
   f.segs.forEach((g, i) => { if (s >= g.start) idx = i; });
   if (idx !== f.idx) { f.idx = idx; paintFollow(); }
 }
+const FOLLOW_AT = () => (matchMedia('(max-width: 720px)').matches ? 1 / 3 : 1 / 2);   // where the bold sentence is kept on screen
 export function paintFollow() {
   const f = S.follow, sh = $('#sheet');
   if (!f || !sh) return;
@@ -682,7 +683,7 @@ export function paintFollow() {
     // the whole page scrolls so the middle of the bold sentence sits in the middle of the visible
     // area (the screen below the header)
     const hh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hh')) || 64;
-    const mid = hh + (window.innerHeight - hh) / 2;
+    const mid = hh + (window.innerHeight - hh) * FOLLOW_AT();   // phones: a third of the way down, else the middle
     const want = window.scrollY + r.top + r.height / 2 - mid;
     // A text that fits the screen stays as it is (no extra room, no scrolling). A longer one gets just
     // enough room under it, added only when needed, for the last sentences to reach the middle too.
@@ -699,7 +700,7 @@ export function paintFollow() {
     glideScroll(window, Math.min(max, Math.max(0, want)));
   } else {
     const box = sh.getBoundingClientRect();
-    const target = sh.scrollTop + (r.top - box.top) + r.height / 2 - sh.clientHeight / 2;
+    const target = sh.scrollTop + (r.top - box.top) + r.height / 2 - sh.clientHeight * FOLLOW_AT();
     glideScroll(sh, Math.min(sh.scrollHeight - sh.clientHeight, Math.max(0, target)));
   }
 }

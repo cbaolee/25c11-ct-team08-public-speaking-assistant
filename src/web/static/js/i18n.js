@@ -188,7 +188,7 @@ export const TEXT = {
     voiceTitle: 'Your voice', tabRec: 'Record', tabUp: 'Upload',
     useScript: 'Use this script',
     followWpmLabel: 'Highlight speed (follow-along only, not scored)', followWpmVal: '{n} words per minute', followWpmShort: '{n} wpm',
-    start: 'Start recording', stop: 'Stop recording', pause: 'Pause', resume: 'Resume', pausedNote: 'Paused. Press Resume to go on with the same recording.', discard: 'Discard',
+    start: 'Start recording', stop: 'Stop recording', pause: 'Pause', resume: 'Resume', recControls: 'Recording controls', pausedNote: 'Paused. Press Resume to go on with the same recording.', discard: 'Discard',
     recording: 'Recording...',
     recordingFollow: 'Recording... Read the text aloud. The highlight follows along.',
     dropText: 'Choose an audio file (mp3, wav, webm, m4a)', errAudio: 'That is not an audio file.',
