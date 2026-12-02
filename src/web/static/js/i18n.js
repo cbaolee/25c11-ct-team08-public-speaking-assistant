@@ -443,7 +443,7 @@ export const TEXT = {
     wrongT: 'wrong word', nearT: 'close match', missT: 'skipped'
   },
   part: {
-    view: 'View details', title: 'Score details', tabsLabel: 'Score parts', weight: 'Weight in the overall score: {w}',
+    view: 'View details', title: 'Score details', toc: 'Contents', tabsLabel: 'Score parts', weight: 'Weight in the overall score: {w}',
     band_good: 'Strong', band_mid: 'Fair', band_low: 'Needs work',
     assess: 'Assessment', measured: 'What we measured', suggest: 'Suggestions', review: 'Words to review',
     reviewHint: 'Click a word to hear it in the recording.', more: '+{n} more', nothing: 'Nothing to fix here. Keep practicing to confirm it.',

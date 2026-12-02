@@ -376,6 +376,7 @@
 <!-- REPORT -->
 <section class="screen" id="screenReport" aria-labelledby="repH">
   <button class="btn btn-ghost btn-sm back" type="button" data-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span data-t="common.back"></span></button>
+  <div class="rep-mbar"><button class="btn btn-sm" type="button" data-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span data-t="common.back"></span></button><button class="btn btn-primary btn-sm" type="button" data-go="practice" data-t="report.again"></button></div>
   <div class="head">
     <div><h1 id="repH" data-t="report.title"></h1><p class="sub" id="repMeta"></p></div>
     <div class="row" id="repHeadActions" hidden><button class="btn btn-primary" type="button" data-go="practice" data-t="report.again"></button><button class="btn" type="button" data-go="home" data-scroll="histSection" data-t="report.history"></button></div>
@@ -796,6 +797,17 @@
   <p class="note" style="margin-top:12px" data-t="gate.note"></p>
   <div class="actions"><button class="btn btn-danger" type="button" id="baselineGateLogout" data-t="gate.logout"></button><button class="btn" type="button" id="baselineGatePause" hidden></button><button class="btn btn-primary" type="button" id="baselineGateAgree"></button></div>
 </div></div>
+
+<!-- Detail Page (phones only): View details opens the score details as a page sliding in from the right -->
+<div class="dpage" id="detailPage" role="dialog" aria-modal="true" aria-labelledby="detailPageTitle" hidden>
+  <div class="dpage-bar">
+    <button class="btn btn-sm" type="button" id="detailBack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span data-t="common.back"></span></button>
+    <button class="btn iconbtn dpage-toc-btn" type="button" id="detailTocButton" aria-expanded="false" aria-controls="detailToc" data-t-aria="part.toc" data-t-title="part.toc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <nav class="dpage-toc" id="detailToc" hidden></nav>
+  </div>
+  <h2 class="sr-only" id="detailPageTitle" data-t="part.title"></h2>
+  <div class="dpage-body" id="detailBody"></div>
+</div>
 
 <div class="mbg" id="componentDetail" role="dialog" aria-modal="true" aria-labelledby="mpartTitle"><div class="box wide">
   <h2 id="mpartTitle" data-t="part.title"></h2>
