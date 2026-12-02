@@ -10,7 +10,7 @@ export const TEXT = {
   common: { skip: 'Skip to content', back: 'Back', cancel: 'Cancel', save: 'Save', done: 'Done', close: 'Close', play: 'Play', pause: 'Pause', delete: 'Delete', na: 'N/A' },
   /* Same slugs and labels as CATEGORY_SLUG_MAP (src/text_processing/contracts.py) and data/templates/<slug>/ */
   topics: { cinematography: 'Cinematography', gender_studies: 'Gender Studies', information_technology: 'Information Technology', learning_experiences: 'Learning Experiences', sports: 'Sports', wildlife: 'Wildlife' },
-  nav: { label: 'Main', home: 'Home', script: 'Script', practice: 'Practice', schedule: 'Schedule' },
+  nav: { label: 'Main', open: 'Menu', home: 'Home', script: 'Script', practice: 'Practice', schedule: 'Schedule' },
   top: { login: 'Log in', signup: 'Sign up', profile: 'Profile', guide: 'Guide', settings: 'Settings', logout: 'Log out' },
 
   landing: {
