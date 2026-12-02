@@ -1,0 +1,208 @@
+/* ---------- Guide screen (demo) ---------- */
+.g-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: start; }
+.g-toc { position: sticky; top: calc(var(--hh) + 20px); display: flex; flex-direction: column; gap: 2px; padding: 10px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: var(--r-panel); backdrop-filter: blur(8px); }
+.g-toc a { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; color: rgba(255,255,255,.78); font: 600 14px var(--sans); text-decoration: none; transition: background .2s, color .2s; }
+.g-toc a:hover { background: rgba(255,255,255,.08); color: #fff; }
+.g-toc a.on { background: rgba(255,255,255,.14); color: #fff; }
+.g-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: rgba(255,255,255,.14); font-size: 12px; flex: none; }
+.g-toc a.on .g-n { background: var(--accent); }
+/* Guide TOC: big headings sit at the left edge, the parts of "How to use this app" are indented a little */
+.g-toc a.g-toc-top { font-weight: 700; }
+.g-toc a.g-toc-sub { margin-left: 14px; font-weight: 500; }
+.g-toc-fb { margin-top: 6px; border-top: 1px solid rgba(255,255,255,.12); border-radius: 0 0 8px 8px !important; padding-top: 13px !important; }
+.g-body, .g-features { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.g-kicker { font: 700 12px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+
+/* one feature: short header, then the carousel of pages */
+.g-feat { padding: 22px 22px 16px; }
+.g-feat-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.g-feat-head h2 { font-family: var(--serif); font-size: 26px; font-weight: 600; line-height: 1.15; }
+.g-feat-head .note { margin-top: 2px; }
+.g-ico { width: 42px; height: 42px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: none; }
+.g-ico svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.g-count { margin-left: auto; font: 600 13px var(--sans); color: var(--muted); padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--r-pill); }
+
+.g-car { position: relative; border-radius: var(--r-panel); outline: none; }
+.g-car:focus-visible { box-shadow: 0 0 0 3px var(--accent-line); }
+.g-viewport { overflow: hidden; border-radius: var(--r-panel); touch-action: pan-y; }
+.g-track { display: flex; transition: transform .6s cubic-bezier(.65, 0, .35, 1); will-change: transform; }
+@media (prefers-reduced-motion: reduce) { .g-track { transition: none; } }
+.g-slide { flex: 0 0 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 260px; background: linear-gradient(160deg, #0B1020, #16213D); border-radius: var(--r-panel); overflow: hidden; }
+.g-stage { position: relative; height: 420px; overflow: hidden; user-select: none; }
+.g-stage::before { content: ""; position: absolute; inset: 0; background: radial-gradient(60% 70% at 50% 40%, rgba(29,78,216,.35), transparent 70%); pointer-events: none; }
+.g-fit { position: absolute; left: 0; top: 18px; }
+.g-cap { padding: 28px 24px; color: #fff; display: flex; flex-direction: column; justify-content: center; border-left: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.03); }
+.g-cap h3 { font: 600 24px/1.2 var(--serif); margin-bottom: 10px; color: #fff; }
+.g-cap p { font-size: 15px; line-height: 1.55; color: rgba(255,255,255,.78); }
+/* the line for the part the finger points at (steps with say, guide.js) */
+.g-cap .g-say { margin-top: 14px; min-height: 4.65em; padding-left: 12px; border-left: 3px solid #F59E0B; color: #fff; font-weight: 500; }
+.g-cap .g-say:empty { visibility: hidden; }
+
+/* the finger that shows where to tap */
+.g-finger { position: absolute; left: 0; top: 0; width: 40px; height: 40px; z-index: 3; pointer-events: none; opacity: 0; transition: transform .75s cubic-bezier(.65, 0, .35, 1), opacity .3s; filter: drop-shadow(0 4px 10px rgba(0,0,0,.45)); }
+.g-finger.on { opacity: 1; }
+.g-finger svg { width: 40px; height: 40px; fill: #fff; stroke: #1B2433; stroke-width: 1.4; stroke-linejoin: round; transform: translate(-12px, -4px); }
+.g-finger::after { content: ""; position: absolute; left: -10px; top: -12px; width: 24px; height: 24px; border-radius: 50%; border: 3px solid #F59E0B; opacity: 0; }
+.g-finger.tap svg { animation: gPress .35s ease; }
+.g-finger.tap::after { animation: gRipple .6s ease-out; }
+@keyframes gPress { 50% { transform: translate(-12px, -4px) scale(.86); } }
+@keyframes gRipple { from { opacity: 1; transform: scale(.4); } to { opacity: 0; transform: scale(2.2); } }
+
+/* arrows and slider bar: shown while the pointer is over the guide */
+/* Pager under each slide: < dots >, the gap between the arrows is --g-pager-gap */
+.g-pager { --g-pager-gap: 350px; position: relative; display: flex; justify-content: center; align-items: center; min-height: 40px; margin-top: 12px; }
+.g-pager .g-dots { margin-top: 0; }
+.g-arrow { position: absolute; top: 50%; width: 36px; height: 36px; margin-top: -18px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); display: grid; place-items: center; cursor: pointer; transition: opacity .25s, background .2s, color .2s, transform .2s; }
+.g-pager .g-arrow svg { display: block; flex: none; width: 16px; min-width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }   /* same chevron as the Composer's selects (.csel-btn svg) */
+.g-arrow.prev { right: calc(50% + var(--g-pager-gap) / 2); } .g-arrow.next { left: calc(50% + var(--g-pager-gap) / 2); }
+@media (max-width: 420px) { .g-pager { --g-pager-gap: calc(100% - 96px); } }
+.g-arrow:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; transform: scale(1.06); }
+.g-arrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.g-arrow:disabled { opacity: .35; cursor: default; }
+.g-bar { position: absolute; left: 24px; right: 284px; bottom: 12px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.14); z-index: 4; cursor: pointer; opacity: 0; transform: translateY(6px); transition: opacity .25s, transform .25s, height .2s; touch-action: none; }
+.g-car:hover .g-bar { opacity: 1; transform: none; }
+.g-bar:hover { height: 10px; }
+.g-thumb { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: #fff; transition: left .6s cubic-bezier(.65, 0, .35, 1); cursor: grab; }
+.g-bar:active .g-thumb { cursor: grabbing; transition: left .15s; }
+
+/* dots under each carousel */
+.g-dots { display: flex; justify-content: center; gap: 4px; margin-top: 12px; }
+.g-dots button { border: 0; background: none; padding: 6px 3px; cursor: pointer; }
+.g-dots span { display: block; width: 8px; height: 8px; border-radius: 4px; background: var(--line-strong); transition: width .35s cubic-bezier(.65, 0, .35, 1), background .25s; }
+.g-dots button:hover span { background: var(--muted); }
+.g-dots button[aria-selected="true"] span { width: 26px; background: var(--accent); }
+.g-dots button:focus-visible { outline: 2px solid var(--accent); border-radius: 6px; }
+
+/* team + feedback */
+.g-team { padding: 28px; }
+.g-team h2 { font-family: var(--serif); font-size: 24px; font-weight: 600; line-height: 1.2; margin-bottom: 8px; }
+.fb-form { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; max-width: 680px; }
+.fb-form label { font: 600 14px var(--sans); margin-top: 4px; }
+.fb-form textarea { min-height: 130px; resize: vertical; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); font: 400 15px/1.5 var(--sans); color: var(--ink); background: var(--surface); }
+.fb-form textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.fb-form textarea[aria-invalid="true"] { border-color: var(--bad); }
+.fb-meta { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); }
+.fb-ctx { display: inline-flex; gap: 4px; align-items: center; }
+.fb-ctx::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.fb-count { font-variant-numeric: tabular-nums; }
+.fb-submit { margin-top: 6px; }
+#fbModal .box { max-width: 520px; }
+#fbModal .fb-form { margin-top: 12px; }
+#fbModal .fb-form label.fb-attach { display: flex; align-items: center; gap: 8px; font: 400 14px var(--sans); margin-top: 0; }
+#fbModal .fb-attach[hidden] { display: none; }
+/* Send button while the report is on its way: locked, with a small spinner before the text */
+.fb-form button.is-loading { display: inline-flex; align-items: center; gap: 8px; cursor: progress; }
+.fb-form button.is-loading::before { content: ''; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: fb-spin .8s linear infinite; }
+@keyframes fb-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .fb-form button.is-loading::before { animation-duration: 2.4s; } }
+
+/* Feedback Button: the small flag in the corner (right of Delete all) */
+.fb-actions, .composer .saved-head, .composer .saved-head .fb-actions { gap: 8px; align-items: center; flex-wrap: nowrap; }   /* .composer .row ends rows at the bottom; the Saved Menu head stays centred */
+.fb-btn { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; transition: color .15s, border-color .15s, background .15s, transform .15s; }
+.fb-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.fb-btn:hover { color: var(--bad); border-color: var(--bad); background: var(--bad-soft); transform: rotate(-8deg); }
+.fb-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Report Flag in the top right corner of a Home box (guide.js addFlag) */
+.has-fb-corner { position: relative; }
+.fb-btn.fb-corner { position: absolute; top: 12px; right: 12px; z-index: 2; }
+/* Composer: one line at the top right, Show my scripts, then the flag, then the Composer Fold. The row
+   always keeps the fold's room (components.css), so the first two never move when the fold shows. */
+.composer .fb-btn.composer-fb { width: 30px; height: 30px; flex: none; align-self: center; }
+/* Voice Input box in Practice: the flag sits in its top right corner, outside the grid */
+#pStep2:not(.prwork.split *) { position: relative; }   /* in the split view the box is sticky, which holds the flag too */
+#pStep2 .fb-btn.voice-fb { top: 12px; right: 12px; }
+#pStep2:not(.prwork.split *) .fb-btn.voice-fb { top: 0; right: 0; }
+@media (max-width: 900px) { .prwork.split #pStep2 { position: relative; } }
+/* Schedule: the flag ends the toolbar row (right column), the same in Week View and Month View */
+#screenSchedule .sch-fb { grid-column: 3; grid-row: 1; justify-self: end; }
+@media (max-width: 720px) { #screenSchedule .sch-fb { grid-column: 1; justify-self: end; } }   /* one column: same row as the view switch, at the right */
+/* Settings Modal: a detail pane's padding is on its scroll box, so its flag sits at the section's own corner */
+#settingsDetail > section > .fb-corner { top: 0; right: 0; }
+/* Component Detail scrolls inside its window: the flag sticks to the top right corner for every tab */
+#componentDetail .box > .fb-btn.fb-corner { position: sticky; top: 0; float: right; margin: -6px -8px 0 12px; }
+/* Practice, Text Picker: Use this script ends where Generate a script ends (the flag, 34px + 8px gap, is after it) */
+#pStep1Go #useScript { margin-right: 42px; }
+/* Assistant messages with buttons (guide.js flagChoiceBubbles): a smaller flag beside the "Assistant" line */
+.bubble.ai > .fb-btn.fb-corner { top: 8px; right: 8px; width: 28px; height: 28px; }
+.bubble.ai.has-fb-corner { padding-right: 44px; }
+#scriptReader .reader-tools .fb-btn { flex: none; align-self: center; }
+.sch-title .sch-title-fb { margin-left: auto; flex: none; }   /* Schedule popups: the flag ends the title row */
+.has-fb-corner > h2:first-of-type, .has-fb-corner > h3:first-of-type, .has-fb-corner > .sch-today-head,
+.has-fb-corner > h3:first-of-type + .cap { padding-right: 44px; }   /* a short heading: the caption under it reaches the flag too */
+
+@media (max-width: 1100px) {
+  .g-slide { grid-template-columns: 1fr; }
+  .g-cap { border-left: 0; border-top: 1px solid rgba(255,255,255,.08); padding: 18px 20px 30px; }
+  .g-bar { right: 24px; }
+}
+@media (max-width: 980px) {
+  .g-layout { grid-template-columns: 1fr; }
+  .g-toc { position: static; flex-direction: row; flex-wrap: wrap; }
+  .g-toc-fb { margin-top: 0; border-top: 0; padding-top: 9px !important; }
+}
+
+/* ---------- One continuous sheet, full width; the Guide TOC slides out from the left ---------- */
+#screenGuide .g-layout { display: block; }
+#screenGuide .head { justify-content: center; text-align: center; }
+#screenGuide .g-body { margin-inline: calc(50% - 50vw + 6px); width: calc(100vw - 12px); gap: 0; }
+/* three ivory sheets (walkthroughs, scoring, team), with a title on the backdrop between them */
+#screenGuide .g-sheet { background: var(--sheet); box-shadow: 0 2px 12px rgba(0, 0, 0, .12);
+  padding: 4px max(16px, calc((100vw - 12px - 1120px) / 2)) 36px; }   /* 12px: the app's scrollbar. The content keeps one width (1120px, centred) and only the ivory band follows the window, so the Home folder's picture of this page fits any wide window */
+#screenGuide .g-band { margin: 0; padding: 40px 16px 28px; text-align: center; font-size: clamp(24px, 2.4vw, 30px); color: var(--app-ink); }
+#screenGuide .g-features { gap: 0; }
+#screenGuide .g-feat.panel, #screenGuide .g-team.panel { background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 30px 0 22px; }
+#screenGuide .g-feat + .g-feat { border-top: 1px solid var(--line); }
+/* menu button (three lines) on the left edge; hovering it, or tabbing into it, slides the TOC out */
+.g-menu { position: fixed; left: 0; top: calc(var(--hh) + 16px); z-index: 40; }
+.g-burger { position: relative; z-index: 1; display: grid; align-content: center; gap: 4px; width: 46px; height: 44px; padding: 0 13px; border: 1px solid var(--line); border-left: 0;
+  border-radius: 0 12px 12px 0; background: var(--sheet); cursor: pointer; box-shadow: var(--shadow-pop); }
+.g-burger span { display: block; height: 2px; border-radius: 1px; background: var(--ink); }
+.g-burger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#screenGuide .g-toc { position: absolute; left: 0; top: 0; width: 230px; flex-direction: column; flex-wrap: nowrap; padding: 54px 10px 12px; background: var(--sheet);
+  border: 1px solid var(--line); border-left: 0; border-radius: 0 14px 14px 0; backdrop-filter: none; box-shadow: var(--shadow-pop);
+  transform: translateX(-105%); transition: transform .35s cubic-bezier(.2, .8, .2, 1); }
+/* only the pointer on the menu button opens it; it stays open while the pointer moves onto the list to click */
+#screenGuide .g-menu:has(.g-burger:hover) .g-toc, #screenGuide .g-toc:hover { transform: none; }
+#screenGuide .g-toc a { color: var(--ink); }
+#screenGuide .g-toc a:hover { background: var(--accent-soft); color: var(--accent); }
+#screenGuide .g-toc a.on { background: var(--accent-soft); color: var(--accent); }
+#screenGuide .g-n { background: var(--paper); color: var(--ink); }
+#screenGuide .g-toc a.on .g-n { background: var(--accent); color: #fff; }
+#screenGuide .g-toc-fb { border-top-color: var(--line); margin-top: 6px; padding-top: 13px !important; }
+@media (prefers-reduced-motion: reduce) { #screenGuide .g-toc { transition: none; } }
+/* each time the Guide opens the TOC shows by itself for a moment (guide.js slideMenuIn) */
+#screenGuide .g-menu.g-toc-peek .g-toc, #screenGuide .g-menu.g-toc-held .g-toc { transform: none; }
+/* while the Guide slides out (guide.js holdMenu) the TOC stays as it was, with no slide of its own */
+#screenGuide.leaving .g-toc { transition: none; }
+
+/* ---------- How scoring works (after the walkthroughs, before the Feedback Form) ---------- */
+#screenGuide .g-score.panel { background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 30px 0 22px; }
+.g-score { --gs-a: var(--accent); --gs-f: #0f766e; --gs-p: #7c3aed; --gs-s: #c2410c; }
+.g-score p { line-height: 1.6; }
+.gs-overall { display: flex; flex-direction: column; gap: 12px; }   /* the mix bar and the formula take the sheet's full width */
+.gs-mix { display: flex; height: 38px; border-radius: var(--r-ctl); overflow: hidden; font: 600 13px var(--sans); color: #fff; }
+.gs-mix span { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 0 6px; white-space: nowrap; overflow: hidden; }
+.gs-mix b { font-weight: 700; }
+.gs-a { background: var(--gs-a); } .gs-f { background: var(--gs-f); } .gs-p { background: var(--gs-p); } .gs-s { background: var(--gs-s); }
+.gs-formula { padding: 10px 14px; border-radius: var(--r-ctl); background: var(--accent-soft); font: 600 14px/1.5 var(--sans); color: var(--ink); font-variant-numeric: tabular-nums; }
+/* each part reads like a section of the walkthroughs: a heading (highlighted text, no icon), the text under it */
+.gs-parts { display: flex; flex-direction: column; margin-top: 24px; }
+.gs-part { display: flex; flex-direction: column; gap: 10px; padding: 30px 0 22px; }
+.gs-part + .gs-part { border-top: 1px solid var(--line); }
+.gs-part h3 { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; font: 600 26px/1.15 var(--serif); }
+.gs-part h3 .gs-hl { padding: 2px 10px; border-radius: 8px; background: #e4edfd; color: #1B2433; }
+.gs-part ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; line-height: 1.5; }
+.gs-sub { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.gs-sub dt { font: 700 14px var(--sans); margin-top: 8px; }
+.gs-sub dd { margin: 0; line-height: 1.6; }
+.gs-eg { color: var(--muted); font-size: 14px; }
+.gs-eg b { color: var(--ink); }
+@media (max-width: 520px) { .gs-mix { flex-direction: column; height: auto; } .gs-mix span { flex: none !important; padding: 6px; } }
+/* From the team: the team name is a second line under the band title */
+#screenGuide div.g-band h2 { font-size: inherit; color: inherit; }
+#screenGuide .g-band-sub { margin-top: 6px; font: 500 15px var(--sans); color: var(--app-ink); opacity: .75; }
+/* the line above the Feedback Form: bigger than a note, centred, on a soft band */
+/* the line above the Feedback Form reads like a walkthrough heading (.g-feat-head h2), at the left */
+.g-team-lead { margin: 0; font-family: var(--serif); font-size: 26px; font-weight: 600; line-height: 1.3; color: var(--ink); text-align: left; }
+/* the line and the form share one centred column; the line's text starts at the left */
+#screenGuide .g-team .g-team-lead, #screenGuide .g-team .fb-form { width: min(100%, 760px); max-width: none; margin-inline: auto; }

@@ -301,6 +301,15 @@ save = 5
 [retention]
 insufficient_days = 7
 
+[feedback]
+# Feedback Form and Report Modal. Reports go from the browser straight to the team, not through
+# this server, so these limits are checked on the client only. Provisional values, not measured.
+message_min_chars = 1     # characters, after trimming spaces
+message_max_chars = 1000  # characters
+sends_per_hour = 5        # reports per user per hour, counted in localStorage by user_id
+send_cooldown_s = 30      # seconds, shortest gap between two reports
+send_timeout_ms = 15000   # milliseconds to wait for deliverToTeam before showing Try again
+
 [script_validation]
 # Provisional values, not measured (issue #123, ADR-018). Calibrate in M7.
 # provisional, not measured (issue #123)

@@ -14,7 +14,7 @@ import { $, $$ } from './utils.js';
 /* Screen name ('scriptStudio') -> element id ('screenScriptStudio'). */
 export function screenId(name) { return 'screen' + name.charAt(0).toUpperCase() + name.slice(1); }
 
-export const SCREEN_ORDER = { home: 0, scriptStudio: 1, practice: 2, schedule: 3, profile: 4 };
+export const SCREEN_ORDER = { home: 0, scriptStudio: 1, practice: 2, schedule: 3, guide: 4, profile: 5 };
 export function screenPos(name, from) {
   if (name === 'report') return (SCREEN_ORDER[from] !== undefined ? SCREEN_ORDER[from] : 0) + .5;
   return SCREEN_ORDER[name] !== undefined ? SCREEN_ORDER[name] : 0;
@@ -31,6 +31,13 @@ export function leaveScreen(el, dir) {
   ], { duration: 450, easing: 'cubic-bezier(.65, 0, .35, 1)', fill: 'forwards' });
   const done = () => { a.cancel(); el.classList.remove('leaving'); el.removeAttribute('aria-hidden'); el.style.top = el.style.left = el.style.width = ''; };
   a.onfinish = done; el._leaveDone = done;
+}
+/* Old screen kept still where it is (pinned like leaveScreen, no motion) until endLeaving() is called;
+   used when the new screen plays its own entrance on top of it (the Guide paper flight). */
+export function holdScreen(el) {
+  el.style.top = (el.offsetTop - window.scrollY) + 'px'; el.style.left = el.offsetLeft + 'px'; el.style.width = el.offsetWidth + 'px';
+  el.classList.add('leaving'); el.setAttribute('aria-hidden', 'true');
+  el._leaveDone = () => { el.classList.remove('leaving'); el.removeAttribute('aria-hidden'); el.style.top = el.style.left = el.style.width = ''; el._leaveDone = null; };
 }
 /* The new screen slides in from the side (dir 1: from the right) and comes out of a blur. Also used
    for Home right after the loading screen, so the first look matches coming back from another screen. */
@@ -149,10 +156,10 @@ export function go(name, opts) {
   endLeaving();   // a fast second click: finish the previous slide-out first
   const prev = $('.screen.active'), next = $('#' + screenId(name));
   const slide = prev && next && prev !== next && !$('#viewApp').hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (slide) { leaveScreen(prev, dir); prev._top0 = null; }
+  if (slide) { if (opts.holdPrev) holdScreen(prev); else leaveScreen(prev, dir); prev._top0 = null; }   // holdPrev: the old screen stays still until endLeaving()
   $$('.screen').forEach(s => s.classList.toggle('active', s.id === screenId(name)));
   if (name === 'home' && prev !== next) heroLightsOn();   // coming back to Home: lights come on, as when scrolling up
-  if (slide) slideIn(next, dir, 120);
+  if (slide && !opts.noSlideIn) slideIn(next, dir, 120);   // noSlideIn: the caller plays its own entrance (Guide paper flight)
   const navName = name === 'report' ? (['scriptStudio', 'practice'].indexOf(S.from) >= 0 ? S.from : 'home') : name;
   $$('#nav [data-go]').forEach(b => { if (b.getAttribute('data-go') === navName) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   moveNavPill(true);

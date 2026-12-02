@@ -15,6 +15,8 @@
 <link rel="stylesheet" href="/static/css/screens.css">
 <link rel="stylesheet" href="/static/css/auth_otp.css">
 <link rel="stylesheet" href="/static/css/schedule.css">
+<link rel="stylesheet" href="/static/css/guide.css">
+<script src="/static/js/theme.js"></script>
 </head>
 <body>
 <a class="skip" href="#main" data-t="common.skip"></a>
@@ -43,6 +45,7 @@
       </button>
       <div class="menu" id="userMenu" role="menu" hidden>
         <button type="button" role="menuitem" data-act="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span data-t="top.profile"></span></button>
+        <button type="button" role="menuitem" data-act="guide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M9 7h6M9 11h4"/></svg><span data-t="top.guide"></span></button>
         <button type="button" role="menuitem" data-act="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span data-t="top.settings"></span></button>
         <hr>
         <button type="button" role="menuitem" data-act="logout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span data-t="top.logout"></span></button>
@@ -203,7 +206,7 @@
       <h1 id="homeH"></h1>
       <p class="hero-summary" id="homeSummary"></p>
       <div class="hero-cta" id="homeCta"></div>
-      <div class="hero-mic" aria-hidden="true"><div class="hero-mic-float"><div class="hero-mic-spin"><canvas id="heroMicCanvas"></canvas></div></div></div>
+      <div class="hero-stage"><div class="hero-mic" aria-hidden="true"><div class="hero-mic-float"><div class="hero-mic-spin"><canvas id="heroMicCanvas"></canvas></div></div></div><button class="hero-guide" type="button" data-go="guide" aria-label="Open the Guide" title="Guide"><span class="hg-float"><span class="hg-hint" aria-hidden="true"><span class="hg-hint-txt"><span class="hg-hint-short" data-t="home.guideHint"></span><span class="hg-hint-long" data-t="home.guideHintHover"></span></span></span><span class="hg-turn"><span class="hg-folder"><span class="hg-back-panel"></span><span class="hg-sheet hg-s2"><span class="hg-page"><span class="hg-pg-title"></span><span class="hg-pg-sub"></span><span class="hg-card"></span><span class="hg-card"></span><span class="hg-card"></span></span></span><span class="hg-sheet hg-s1"><span class="hg-page"><span class="hg-pg-title"></span><span class="hg-pg-sub"></span><span class="hg-card hg-card-shot"></span><span class="hg-card"></span><span class="hg-card"></span></span></span><span class="hg-cover"><span class="hg-cover-label" data-t="top.guide"></span></span></span></span></span></button></div>
     </div>
     <button class="hero-more" type="button" id="homeMore"><span id="homeMoreText"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
   </div>
@@ -225,7 +228,7 @@
     <section class="panel hist" id="histSection" aria-labelledby="histH">
       <div class="row between">
         <h2 id="histH" data-t="history.title"></h2>
-        <button class="btn btn-danger-ghost btn-sm" type="button" id="delAll" data-t="history.deleteAll"></button>
+        <div class="row fb-actions"><button class="btn btn-danger-ghost btn-sm" type="button" id="delAll" data-t="history.deleteAll"></button><button class="fb-btn" type="button" id="histFbBtn" aria-label="Report a problem with History" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button></div>
       </div>
       <p class="note" data-t="history.sub"></p>
       <div class="tablewrap">
@@ -247,7 +250,6 @@
     </div>
     <div class="chat" id="chatFeed" role="log" aria-live="polite" data-t-aria="script.feedLabel" tabindex="0"></div>
     <div class="composer">
-      <button class="composer-fold" type="button" id="composerFold" aria-controls="composerInput" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
       <div id="composerFile"></div>
       <div id="sessionFiles" class="sfiles" role="group" data-t-aria="script.sessionFiles"></div>
       <div class="row" style="margin-bottom:10px">
@@ -258,11 +260,13 @@
         <div class="studio-saved">
           <button class="csel-btn studio-saved-btn" type="button" id="studioSavedButton" aria-expanded="false" aria-controls="studioSavedMenu"><span class="v" data-t="saved.showMine"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
           <div class="studio-saved-menu" id="studioSavedMenu" hidden>
-            <div class="row between saved-head"><strong id="studioSavedTitle" data-t="saved.title"></strong><span class="pill num" id="studioSavedCount"></span></div>
+            <div class="row between saved-head"><strong id="studioSavedTitle" data-t="saved.title"></strong><span class="row fb-actions"><span class="pill num" id="studioSavedCount"></span><button class="fb-btn" type="button" id="savedMenuFbBtn" aria-label="Report a problem with Saved Scripts" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button></span></div>
             <ul class="saved-list" id="studioSavedList" aria-labelledby="studioSavedTitle"></ul>
             <p class="note saved-empty" id="studioSavedEmpty" data-t="saved.empty" hidden></p>
           </div>
         </div>
+        <button class="fb-btn composer-fb" type="button" id="composerFbBtn" aria-label="Report a problem with the Composer" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button>
+        <button class="composer-fold" type="button" id="composerFold" aria-controls="composerInput" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
       </div>
       <div class="row">
         <button class="btn iconbtn" type="button" id="attachBtn" data-t-aria="script.attach" data-t-title="script.attach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg></button>
@@ -294,7 +298,7 @@
           <button type="button" role="tab" id="pickerSampleTab" data-src="sample" data-t="practice.tabSample"></button>
           <button type="button" role="tab" id="pickerOwnTab" data-src="own" data-t="practice.tabOwn"></button>
         </div>
-        <button class="btn" type="button" id="goScript" data-t="practice.makeScript"></button>
+        <div class="row fb-actions"><button class="btn" type="button" id="goScript" data-t="practice.makeScript"></button><button class="fb-btn" type="button" id="pickerFbBtn" aria-label="Report a problem with the Text Picker" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button></div>
       </div>
       <div id="scriptCheckBanner" class="sc-banner" role="alert" tabindex="-1" hidden></div>
       <p id="scriptCheckStatus" class="sc-status" role="status" aria-live="polite"></p>
@@ -330,6 +334,7 @@
     <div class="prwork" id="practiceWork">
     <div id="pStep2" class="prbar" hidden>
       <div id="basicCheckNotice" class="sc-notice" role="status" hidden></div>
+      <button class="fb-btn fb-corner voice-fb" type="button" id="voiceFbBtn" aria-label="Report a problem with Voice Input" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button>
       <div class="seg" role="tablist" data-t-aria="practice.voiceTitle" data-tab-static>
         <button type="button" role="tab" id="voiceRecordTab" aria-selected="true" data-t="practice.tabRec"></button>
         <button type="button" role="tab" id="voiceUploadTab" aria-selected="false" data-t="practice.tabUp"></button>
@@ -403,8 +408,109 @@
   <div class="head"><div class="sch-title"><h1 id="schHeading" tabindex="-1" data-t="schedule.title"></h1></div><p class="sub" data-t="schedule.intro"></p></div>
   <div class="panel sch-panel">
     <div id="schError" class="sch-error" role="alert" hidden><span id="schErrorText"></span><button id="schErrorRetry" class="btn btn-sm" type="button" data-t="schedule.tryAgain"></button></div>
-    <div class="sch-toolbar"><div id="schViewToggle" class="sch-view-switch sch-view-toggle sch-still" role="radiogroup" data-t-aria="schedule.viewLabel"></div><div class="sch-month-nav"><button class="btn btn-sm sch-chevron" type="button" id="schPrev" data-t-aria="schedule.previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><span class="sch-month-wrap"><button class="btn btn-sm" type="button" id="schMonth" aria-expanded="false" aria-controls="schMonthPicker"></button><span id="schMonthLive" class="sr-only" aria-live="polite"></span><span class="sch-monthpicker" id="schMonthPicker" role="group" data-t-aria="schedule.chooseMonthYear" hidden></span></span><button class="btn btn-sm sch-chevron" type="button" id="schNext" data-t-aria="schedule.nextMonth"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button></div></div>
+    <div class="sch-toolbar"><div id="schViewToggle" class="sch-view-switch sch-view-toggle sch-still" role="radiogroup" data-t-aria="schedule.viewLabel"></div><div class="sch-month-nav"><button class="btn btn-sm sch-chevron" type="button" id="schPrev" data-t-aria="schedule.previous"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><span class="sch-month-wrap"><button class="btn btn-sm" type="button" id="schMonth" aria-expanded="false" aria-controls="schMonthPicker"></button><span id="schMonthLive" class="sr-only" aria-live="polite"></span><span class="sch-monthpicker" id="schMonthPicker" role="group" data-t-aria="schedule.chooseMonthYear" hidden></span></span><button class="btn btn-sm sch-chevron" type="button" id="schNext" data-t-aria="schedule.nextMonth"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button></div><button class="fb-btn sch-fb" type="button" id="schFbBtn" aria-label="Report a problem with Schedule" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button></div>
     <div class="sch-legend" id="schLegend"></div><div class="sch-weekdays" id="schWeekdays"></div><div class="sch-grid" id="schGrid"></div><div id="schWeek" class="sch-week" hidden></div><div id="schEmpty" class="sch-empty" hidden><p data-t="schedule.empty"></p></div>
+  </div>
+</section>
+
+<!-- GUIDE -->
+<section class="screen" id="screenGuide" aria-labelledby="guideH">
+  <div class="head"><div><h1 id="guideH" tabindex="-1">How to use this app</h1></div></div>
+  <div class="g-layout">
+    <div class="g-menu">
+      <button class="g-burger" type="button" aria-label="Guide sections" aria-controls="guideToc"><span></span><span></span><span></span></button>
+    <nav class="g-toc" id="guideToc" aria-label="Guide sections">
+      <a href="#guideFeatures" class="g-toc-top">How to use this app</a>
+      <a href="#gHome" class="g-toc-sub"><span class="g-n">1</span>Home</a>
+      <a href="#gScript" class="g-toc-sub"><span class="g-n">2</span>Script</a>
+      <a href="#gPractice" class="g-toc-sub"><span class="g-n">3</span>Practice</a>
+      <a href="#gSchedule" class="g-toc-sub"><span class="g-n">4</span>Schedule</a>
+      <a href="#gProfile" class="g-toc-sub"><span class="g-n">5</span>Profile &amp; Settings</a>
+      <a href="#gScore" class="g-toc-top">How we evaluate</a>
+      <a href="#gTeam" class="g-toc-fb"><span class="g-n">?</span>Feedback</a>
+    </nav>
+    </div>
+    <div class="g-body">
+      <div class="g-sheet"><div id="guideFeatures" class="g-features"></div></div>
+      <!-- How scoring works: what each part of the Report means and how it is counted (src/audio_processing/scoring.py) -->
+      <section id="gScore" class="g-part" aria-labelledby="gScoreH">
+        <h2 class="g-band" id="gScoreH">How we evaluate your voice</h2>
+        <div class="g-sheet"><div class="panel g-score">
+        <div class="gs-overall">
+          <div class="gs-mix" role="img" aria-label="Accuracy 40 percent, Fluency and pacing 30 percent, Clarity and intonation 20 percent, Meaning match 10 percent">
+            <span class="gs-a" style="flex:40"><b>Accuracy</b> 40%</span>
+            <span class="gs-f" style="flex:30"><b>Fluency</b> 30%</span>
+            <span class="gs-p" style="flex:20"><b>Clarity</b> 20%</span>
+            <span class="gs-s" style="flex:10"><b>Meaning</b> 10%</span>
+          </div>
+          <p class="gs-formula">Overall = 0.4 × Accuracy + 0.3 × Fluency + 0.2 × Clarity and intonation + 0.1 × Meaning match</p>
+        </div>
+
+        <div class="gs-parts">
+          <article class="gs-part gs-a-line">
+            <h3><span class="gs-hl">Accuracy</span> <span class="pill">40%</span></h3>
+            <p><b>What it is:</b> did you read the words in the script? The app writes down what you said, then matches it with the script word by word.</p>
+            <ul>
+              <li><b>Wrong word:</b> you said a different word.</li>
+              <li><b>Skipped:</b> a script word you did not say.</li>
+              <li><b>Extra:</b> a word you added that is not in the script.</li>
+            </ul>
+            <p>Filler words (um, uh) and close-sounding words do not count here. They are counted in Fluency and Clarity.</p>
+            <p class="gs-formula">Accuracy = 100 × (1 − (wrong + skipped + extra) ÷ words in the script)</p>
+            <p class="gs-eg"><b>Example:</b> a 200-word script, 6 wrong, 3 skipped, 1 extra. 100 × (1 − 10 ÷ 200) = <b>95</b>.</p>
+          </article>
+
+          <article class="gs-part gs-f-line">
+            <h3><span class="gs-hl">Fluency and pacing</span> <span class="pill">30%</span></h3>
+            <p><b>What it is:</b> how smoothly you speak. It is the average of three smaller scores.</p>
+            <dl class="gs-sub">
+              <dt>Pace (WPM)</dt>
+              <dd>Words per minute, counted from your first word to your last, without filler words. <b>130 to 160 WPM</b> gets 100. Each WPM outside that range takes off 2.5 points.<br><span class="gs-eg">120 WPM is 10 below 130, so 100 − 25 = <b>75</b>.</span></dd>
+              <dt>Hesitations per minute</dt>
+              <dd>A hesitation is a pause in the middle of a sentence that is longer than your usual pauses. "Usual" comes from your voice baseline (twice your typical pause, at most 1.2 s); with no baseline it is 0.7 s. Pauses at commas and full stops never count. <b>1 or fewer per minute</b> gets 100. Each extra one per minute takes off 20 points.<br><span class="gs-eg">2.5 per minute is 1.5 too many, so 100 − 30 = <b>70</b>.</span></dd>
+              <dt>Filler words</dt>
+              <dd>"Um", "uh" and similar sounds, as a share of your real words. <b>2% or less</b> gets 100, <b>10% or more</b> gets 0, and it falls evenly in between: 100 × (10 − filler %) ÷ 8.<br><span class="gs-eg">4% fillers gives 100 × 6 ÷ 8 = <b>75</b>.</span></dd>
+            </dl>
+            <p class="gs-formula">Fluency = (Pace + Hesitations + Filler words) ÷ 3</p>
+            <p class="gs-eg"><b>Example:</b> (75 + 70 + 75) ÷ 3 = <b>73.3</b>.</p>
+          </article>
+
+          <article class="gs-part gs-p-line">
+            <h3><span class="gs-hl">Clarity and intonation</span> <span class="pill">20%</span></h3>
+            <p><b>What it is:</b> how clearly you were heard, and how much your voice goes up and down. It is the average of two smaller scores.</p>
+            <dl class="gs-sub">
+              <dt>Clarity</dt>
+              <dd>Counts <b>close matches</b>: words the recogniser heard as a similar-sounding word (amber in the transcript). Each close match costs 5 times as much as one word's share of the script. This shows what the recogniser heard; it is not a pronunciation grade.<br><span class="gs-eg">4 close matches in 200 words: 100 × (1 − 5 × 4 ÷ 200) = <b>90</b>.</span></dd>
+              <dt>Pitch range</dt>
+              <dd>How far your voice moves between low and high, in semitones (st), measured against your normal voice from the baseline. The highest and lowest 10% of moments are left out so one squeak does not count. <b>6 st or more</b> gets 100, <b>2 st or less</b> gets 0, and each semitone in between is worth 25 points. Under 4 st sounds flat (monotone).<br><span class="gs-eg">5 st gives 25 × (5 − 2) = <b>75</b>.</span></dd>
+            </dl>
+            <p class="gs-formula">Clarity and intonation = (Clarity + Pitch range) ÷ 2</p>
+            <p class="gs-eg"><b>Example:</b> (90 + 75) ÷ 2 = <b>82.5</b>.</p>
+          </article>
+
+          <article class="gs-part gs-s-line">
+            <h3><span class="gs-hl">Meaning match</span> <span class="pill">10%</span></h3>
+            <p><b>What it is:</b> did each sentence keep its meaning, even if some words changed? For every sentence in the script, the app compares its meaning with what you said for that sentence, using a small language model that turns sentences into numbers. If the two are similar enough (a similarity of 0.82 or more, out of 1), the sentence passes.</p>
+            <p class="gs-formula">Meaning match = 100 × sentences that pass ÷ sentences in the script</p>
+            <p class="gs-eg"><b>Example:</b> 9 of 10 sentences pass: <b>90</b>.</p>
+          </article>
+        </div>
+      </div></div>
+      </section>
+      <section id="gTeam" class="g-part" aria-labelledby="gTeamH">
+        <div class="g-band"><h2 id="gTeamH">From the team</h2><p class="g-band-sub">Team 08, Computational Thinking, HCMUS</p></div>
+        <div class="g-sheet"><div class="panel g-team">
+        <p class="g-team-lead">Found a bug or have an idea? Tell us below. Your message goes straight to the team. You can also use the flag button in the corner of a screen or window.</p>
+        <form class="fb-form" id="guideFbForm" novalidate>
+          <label for="guideFbMsg" data-t="feedback.label"></label>
+          <textarea id="guideFbMsg" data-t-ph="feedback.guidePlaceholder" placeholder="What happened, or what would make the app better?"></textarea>
+          <div class="fb-meta"><span class="fb-ctx"><span data-t="feedback.sentWith"></span> <span id="guideFbCtx"></span></span><span class="fb-count" aria-live="polite"></span></div>
+          <div class="ferr" role="alert"></div>
+          <div class="row fb-submit"><button class="btn btn-primary" type="submit" data-t="feedback.sendGuide"></button></div>
+        </form>
+      </div></div>
+      </section>
+    </div>
   </div>
 </section>
 
@@ -593,6 +699,19 @@
 <p id="schEditRepeat" data-t="schedule.editRepeat" hidden></p><div id="schRepeatFields"><span class="sch-field-label" id="schRepeatLabel" data-t="schedule.repeat"></span><div id="schRepeat" class="sch-segments" role="radiogroup" aria-labelledby="schRepeatLabel" aria-describedby="schRepeatError"></div><div class="ferr" id="schRepeatError" role="alert"></div><fieldset id="schDays" hidden aria-describedby="schDaysError"><legend data-t="schedule.repeatOn"></legend><div id="schDayChecks" class="sch-checks" role="group" aria-describedby="schDaysError"></div><div class="ferr" id="schDaysError" role="alert"></div></fieldset><div id="schEndsField" hidden><span class="sch-field-label" id="schEndsLabel" data-t="schedule.ends"></span><div id="schEnds" class="sch-segments" role="radiogroup" aria-labelledby="schEndsLabel"></div><div id="schUntilField" hidden><label for="schUntil" data-t="schedule.until"></label><div class="sch-datepicker" id="schUntilPicker"><button id="schUntil" class="sch-picker-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="schUntilPopup" aria-describedby="schUntilSummary schUntilError"></button><div id="schUntilPopup" class="sch-popover" role="dialog" data-t-aria="schedule.chooseDate" hidden></div></div><div class="ferr" id="schUntilError" role="alert"></div></div><div id="schCountField" hidden><label for="schCount" data-t="schedule.numberSessions"></label><input id="schCount" type="number" min="1" max="99" step="1" inputmode="numeric" aria-describedby="schCountHelp schCountError"><p class="note" id="schCountHelp" data-t="schedule.countHelp"></p><div class="ferr" id="schCountError" role="alert"></div></div><p class="note" id="schUntilSummary" aria-live="polite"></p></div></div><p class="note" id="schReminder"></p><div class="actions sch-form-actions"><button class="btn btn-record sch-delete" type="button" id="schDelete" data-t="schedule.delete" hidden></button><button class="btn" type="button" data-close data-t="common.cancel"></button><button class="btn btn-primary" type="submit" data-t="schedule.save"></button></div></form></div></div>
 <div class="mbg" id="schGenModal" role="dialog" aria-modal="true" aria-labelledby="schGenTitle"><div class="box"><div class="sch-title"><h2 id="schGenTitle" data-t="schedule.genTitle"></h2></div><p id="schGenProgress" role="status" aria-live="polite"></p><div class="actions"><button class="btn" type="button" id="schGenCancel" data-t="common.cancel"></button><button class="btn btn-primary" type="button" id="schGenRetry" data-t="schedule.genRetry" hidden></button><button class="btn" type="button" id="schGenClose" data-t="common.close" hidden></button></div></div></div>
 
+<div class="mbg" id="fbModal" role="dialog" aria-modal="true" aria-labelledby="fbModalH"><div class="box">
+  <h2 id="fbModalH" data-t="feedback.title"></h2>
+  <p class="note" data-t="feedback.modalNote"></p>
+  <form class="fb-form" id="fbModalForm" novalidate>
+    <label for="fbModalMsg" data-t="feedback.label"></label>
+    <textarea id="fbModalMsg" data-t-ph="feedback.modalPlaceholder" placeholder="What happened? What did you expect to happen?"></textarea>
+    <div class="fb-meta"><span class="fb-ctx"><span data-t="feedback.sentWith"></span> <span id="fbModalCtx"></span></span><span class="fb-count" aria-live="polite"></span></div>
+    <label class="fb-attach" id="fbModalAttach" hidden><input type="checkbox" id="fbModalAttachChk"> <span id="fbModalAttachLabel"></span></label>
+    <div class="ferr" role="alert"></div>
+    <div class="actions"><button class="btn" type="button" data-close data-t="common.cancel"></button><button class="btn btn-primary" type="submit" data-t="feedback.send"></button></div>
+  </form>
+</div></div>
+
 <div class="mbg" id="confirmDialog" role="alertdialog" aria-modal="true" aria-labelledby="mcfTitle" aria-describedby="mcfMsg"><div class="box">
   <h2 id="mcfTitle"></h2>
   <p id="mcfMsg" class="mute"></p>
@@ -700,6 +819,7 @@
       <button class="btn btn-primary" type="button" id="mrSave" data-t="common.save" hidden></button>
       <button class="btn" type="button" data-close data-t="common.close"></button>
       <button class="btn iconbtn reader-more-btn" type="button" id="mrMoreButton" aria-haspopup="menu" aria-expanded="false" aria-controls="mrMenu" data-t-aria="reader.more" data-t-title="reader.more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <button class="fb-btn" type="button" id="readerFbBtn" aria-label="Report a problem with the Script Reader" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button>
     </div>
   </div>
   <div class="ferr reader-error" id="mrError" role="alert"></div>

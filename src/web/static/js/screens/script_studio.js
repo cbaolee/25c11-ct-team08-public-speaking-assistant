@@ -24,7 +24,7 @@ import {
   validateTurnText,
 } from '../screens/script_studio_state.js';
 import { CONFIG, RENDER, S } from '../state.js';
-import { openModal, popIn, toast } from '../ui.js';
+import { calmMotion, openModal, popIn, toast } from '../ui.js';
 import { $, $$, IC, clearErr, esc, showErr, wordsOf } from '../utils.js';
 
 /* ---------- Chat constants (Issue #58) ---------- */
@@ -277,11 +277,26 @@ export function revealBubble(d) {
   feed.scrollTo({ top: feed.scrollHeight, behavior: 'smooth' });
 }
 export function renderChatFile() {
-  const box = $('#composerFile');
-  if (!S.chatFile) { box.innerHTML = ''; return; }
+  const box = $('#composerFile'), had = !!$('.fchip', box) && !box._closing;   // a chip that is closing counts as gone
+  if (!S.chatFile) { if (had) growFileBox(box, false); return; }
   box.innerHTML = '<span class="fchip"><span></span><button type="button" class="btn btn-ghost btn-sm iconbtn" style="width:30px;height:30px;min-height:30px" id="chatFileX">' + IC.x + '</button></span>';
   $('.fchip > span', box).textContent = S.chatFile.name;
   $('#chatFileX').setAttribute('aria-label', T('common.delete') + ' ' + S.chatFile.name);
+  if (!had) growFileBox(box, true);
+}
+/* The File Chip row opens and closes smoothly: its height grows from 0 (or shrinks to 0) while the chip fades,
+   so the Composer above the text box moves with it instead of jumping */
+const FILE_BOX_MS = 260;
+function growFileBox(box, open) {
+  box.getAnimations().forEach(a => a.cancel());
+  if (calmMotion() || !box.animate) { if (!open) box.innerHTML = ''; return; }
+  const h = box.scrollHeight;
+  const frames = [{ height: '0px', opacity: 0, transform: 'translateY(6px)' }, { height: h + 'px', opacity: 1, transform: 'none' }];
+  box.style.overflow = 'hidden';
+  const a = box.animate(open ? frames : frames.reverse(), { duration: FILE_BOX_MS, easing: 'cubic-bezier(.2, .7, .3, 1)', fill: open ? 'none' : 'forwards' });
+  box._closing = !open;
+  a.onfinish = () => { box.style.overflow = ''; box._closing = false; if (!open) { box.innerHTML = ''; a.cancel(); } };
+  a.oncancel = () => { box.style.overflow = ''; box._closing = false; };
 }
 export function titleFrom(txt, file, topic) {
   if (txt) { const w = txt.split(/\s+/).slice(0, 4).join(' '); return w.charAt(0).toUpperCase() + w.slice(1) + (txt.split(/\s+/).length > 4 ? '…' : ''); }

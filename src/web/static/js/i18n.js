@@ -11,7 +11,7 @@ export const TEXT = {
   /* Same slugs and labels as CATEGORY_SLUG_MAP (src/text_processing/contracts.py) and data/templates/<slug>/ */
   topics: { cinematography: 'Cinematography', gender_studies: 'Gender Studies', information_technology: 'Information Technology', learning_experiences: 'Learning Experiences', sports: 'Sports', wildlife: 'Wildlife' },
   nav: { label: 'Main', home: 'Home', script: 'Script', practice: 'Practice', schedule: 'Schedule' },
-  top: { login: 'Log in', signup: 'Sign up', profile: 'Profile', settings: 'Settings', logout: 'Log out' },
+  top: { login: 'Log in', signup: 'Sign up', profile: 'Profile', guide: 'Guide', settings: 'Settings', logout: 'Log out' },
 
   landing: {
     title: 'Read your script aloud. See exactly where to improve.',
@@ -44,6 +44,7 @@ export const TEXT = {
   },
 
   home: {
+    guideHint: 'Click here', guideHintHover: 'Click here to see the Guide',
     greetMorning: 'Good morning, {name}', greetAfternoon: 'Good afternoon, {name}', greetEvening: 'Good evening, {name}',
     summaryNew: 'Pick a script, read it aloud and get your first report.',
     summaryWeek: '{n} sessions this week · latest score {score}', summaryWeekOne: '1 session this week · latest score {score}', summaryIdle: 'No practice this week yet · latest score {score}',
@@ -488,6 +489,16 @@ export const TEXT = {
     S_ok: 'Sentences matching meaning', S_okT: 'Similarity of 0.82 or more',
     S_listTitle: 'Similarity per sentence', S_listHint: 'Rephrasing is fine when the meaning stays the same. Sentences below 0.82 are marked red.',
     S_tipDrift: 'Check the {n} red sentence(s): skipped or replaced key words change the meaning.'
+  },
+  feedback: {
+    title: 'Report a problem', modalNote: 'Tell us what went wrong. The team gets your message right away.',
+    label: 'Your message', guidePlaceholder: 'What happened, or what would make the app better?', modalPlaceholder: 'What happened? What did you expect to happen?',
+    sentWith: 'Sent with:', count: '{n} / {max}', send: 'Send', sendGuide: 'Send to the team', tryAgain: 'Try again',
+    attachSession: 'Attach the ID of this practice session', attachScript: 'Attach the script name "{title}"',
+    empty: 'Write a short message first.', tooLong: 'Your message is too long. Keep it under {max} characters.',
+    rateLimited: 'You have sent a lot of reports. Try again in {s} s.',
+    timeout: 'Sending took too long. Your message is still here.', failed: 'Could not send. Your message is still here.',
+    sent: 'Thank you! The team has your message.', flag: 'Report a problem', flagWith: 'Report a problem with {name}', flagWindow: 'Report a problem with this window'
   },
   chart: { table: 'View as table', time: 'Time', value: 'Value', type: 'Type', minutes: 'Minutes' }
 };

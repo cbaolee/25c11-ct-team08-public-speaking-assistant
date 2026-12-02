@@ -39,6 +39,8 @@ An AI coach for English learners: turn your own material into a presentation scr
 | **Schedule** | Plan practice sessions on a month or week calendar, one-off or repeating. Check in when a session opens, get one reminder email before it, and see today's sessions and your weekly streak on Home. |
 | **Account & Profile** | Sign up with email code, reset a forgotten password, set display name, accent, avatar, microphone and reading speed. |
 | **Fast and safe saving** | The app opens on the first screen while the rest loads, and a reload draws Home from your browser at once. Saves, renames and deletes show at once and keep trying in the background, recordings are kept until they reach the server, and an edit made elsewhere is never overwritten without asking. |
+| **Guide** | A walkthrough of every part of the app, one slide carousel per screen, and how each score is counted. |
+| **Report a problem** | Send a message to the team from the end of the Guide or from the flag on any screen or window. |
 
 ## Tech Stack
 
