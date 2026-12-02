@@ -1,17 +1,24 @@
 """Groq LLM script generator with multi-section free-topic flow and fallback chain."""
 
 import json
+import logging
 import re
+import time
 import unicodedata
 from dataclasses import asdict, dataclass
 from typing import Any
 
 from src.app.config import (
     citation_min_support_score,
+    generation_job_deadline_s,
     retrieval_min_score,
     script_title_max_chars,
+    section_max_tokens_buffer,
+    section_max_tokens_multiplier,
+    section_timeout_s,
     settings,
 )
+from src.app.key_pool import status_code_of
 
 from .contracts import (
     TARGET_WORD_COUNT_RANGES,
@@ -26,8 +33,39 @@ from .moderation import wrap_untrusted_document_context
 from .retrieval import SemanticRetriever, align_script_citations
 from .template_engine import TokenBucketLimiter
 
+logger = logging.getLogger(__name__)
+
 _RETRIEVAL_MIN_SCORE = float(retrieval_min_score)
 _CITATION_MIN_SUPPORT_SCORE = float(citation_min_support_score)
+_SECTION_TIMEOUT_S = float(section_timeout_s)
+_GENERATION_JOB_DEADLINE_S = float(generation_job_deadline_s)
+_SECTION_MAX_TOKENS_MULTIPLIER = float(section_max_tokens_multiplier)
+_SECTION_MAX_TOKENS_BUFFER = int(section_max_tokens_buffer)
+
+_REFUSAL_RE = re.compile(
+    r"(?:can['’]t|cannot|won['’]t|unable to)\s+(?:comply|help|assist|fulfill|provide|generate)"
+    r"|i['’]m sorry",
+    re.IGNORECASE,
+)
+
+
+def _extract_json_validate_details(exc: BaseException) -> tuple[bool, str]:
+    """Return `(is_json_validate_failed, failed_generation_text)` for Groq 400 JSON errors."""
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict):
+        err = body.get("error")
+        if isinstance(err, dict) and err.get("code") == "json_validate_failed":
+            return True, str(err.get("failed_generation") or "")
+    msg = str(exc)
+    if "json_validate_failed" in msg:
+        return True, msg
+    return False, ""
+
+
+def _is_refusal_json_error(exc: BaseException) -> bool:
+    """Return True when Groq returned 400 json_validate_failed due to an LLM safety refusal."""
+    is_json_err, failed_text = _extract_json_validate_details(exc)
+    return is_json_err and bool(_REFUSAL_RE.search(failed_text))
 
 SECTION_PLANS: dict[int, list[tuple[str, int]]] = {
     5: [("Opening & Core Argument", 350), ("Practical Evidence & Conclusion", 350)],
@@ -147,8 +185,13 @@ class ScriptGenerator:
             settings.groq_llm_fallback_model_2.strip() or "openai/gpt-oss-20b",
         ]
         self.model_chain = list(dict.fromkeys(m for m in models if m))
-        # One explicit key (tests) or the GROQ_API_KEYS pool; the client switches key on 429/401/403
-        self.client = make_groq_client([api_key] if api_key else None)
+        # One explicit key (tests) or the GROQ_API_KEYS pool; disable SDK retries so KeyPool
+        # rotates keys immediately and timeouts do not multiply across internal retries.
+        self.client = make_groq_client(
+            [api_key] if api_key else None,
+            max_retries=0,
+            timeout=_SECTION_TIMEOUT_S,
+        )
         self.retriever = retriever or SemanticRetriever()
         self.limiter = limiter or TokenBucketLimiter()
         self.top_k = top_k
@@ -231,6 +274,7 @@ class ScriptGenerator:
         greeting: str | None = None,
         user_feedback: str | None = None,
         chat_context: str | None = None,
+        deadline_monotonic: float | None = None,
     ) -> tuple[str, list[tuple[str, list[int]]], str | None]:
         """Return `(model_id, paragraphs, title)`; `title` is None except for section 1."""
         if not self.client:
@@ -293,26 +337,81 @@ class ScriptGenerator:
         ]
         chat_words = len(chat_context.split()) if chat_context else 0
         estimated_tokens = max(400, int(target_words * 2.5) + len(raw_ctx.split()) + chat_words)
+        max_tokens = max(
+            500,
+            int(target_words * _SECTION_MAX_TOKENS_MULTIPLIER) + _SECTION_MAX_TOKENS_BUFFER,
+        )
         last_err: Exception | None = None
         for model_id in self.model_chain:
             if not self.limiter.can_consume(model_id, estimated_tokens):
                 last_err = RuntimeError(f"Token budget exceeded for {model_id}")
                 continue
-            try:
-                resp = self.client.chat.completions.create(
-                    model=model_id,
-                    messages=msgs,
-                    temperature=0.7,
-                    response_format={"type": "json_object"},
-                )
-                data = json.loads(resp.choices[0].message.content or "{}")
-                paragraphs = self._parse_section_paragraphs(data)
-                if not paragraphs:
-                    raise ValueError("Empty paragraphs returned by LLM.")
-                self.limiter.consume(model_id, estimated_tokens)
-                return model_id, paragraphs, _section_title(data, section_index)
-            except Exception as exc:
-                last_err = exc
+            for attempt in range(2):
+                call_timeout = _SECTION_TIMEOUT_S
+                if deadline_monotonic is not None:
+                    remaining = deadline_monotonic - time.monotonic()
+                    if remaining <= 0:
+                        raise ScriptGenerationError(
+                            "generation_unavailable",
+                            "Script generation exceeded the job time limit.",
+                            status_code=503,
+                        )
+                    call_timeout = min(_SECTION_TIMEOUT_S, remaining)
+                t0 = time.perf_counter()
+                try:
+                    resp = self.client.chat.completions.create(
+                        model=model_id,
+                        messages=msgs,
+                        temperature=0.7,
+                        max_tokens=max_tokens,
+                        timeout=call_timeout,
+                        response_format={"type": "json_object"},
+                    )
+                    data = json.loads(resp.choices[0].message.content or "{}")
+                    paragraphs = self._parse_section_paragraphs(data)
+                    if not paragraphs:
+                        raise ValueError("Empty paragraphs returned by LLM.")
+                    self.limiter.consume(model_id, estimated_tokens)
+                    latency_ms = (time.perf_counter() - t0) * 1000.0
+                    logger.info(
+                        "Section %d/%d ok: model=%s attempt=%d latency_ms=%.1f",
+                        section_index,
+                        total_sections,
+                        model_id,
+                        attempt + 1,
+                        latency_ms,
+                    )
+                    return model_id, paragraphs, _section_title(data, section_index)
+                except Exception as exc:
+                    latency_ms = (time.perf_counter() - t0) * 1000.0
+                    if _is_refusal_json_error(exc):
+                        logger.warning(
+                            "Section %d/%d refused: model=%s latency_ms=%.1f",
+                            section_index,
+                            total_sections,
+                            model_id,
+                            latency_ms,
+                        )
+                        raise ScriptGenerationError(
+                            "content_rejected",
+                            "The request was refused by the script generator.",
+                            status_code=422,
+                        ) from exc
+                    last_err = exc
+                    is_json_err, _ = _extract_json_validate_details(exc)
+                    logger.warning(
+                        "Section %d/%d failed: model=%s attempt=%d status=%s latency_ms=%.1f",
+                        section_index,
+                        total_sections,
+                        model_id,
+                        attempt + 1,
+                        status_code_of(exc),
+                        latency_ms,
+                    )
+                    # Retry once on the same model only for non-refusal JSON formatting glitches.
+                    if is_json_err and attempt == 0:
+                        continue
+                    break
         raise ScriptGenerationError(
             "generation_unavailable",
             f"All Groq fallback models failed for section '{section_title}': {last_err}",
@@ -384,6 +483,7 @@ class ScriptGenerator:
         models_used: list[str] = []
         prior_titles: list[str] = []
         script_title: str | None = None
+        deadline_monotonic = time.monotonic() + _GENERATION_JOB_DEADLINE_S
 
         for idx, (section_title, target_words) in enumerate(plan, start=1):
             section_chunks = (
@@ -408,6 +508,7 @@ class ScriptGenerator:
                 greeting=greeting if idx == 1 else None,
                 user_feedback=user_feedback,
                 chat_context=chat_context,
+                deadline_monotonic=deadline_monotonic,
             )
             if idx == 1:
                 script_title = sec_title
