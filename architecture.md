@@ -554,38 +554,41 @@ After a reload the outbox sends what is left. Log out drops unsent writes ([ADR-
 
 ### 8.7 Report a problem
 
-The Feedback Form (end of the Guide) and the Report Modal (opened by a Report Flag) share `modals/feedback_form.js`. A report leaves from the browser straight to the team: it does not go through this app's server and is not stored in the database.
+The Feedback Form (end of the Guide) and the Report Modal (opened by a Report Flag) share `modals/feedback_form.js`. A report goes to `POST /api/feedback`; the server posts it to the team's Discord channel through an Incoming Webhook (ADR-022). Nothing is stored in the database, and the webhook URL (`FEEDBACK_DISCORD_WEBHOOK_URL`) never reaches the browser.
 
 ```mermaid
 sequenceDiagram
     participant F as Feedback Form
     participant R as feedback.js
-    participant D as deliverToTeam (Backend)
-    F->>R: buildReport(message, screen, ticked items)
+    participant A as POST /api/feedback
+    participant D as Discord webhook
+    F->>R: buildReport(message, screen, where, ticked items)
     alt empty or too long
         R-->>F: error under the text box
     end
-    F->>R: canSend(user_id)
+    F->>R: canSend(user_id) (localStorage, quick answer only)
     alt sends_per_hour or send_cooldown_s reached
         R-->>F: rate_limited, seconds left
     end
     F->>F: lock Send, spinner (no overlay)
-    R->>D: payload, send_timeout_ms
-    alt ok
-        D-->>F: Toast; the send time is kept in localStorage
-    else delivery_failed or timeout
-        D-->>F: Try again, the text stays
+    R->>A: report + Idempotency-Key, send_timeout_ms
+    A->>A: validate (422), limits in auth_rate_limits (429)
+    A->>D: one embed, allowed_mentions none, ?wait=true, delivery_timeout_s
+    alt Discord 2xx
+        A-->>F: 200, Toast; the send time is kept in localStorage
+    else Discord error or timeout
+        A-->>F: 503 / 504, Try again, the text stays
     end
 ```
 
-`deliverToTeam` contract (delivery: owned by Backend):
-
 | Part | Value |
 | --- | --- |
-| Payload | `{ message, context: { screen, app_version, lang, ua, sent_at }, email?, session_id?, script_title? }`; the optional fields only when the user ticked them. No audio, token or script text |
-| Result | `Promise<{ ok: true } \| { ok: false, code: 'delivery_failed' \| 'timeout' }>`; a rejection counts as `delivery_failed` |
-| `APP_ENV=dev` | The stub logs the payload with `console.info` and returns `{ ok: true }` |
-| Limits | Checked on the client only, so they can be bypassed; the delivery channel must limit reports itself, and any key it needs is visible in the browser |
+| Request | `{ message, context: { screen, where?, app_version, lang, ua, sent_at }, session_id?, script_title? }`; `where` is the "Sent with" text, the optional fields only when the user ticked them. No email, audio, token or script text; `email` is refused (422) |
+| Answers | 200 `{ ok: true }` (dev without webhook: `delivered: false`), 422 `validation_failed` with `fields`, 429 `rate_limited` with `retry_after_s`, 503 `feedback_unavailable` / `feedback_unconfigured`, 504 `feedback_timeout` |
+| Limits | Server: `feedback_cooldown` and `feedback_hour` per hashed user, `feedback_global` for the app (`hit_rate_limit`, fail open). Every accepted request counts, even when Discord fails. The client checks the same per-user limits first, counting only sends that worked |
+| Retry | One `Idempotency-Key` per report, kept on Try again while the text and ticks are the same (ADR-020), so Discord gets one message |
+| Discord message | Embed "Bug report": message, Where, Screen, App version, Lang, User agent, Sent at (client), Received at (server), User ref (12 hex of SHA-256 of `user_id`), Session ID and Script title when ticked. User text is escaped for Markdown, links are wrapped in `<…>`; values are cut to Discord's limits |
+| Logs | Status code and Discord `code` only; never the report or the webhook URL (httpx request lines with the webhook are filtered out) |
 
 ## 9. Security and browser state
 
@@ -594,7 +597,7 @@ sequenceDiagram
 | Identity | `get_current_user` verifies the Bearer token; access token only in page memory, refresh token only in the HttpOnly cookie |
 | CSRF | Refresh cookie `SameSite=Strict`, path `/api/auth`; `/refresh` and `/logout` refuse a foreign `Origin`; other routes need the Bearer header |
 | Browser | Content-Security-Policy on HTML (own scripts, Google Fonts, media from `*.supabase.co`, no framing); `nosniff`, `Referrer-Policy: same-origin` |
-| Abuse | Account attempts, script generation and Schedule writes counted per hashed email or user in `auth_rate_limits`; Word Coach retries and script checks limited in memory; one evaluate job and one script job per user; gibberish and category guards before any LLM call |
+| Abuse | Account attempts, script generation, Schedule writes and feedback reports counted per hashed email or user in `auth_rate_limits` (feedback also app-wide, ADR-022); Word Coach retries and script checks limited in memory; one evaluate job and one script job per user; gibberish and category guards before any LLM call |
 | Consent | Sign up requires recording consent; recording routes return 403 while it is off; past reports stay readable |
 | Application | The service key bypasses RLS, so every query filters by `user_id` in code |
 | Database | Owner-only RLS on core tables; `accounts` and shard tables have RLS with no policy; functions for `service_role` only |
@@ -640,6 +643,7 @@ Per-user keys keep two accounts on one browser apart; every `localStorage` acces
 | `SCHEDULE_CRON_SECRET` | empty | Secret of the reminder job; empty answers 503 |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | empty, `587` | App SMTP for reminder emails; port 465 is TLS, any other needs STARTTLS; empty host in dev only logs |
 | `APP_URL` | empty | Origin used in the reminder link; empty sends no link |
+| `FEEDBACK_DISCORD_WEBHOOK_URL` | empty | Discord webhook for Report a problem (ADR-022), secret; must start with `https://discord.com/api/webhooks/`. Empty in dev: reports are logged by length only; empty otherwise answers 503 |
 | `APP_ENV` | `dev` | `dev` allows in-memory repos and accounts |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` | empty | Core project, URL without `/rest/v1/`; empty in dev = memory |
 | `SUPABASE_SHARDS` | empty | JSON object shard URL → service key (7.6) |
@@ -652,7 +656,7 @@ Per-user keys keep two accounts on one browser apart; every `localStorage` acces
 
 Key pool (`key_pool.py`): HTTP 429/402 locks a key for `exhausted_cooldown_s` (600 s); 401/403 skips it until restart; then the next key or provider is tried.
 
-`app_constants.toml` sections: `[storage]`, `[audio]`, `[script]`, `[api_keys]`, `[web]` (includes `max_parallel_writes`), `[server]` (`threadpool_tokens`), `[auth]`, `[schedule]`, `[retry]`, `[coach]`, `[evaluate_job]`, `[retention]`, `[script_validation]`, `[script_limits]`, `[script_guard]`, `[feedback]` (client-side limits for feedback reports).
+`app_constants.toml` sections: `[storage]`, `[audio]`, `[script]`, `[api_keys]`, `[web]` (includes `max_parallel_writes`), `[server]` (`threadpool_tokens`), `[auth]`, `[schedule]`, `[retry]`, `[coach]`, `[evaluate_job]`, `[retention]`, `[script_validation]`, `[script_limits]`, `[script_guard]`, `[feedback]` (feedback report length and limits; `delivery_timeout_s` and `global_per_minute` stay on the server, the rest also reach the browser).
 
 ## 11. Operations
 
@@ -704,13 +708,23 @@ The SMTP password stays in the Supabase dashboard only.
 
 Schedule reminder emails do not go through Supabase Auth: the app sends them itself with `SMTP_*` and `APP_URL` (`src/app/schedule/mailer.py`, template `docs/email_templates/practice_reminder.html` and `.txt`).
 
+### 11.4 Feedback webhook
+
+Report a problem posts to a Discord channel (ADR-022):
+
+1. In Discord: Server Settings → Integrations → Webhooks → New Webhook, pick the channel (a test channel first), Copy Webhook URL.
+2. Put it in `.env` as `FEEDBACK_DISCORD_WEBHOOK_URL` and restart the server. Never commit it or paste it in an issue.
+3. Send a report from the Guide and check that the message arrives.
+
+A leaked URL lets anyone post to the channel: delete the webhook in Discord and create a new one.
+
 ## 12. Testing
 
 | Command | Covers |
 | --- | --- |
 | `uv run pytest` | Unit tests with in-memory repos and dependency overrides; no network or keys |
 | `uv run pytest -m integration` | Real Supabase: repositories, SQL functions, buckets, shards |
-| `node --test tests/web/<file>.test.js` | Browser helpers: `evaluate_client`, `evaluate_job`, `otp_utils`, `coach_mode`, `script_duplicate`, `script_check`, `mic_device`, `signup_form`, `reset_form`, `script_studio_state`, and the Schedule modules (`schedule_model`, `schedule_store`, `schedule_view`, `schedule_checkin`, `schedule_script`, `schedule_rules_parity`, `schedule_api`, `schedule_data`, `schedule_link`), and `local_cache`, `write_queue`, `outbox` |
+| `node --test tests/web/<file>.test.js` | Browser helpers: `evaluate_client`, `evaluate_job`, `otp_utils`, `coach_mode`, `script_duplicate`, `script_check`, `mic_device`, `signup_form`, `reset_form`, `script_studio_state`, and the Schedule modules (`schedule_model`, `schedule_store`, `schedule_view`, `schedule_checkin`, `schedule_script`, `schedule_rules_parity`, `schedule_api`, `schedule_data`, `schedule_link`), and `local_cache`, `write_queue`, `outbox`, `feedback`, `feedback_delivery` |
 | `uv run ruff check .` | Lint and import order |
 
 CI (`.github/workflows/ci.yml`) runs `uv sync --locked`, Ruff, pytest and the node tests on every PR.
@@ -739,3 +753,4 @@ CI (`.github/workflows/ci.yml`) runs `uv sync --locked`, Ruff, pytest and the no
 | [ADR-018](docs/adr/ADR-018.md) | Script check on Use this script |
 | [ADR-020](docs/adr/ADR-020.md) | Client cache and write outbox |
 | [ADR-021](docs/adr/ADR-021.md) | Evaluate queue and thread limit |
+| [ADR-022](docs/adr/ADR-022.md) | Report a problem goes to Discord through the server |
