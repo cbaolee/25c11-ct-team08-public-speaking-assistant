@@ -43,6 +43,102 @@ function setupDetailsFold() {
   matchMedia(PHONE_QUERY).addEventListener('change', () => setDetailsOpen(false));
 }
 
+/* ---- 2. Detail Page on the Report ---- */
+const DETAIL_SLIDE_MS = 320;
+function detailSections(s) {
+  const sc = s.sc;
+  const list = [{ id: 'dpKey', title: T('overview.keyNumbers'), html: keyNumbersHtml(sc).replace(/^<h3>[^<]*<\/h3>/, '') }];
+  Object.keys(PART_KEYS).forEach(k => {
+    const v = sc[k], b = bandOf(v);
+    const pill = '<span class="pill ' + (v == null ? 'warn' : BAND_PILL[b]) + '">' + esc(v == null ? T('common.na') : sh(v) + ' / 100 · ' + T('part.band_' + b)) + '</span>';
+    list.push({ id: 'dp' + k, key: k, title: T('report.' + PART_KEYS[k]),
+      html: '<div class="row between dpage-sub"><p class="note">' + esc(T('part.weight', { w: T('report.w' + k) })) + '</p>' + pill + '</div>' +
+        (v == null ? '<p class="note">' + esc(T('eval.naPart')) + '</p>' : PART_BODY[k](s)) });
+  });
+  return list;
+}
+function markTocItem() {
+  const page = $('#detailPage'), secs = $$('#detailBody .dpage-sec');
+  if (page.hidden || !secs.length) return;
+  const line = $('.dpage-bar', page).getBoundingClientRect().bottom + 24;
+  let cur = secs[0];
+  secs.forEach(sec => { if (sec.getBoundingClientRect().top <= line) cur = sec; });
+  if (page.scrollTop + page.clientHeight >= page.scrollHeight - 2) cur = secs[secs.length - 1];   // bottom reached: the last part
+  $$('#detailToc button').forEach(b => {
+    const on = b.getAttribute('data-sec') === cur.id;
+    if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+  });
+}
+function setTocOpen(open) {
+  const toc = $('#detailToc');
+  toc.hidden = !open;
+  $('#detailTocButton').setAttribute('aria-expanded', String(open));
+  if (open) markTocItem();
+}
+export function openDetailPage() {
+  const s = S.currentSession;
+  if (!s || s.sc.status !== 'ok') return;
+  hideTip();
+  $('#mpartBody').innerHTML = '';   // the chart ids live in one place at a time
+  const page = $('#detailPage'), secs = detailSections(s);
+  $('#detailBody').innerHTML = secs.map(x => '<section class="dpage-sec" id="' + x.id + '" aria-labelledby="' + x.id + 'H"><h2 id="' + x.id + 'H">' + esc(x.title) + '</h2>' + x.html + '</section>').join('');
+  $('#detailToc').innerHTML = secs.map(x => '<button type="button" data-sec="' + x.id + '">' + esc(x.title) + '</button>').join('');
+  setTocOpen(false);
+  page._opener = document.activeElement;
+  page.hidden = false; page.scrollTop = 0;
+  document.body.classList.add('dpage-open');
+  void page.offsetWidth;
+  page.classList.add('show');
+  secs.forEach(x => { if (x.key && s.sc[x.key] != null && PART_CHARTS[x.key]) PART_CHARTS[x.key](s); });   // drawn once visible, so they get their width
+  $('#detailBack').focus({ preventScroll: true });
+}
+export function closeDetailPage(restoreFocus = true) {
+  const page = $('#detailPage');
+  if (page.hidden) return;
+  hideTip();
+  setTocOpen(false);
+  page.classList.remove('show');
+  document.body.classList.remove('dpage-open');
+  clearTimeout(page._closeT);
+  page._closeT = setTimeout(() => { if (!page.classList.contains('show')) { page.hidden = true; $('#detailBody').innerHTML = ''; } }, calmMotion() ? 0 : DETAIL_SLIDE_MS);
+  if (restoreFocus && page._opener && page._opener.isConnected) page._opener.focus({ preventScroll: true });
+}
+function setupDetailPage() {
+  const page = $('#detailPage');
+  if (!page) return;
+  // Runs before the Score Card's own handler (capture), and only on phones
+  $('#repScoreCard').addEventListener('click', e => {
+    if (!isPhone() || !e.target.closest('[data-details]')) return;
+    e.stopPropagation();
+    openDetailPage();
+  }, true);
+  $('#detailBack').addEventListener('click', () => closeDetailPage());
+  $('#detailTocButton').addEventListener('click', e => { e.stopPropagation(); setTocOpen($('#detailToc').hidden); });
+  $('#detailToc').addEventListener('click', e => {
+    const b = e.target.closest('[data-sec]'); if (!b) return;
+    const sec = $('#' + b.getAttribute('data-sec')), bar = $('.dpage-bar', page);
+    setTocOpen(false);
+    page.scrollTo({ top: sec.offsetTop - bar.offsetHeight - 8, behavior: calmMotion() ? 'auto' : 'smooth' });
+  });
+  page.addEventListener('click', e => { if (!$('#detailToc').hidden && !e.target.closest('#detailToc')) setTocOpen(false); });
+  page.addEventListener('scroll', () => { hideTip(); if (!$('#detailToc').hidden) markTocItem(); }, { passive: true });
+  // a word in "Words to review": back to the Report, at that word
+  $('#detailBody').addEventListener('click', e => {
+    const c = e.target.closest('[data-wi]'); if (!c || !S.currentSession) return;
+    const i = +c.getAttribute('data-wi');
+    closeDetailPage(false);
+    seekWord(i);
+    const el = $('#transcriptView [data-i="' + i + '"]');
+    if (el) { el.scrollIntoView({ block: 'center' }); if (el.focus) el.focus({ preventScroll: true }); }
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !page.hidden) { e.stopPropagation(); closeDetailPage(); } }, true);
+  matchMedia(PHONE_QUERY).addEventListener('change', e => { if (!e.matches) closeDetailPage(false); });
+  // leaving the Report (top bar, nav) closes the page
+  new MutationObserver(() => { if (!$('#screenReport').classList.contains('active')) closeDetailPage(false); })
+    .observe($('#screenReport'), { attributes: true, attributeFilter: ['class'] });
+}
+
 export function setupMobileUi() {
   setupDetailsFold();
+  setupDetailPage();
 }

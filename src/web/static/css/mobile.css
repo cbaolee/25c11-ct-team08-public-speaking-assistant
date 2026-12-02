@@ -4,7 +4,8 @@
    Behaviour that goes with these rules is in mobile_ui.js. --kb is the on-screen keyboard height. */
 
 /* Elements that exist for phones only */
-.details-fold { display: none; }
+.details-fold, .rep-mbar { display: none; }
+.dpage[hidden] { display: none; }
 
 @media (max-width: 720px) {
   /* ---- Home ---- */
@@ -24,8 +25,44 @@
   /* History: the "Open a row ..." line is left out */
   .hist > .note { display: none; }
 
+  /* ---- Report ---- */
+  /* Report Phone Bar: Back on the left, Practice again on the right, pinned under the top bar */
+  #screenReport > .back, #screenReport .rep-actions, #repHeadActions .btn[data-scroll] { display: none; }
+  .rep-mbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; position: sticky; top: var(--hh, 61px); z-index: 20;
+    margin: -20px -16px 12px; padding: 10px 16px; background: var(--app-bg); box-shadow: 0 6px 14px rgba(0, 0, 0, .18); }
+  .rep-mbar .btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  #repHeadActions:has(.btn-primary) .btn-primary { display: none; }   /* already in the bar */
+  /* Order: title, Overview, Overall score, transcript and the rest. Key numbers move to the Detail Page. */
+  .rep { display: flex; flex-direction: column; gap: 16px; }
+  .rep > div, .rep-aside { display: contents; }
+  #repOverview { order: 1; margin-bottom: 0 !important; }
+  #repScoreCard { order: 2; }
+  .rep > div > :not(#repOverview) { order: 3; }
+  #repKeyNumbers { display: none; }
+  #player, #volBox { margin-top: 0 !important; }
+
+  /* Detail Page: full page under the top bar, slides in from the right */
+  .dpage { position: fixed; top: var(--hh, 61px); left: 0; right: 0; bottom: 0; z-index: 45; overflow-y: auto; overscroll-behavior: contain;
+    background: var(--app-bg); padding: 0 16px 40px; transform: translateX(100%); transition: transform .32s cubic-bezier(.65, 0, .35, 1); }
+  .dpage.show { transform: none; }
+  body.dpage-open { overflow: hidden; }
+  .dpage-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 -16px 8px; padding: 10px 16px;
+    background: var(--app-bg); box-shadow: 0 6px 14px rgba(0, 0, 0, .18); }
+  .dpage-bar .btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .dpage-toc-btn { width: 40px; height: 40px; min-height: 40px; padding: 0; }
+  .dpage-toc { position: absolute; left: 16px; top: calc(100% - 4px); width: min(280px, calc(100vw - 32px)); padding: 6px; display: flex; flex-direction: column; gap: 2px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-pop); }
+  .dpage-toc[hidden] { display: none; }
+  .dpage-toc button { text-align: left; padding: 11px 12px; border: 0; border-radius: 8px; background: none; font: 500 15px var(--sans); color: var(--ink); cursor: pointer; }
+  .dpage-toc button[aria-current="true"] { background: var(--accent); color: #fff; }
+  .dpage-sec { background: var(--sheet); color: var(--ink); border-radius: var(--r-panel); padding: 18px 16px; margin-top: 16px; scroll-margin-top: 120px; }
+  .dpage-sec > h2 { font: 600 22px/1.25 var(--serif); margin: 0 0 8px; }
+  .dpage-sub { align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .dpage-sec .tablewrap, .dpage-sec table { max-width: 100%; }
+  .dpage-sec .tablewrap { overflow-x: auto; }
+
 }
 
 @media (max-width: 720px) and (prefers-reduced-motion: reduce) {
-  #homeDetails, #homeDetails.folded, .details-fold svg { transition: none; }
+  .dpage, #homeDetails, #homeDetails.folded, .details-fold svg { transition: none; }
 }
