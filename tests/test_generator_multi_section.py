@@ -243,7 +243,8 @@ def test_generate_section_passes_max_tokens_timeout_and_enforces_deadline(
     )
     gen.generate_free_topic_script(topic="Solar Energy", duration_min=5)
     first_call = completions.calls[0]
-    assert first_call["max_tokens"] >= 500
+    assert first_call["max_tokens"] >= 2048
+    assert first_call.get("reasoning_effort") == "low"
     assert 0 < first_call["timeout"] <= 45.0
 
     # Expired job deadline fails fast without invoking the client

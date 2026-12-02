@@ -67,6 +67,16 @@ def _is_refusal_json_error(exc: BaseException) -> bool:
     is_json_err, failed_text = _extract_json_validate_details(exc)
     return is_json_err and bool(_REFUSAL_RE.search(failed_text))
 
+
+def _reasoning_kwargs(model_id: str) -> dict[str, Any]:
+    """Keep reasoning-model thinking bounded so JSON output is not truncated."""
+    low = model_id.lower()
+    if "gpt-oss" in low:
+        return {"reasoning_effort": "low"}
+    if "qwen3" in low:
+        return {"reasoning_effort": "none"}
+    return {}
+
 SECTION_PLANS: dict[int, list[tuple[str, int]]] = {
     5: [("Opening & Core Argument", 350), ("Practical Evidence & Conclusion", 350)],
     10: [
@@ -338,7 +348,7 @@ class ScriptGenerator:
         chat_words = len(chat_context.split()) if chat_context else 0
         estimated_tokens = max(400, int(target_words * 2.5) + len(raw_ctx.split()) + chat_words)
         max_tokens = max(
-            500,
+            2048,
             int(target_words * _SECTION_MAX_TOKENS_MULTIPLIER) + _SECTION_MAX_TOKENS_BUFFER,
         )
         last_err: Exception | None = None
@@ -346,6 +356,7 @@ class ScriptGenerator:
             if not self.limiter.can_consume(model_id, estimated_tokens):
                 last_err = RuntimeError(f"Token budget exceeded for {model_id}")
                 continue
+            extra_kwargs = _reasoning_kwargs(model_id)
             for attempt in range(2):
                 call_timeout = _SECTION_TIMEOUT_S
                 if deadline_monotonic is not None:
@@ -366,6 +377,7 @@ class ScriptGenerator:
                         max_tokens=max_tokens,
                         timeout=call_timeout,
                         response_format={"type": "json_object"},
+                        **extra_kwargs,
                     )
                     data = json.loads(resp.choices[0].message.content or "{}")
                     paragraphs = self._parse_section_paragraphs(data)
@@ -408,6 +420,14 @@ class ScriptGenerator:
                         status_code_of(exc),
                         latency_ms,
                     )
+                    if (
+                        status_code_of(exc) == 400
+                        and "reasoning_effort" in extra_kwargs
+                        and "reasoning_effort" in str(exc)
+                        and attempt == 0
+                    ):
+                        extra_kwargs = {}
+                        continue
                     # Retry once on the same model only for non-refusal JSON formatting glitches.
                     if is_json_err and attempt == 0:
                         continue
