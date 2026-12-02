@@ -90,6 +90,8 @@ Open <http://localhost:8000>. Browsers allow the microphone only on `localhost` 
 
 Leave `SUPABASE_URL` empty to use in-memory storage (data is lost on restart; the email code is printed in the server log). Every other variable, the Supabase setup and the email setup are in [architecture.md › Configuration](architecture.md#10-configuration) and [› Operations](architecture.md#11-operations).
 
+Optional, for **Report a problem**: `FEEDBACK_DISCORD_WEBHOOK_URL`, the team channel's Discord webhook (Discord → Server Settings → Integrations → Webhooks → New Webhook → choose the channel → Copy Webhook URL). The server posts each report there (ADR-022). Left empty in `dev`, reports are not sent; it is required when `APP_ENV` is not `dev`. The URL is a secret.
+
 Never commit `.env`.
 
 ## Usage
@@ -120,7 +122,7 @@ Code layout, data model and design decisions: [architecture.md](architecture.md)
 | Document | Content |
 | --- | --- |
 | [Architecture](architecture.md) | Parts, pipelines, data, security, configuration, operations |
-| [Decision records](docs/adr/) | ADR-001 … ADR-021 (ADR-019 is reserved) |
+| [Decision records](docs/adr/) | ADR-001 … ADR-022 (ADR-019 is reserved) |
 | [Technical challenge analysis](docs/challenge_analysis.md) | The three technical challenges and how they are solved |
 | [Naming conventions](docs/conventions/naming_conventions.md) | Code, branch, commit and PR names |
 | [Naming glossary](docs/conventions/naming_glossary.md) | Names of UI parts |

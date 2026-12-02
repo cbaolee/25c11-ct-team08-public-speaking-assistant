@@ -4,7 +4,7 @@
 
 - **System:** Public Speaking Assistant
 - **Primary actor:** Learner
-- **Secondary actors:** LLM (Groq for scripts, Cerebras for the coach note), Moderation service (OpenAI Moderation, Llama Guard), Speech-to-text (Deepgram, Gladia), Email service
+- **Secondary actors:** LLM (Groq for scripts, Cerebras for the coach note), Moderation service (OpenAI Moderation, Llama Guard), Speech-to-text (Deepgram, Gladia), Email service, Team chat (Discord, receives problem reports)
 
 ```mermaid
 flowchart LR
@@ -26,17 +26,20 @@ flowchart LR
         save([Save the session to history])
         checkin([Check in to a scheduled session])
         remind([Send a reminder email])
+        report([Report a problem])
     end
 
     llm(["👤 LLM"])
     guard(["👤 Moderation service"])
     stt(["👤 Speech-to-text"])
     mail(["👤 Email service"])
+    team(["👤 Team chat (Discord)"])
 
     learner --- prepare
     learner --- practise
     learner --- progress
     learner --- habit
+    learner --- report
 
     prepare <-.-|"«extend»"| pdf
     prepare -.->|"«include»"| moderate
@@ -56,6 +59,7 @@ flowchart LR
     check --- guard
     score --- stt
     remind --- mail
+    report --- team
 ```
 
 | Use case | Main flow |
@@ -64,6 +68,7 @@ flowchart LR
 | **Practise a speech and see how well it went** | Choose a script → the script is checked for safety → record or upload audio → Evaluate → read the Report (scores, coloured transcript, coach note) |
 | **Fix a word or sentence said wrong** | From the Report, choose a word or sentence → listen to the model → say it again → get the result |
 | **Track progress over time** | Home shows charts of score, WPM, pitch and clarity → open a past session from History |
+| **Report a problem** | From the Guide's Feedback Form or a Report Flag on any box → write what went wrong, optionally attach the session ID or script name → the server posts it to the team's Discord channel (ADR-022); nothing is stored |
 | **Keep a regular practice habit** | Add a practice session to the calendar (it can repeat) → get a reminder email → check in when the session opens and practise → the session is marked done |
 
 | Supporting use case | What the system does |
