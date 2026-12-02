@@ -261,7 +261,7 @@ export const TEXT = {
     percentLabel: '{n}% done', waiting: 'Waiting · #{n} in line', pendingT: 'A recording was not scored', pendingD: 'Your recording for "{title}" did not reach the server. Send it again now?', pendingOk: 'Send again', pendingDrop: 'Delete it', stepSkipped: 'Skipped', estimateNote: 'Transcription progress is estimated.',
     title: 'Analysing your recording',
     bgT: 'Your evaluation keeps running', bgD: 'You can keep using the app. Practice and recording open again when your report is ready. The progress card at the top right shows how far it is.',
-    dockLabel: 'Evaluating',
+    dockLabel: 'Evaluating', dockHide: 'Tuck away', dockShow: 'Show progress',
     busyT: 'An evaluation is still running', busyD: 'Practice and recording open again when your report is ready. Please wait a moment.', busyOk: 'OK',
     readyT: 'Your report is ready', readyD: 'The evaluation of "{title}" has finished.', readyView: 'View report',
     errTitle: 'We could not transcribe your recording', errMsg: 'Nothing was scored or saved. Check your connection and try again.', retry: 'Try again',

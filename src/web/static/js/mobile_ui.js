@@ -277,10 +277,48 @@ function setupRecFloat() {
   window.addEventListener('resize', () => { if (!f.hidden) snapToEdge(f, 'psa.recFloat.v1'); });
 }
 
+/* Eval Dock on phones: draggable; the arrow, or pushing it into a side edge, tucks it down to the percent alone; a tap brings it back */
+function setDockDeep(deep) {
+  const dock = $('#evDock');
+  dock.classList.toggle('ev-deep', deep);
+  if (deep) { dock.classList.remove('open'); $('#evDockBody').hidden = true; $('#evDockHead').setAttribute('aria-expanded', 'false'); }
+  $('#evDockHead').setAttribute('aria-label', deep ? T('eval.dockShow') : '');
+  if (!deep) $('#evDockHead').removeAttribute('aria-label');
+  requestAnimationFrame(() => { if (dock.classList.contains('placed')) snapToEdge(dock, 'psa.evDock.v1', deep); });   // tucked: always against a side
+}
+function setupEvalDock() {
+  const dock = $('#evDock');
+  if (!dock) return;
+  makeDraggable(dock, 'psa.evDock.v1', over => { if (over > 0 && !dock.classList.contains('ev-deep')) setDockDeep(true); });
+  $('#evDockHide').addEventListener('click', e => { e.stopPropagation(); setDockDeep(true); });
+  // a tap on the tucked dock opens it to its normal size, not the steps
+  dock.addEventListener('click', e => {
+    if (!dock.classList.contains('ev-deep') || !e.target.closest('#evDockHead')) return;
+    e.stopPropagation(); setDockDeep(false);
+  }, true);
+  // each time the dock appears on a phone it goes to its last place
+  new MutationObserver(() => {
+    if (dock.hidden || !isPhone()) { dock.classList.remove('placed', 'ev-deep'); dock.style.left = dock.style.top = ''; return; }
+    if (dock.classList.contains('placed')) return;
+    dock.classList.add('placed');
+    placeFloating(dock, 'psa.evDock.v1', [el => window.innerWidth - el.offsetWidth, () => 0]);
+    setDockDeep(true);   // phones start with the dock tucked away: the percent alone
+  }).observe(dock, { attributes: true, attributeFilter: ['hidden'] });
+  // opening the steps makes the card wider: keep it on screen
+  let wasOpen = false;
+  new MutationObserver(() => {
+    const open = dock.classList.contains('open');
+    if (open === wasOpen) return;
+    wasOpen = open;
+    if (dock.classList.contains('placed')) setTimeout(() => snapToEdge(dock, 'psa.evDock.v1'), 320);
+  }).observe(dock, { attributes: true, attributeFilter: ['class'] });
+}
+
 export function setupMobileUi() {
   setupDetailsFold();
   setupDetailPage();
   setupStudio();
   setupMineFold();
   setupRecFloat();
+  setupEvalDock();
 }
