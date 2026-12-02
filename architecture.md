@@ -116,7 +116,7 @@ src/audio_processing/         Evaluate and Baseline Pipeline (5)
 └── contracts.py              Internal data types
 src/web/
 ├── templates/index.html      Markup only; loads CSS and static/js/main.js
-├── static/css/               base, layout, components, screens, auth_otp, schedule, guide
+├── static/css/               base, layout, components, screens, auth_otp, schedule, guide, mobile (phones, loaded last)
 ├── static/img/               Logo, favicon, background, Guide pictures
 └── static/js/                ES modules, no bundler
     ├── main.js               Start-up, event binding, loadConfig() (GET /api/config → CONFIG)
@@ -128,6 +128,8 @@ src/web/
     ├── local_cache.js        IndexedDB cache per user: Home data, report details, outbox, recordings
     ├── outbox.js, sync.js    Background writes: idempotency key, retries, If-Match, 409 choice (ADR-020)
     ├── nav.js, top_bar.js    Screen switching, header
+    ├── nav_drawer.js         Phones: the main nav as a drawer opened by the menu button
+    ├── mobile_ui.js          Phones (720px and below): Details Fold, Detail Page, Composer, Mine Fold, Rec Float, Eval Dock, keyboard
     ├── ui.js, utils.js, i18n.js   Shared UI helpers, UI text
     ├── recorder.js, hero_mic.js, mic_device.js   Recording, microphone choice
     ├── charts.js             Report charts
@@ -367,7 +369,7 @@ Unconfirmed accounts are deleted 60 minutes after the last code by a pg_cron job
 
 ```mermaid
 flowchart TB
-    Routes["Endpoints"] -->|Depends(get_repos)| Repos["Repos<br/>profiles · baselines · scripts · sessions · files · accounts · rate_limits · schedule · idempotency"]
+    Routes["Endpoints"] -->|"Depends(get_repos)"| Repos["Repos<br/>profiles · baselines · scripts · sessions · files · accounts · rate_limits · schedule · idempotency"]
     Repos -.implements.-> Proto["Protocols<br/>repositories.py"]
     Factory["get_repos()"] -->|SUPABASE_URL set| Supa["Supabase*Repo<br/>SupabaseAudioStore"]
     Factory -->|no URL, APP_ENV=dev| Mem["Memory*Repo<br/>MemoryAudioStore"]
@@ -540,11 +542,11 @@ sequenceDiagram
     O->>Q: send
     Q->>API: request
     alt 2xx
-        API-->>O: answer; the write leaves the outbox
+        API-->>O: answer, the write leaves the outbox
     else network error, 5xx, 429, request_in_progress
         O->>O: wait 1, 2, 4 ... 30 s, send again with the same key
     else 409 version_conflict
-        API-->>UI: latest row; Keep mine or Keep the other one
+        API-->>UI: latest row, Keep mine or Keep the other one
     else other 4xx
         API-->>UI: undo the change, Toast
     end
@@ -575,7 +577,7 @@ sequenceDiagram
     A->>A: validate (422), limits in auth_rate_limits (429)
     A->>D: one embed, allowed_mentions none, ?wait=true, delivery_timeout_s
     alt Discord 2xx
-        A-->>F: 200, Toast; the send time is kept in localStorage
+        A-->>F: 200, Toast, the send time is kept in localStorage
     else Discord error or timeout
         A-->>F: 503 / 504, Try again, the text stays
     end
@@ -620,6 +622,7 @@ Browser storage:
 | `localStorage` | `psa.schedule.view.v1.<user_id>` | Month or Week view | Log out, account deletion |
 | `localStorage` | `psa.schedule.ai.v1.<user_id>` | AI script generated at check-in, per session | Session done, window closed, log out, account deletion |
 | `localStorage` | `psa.feedback.sent.<user_id>` | Send times of feedback reports in the last hour | Older than one hour |
+| `localStorage` | `psa.recFloat.v1`, `psa.evDock.v1` | Phones: where Rec Float and the Eval Dock were last dragged (share of the screen) | Never (position only) |
 | `sessionStorage` | `psa.schedule.deeplink` | Reminder link waiting for log in | Once the day opens |
 | IndexedDB `psa-cache` | `<user_id>:profile`, `:sessions`, `:baseline`, `:scripts` | Home data drawn on a reload | Replaced by each load; log out, account deletion |
 | IndexedDB `psa-cache` | `<user_id>:detail:<session_id>` | Report details, audio URL with its expiry | Session deleted; log out, account deletion |
@@ -717,6 +720,17 @@ Report a problem posts to a Discord channel (ADR-022):
 3. Send a report from the Guide and check that the message arrives.
 
 A leaked URL lets anyone post to the channel: delete the webhook in Discord and create a new one.
+
+### 11.5 Testing on a phone
+
+`http://<PC IP>:8000` does not work on a phone (the microphone needs HTTPS or `localhost`, and the refresh cookie is `Secure`), so open the local server through a Cloudflare quick tunnel:
+
+1. Install once: `winget install --id Cloudflare.cloudflared`.
+2. Start the server: `uv run uvicorn src.app.main:app --reload --port 8000`.
+3. In another terminal: `cloudflared tunnel --url http://localhost:8000`.
+4. Open the printed `https://<random>.trycloudflare.com` link on the phone.
+
+Anyone with the link can open the app while the tunnel runs: share it only within the team and stop it (Ctrl+C) after testing.
 
 ## 12. Testing
 
