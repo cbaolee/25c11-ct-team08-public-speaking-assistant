@@ -96,6 +96,21 @@
   .box.reader-box .reader { padding: 8px 20px 24px; font-size: 1.125rem; }
   .reader-menu { top: 64px; }
 
+  /* ---- Nav Drawer: only as wide as the longest name and as tall as its four buttons ---- */
+  .nav { bottom: auto; width: max-content; max-width: 84vw; height: auto; padding: 8px; border-bottom: 1px solid var(--line-strong); border-radius: 0 0 var(--r-panel) 0; }
+  .nav button { min-height: 46px; padding: 0 20px 0 14px; }
+
+  /* ---- Schedule: no intro line; Month / Week at the top left, level with the Report Flag ---- */
+  #screenSchedule > .head > .sub { display: none; }
+  #screenSchedule .sch-toolbar { grid-template-columns: minmax(0, 1fr) auto; justify-items: stretch; align-items: center; }
+  #screenSchedule #schViewToggle { grid-column: 1; grid-row: 1; justify-self: start; }
+  #screenSchedule #schFbBtn { grid-column: 2; grid-row: 1; justify-self: end; }
+  #screenSchedule .sch-month-nav { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
+
+  /* ---- Report Modal: only the character count under the message ---- */
+  #fbModal .fb-ctx { display: none; }
+  #fbModal .fb-meta { justify-content: flex-end; }
+
 }
 
 @media (max-width: 720px) and (prefers-reduced-motion: reduce) {
