@@ -218,7 +218,7 @@ export function startNewChat(opts = {}) {
   if (S.chatAbort) { S.chatAbort.abort(); S.chatAbort = null; }
   Object.assign(S, NO_SESSION, { chatGenBtns: [] });
   setComposerBusy(false); lockSetup(false); renderSessionFiles();
-  $('#chatFeed').innerHTML = '';
+  $('#chatFeed').innerHTML = '<p class="note chat-hint">' + esc(T('script.hint')) + '</p>';   // first line of the feed, scrolls away with the chat
   addBubble('ai', '<p></p>', !opts.restore).querySelector('p').textContent = T('script.greeting', { name: S.user ? S.user.name : FALLBACK_USER_NAME });
   S.chatHistory = [];
   if (opts.restore) restoreChat();

@@ -435,6 +435,7 @@ body:has(#screenScriptStudio.active) main { padding-top: 0; padding-bottom: 0; }
 #screenScriptStudio .studio-bar { display: flex; justify-content: flex-end; padding-top: 10px; }   /* New chat sits above the feed, right-aligned */
 #screenScriptStudio .chat { flex: 1; min-height: 0; height: auto; padding: 16px 2px 4px; }
 #screenScriptStudio .chat > :first-child { margin-top: auto; }   /* push the messages down to the composer */
+#screenScriptStudio .chat-hint { margin: 0 auto 4px; text-align: center; font-size: 13px; color: rgba(255, 255, 255, .62); }   /* first line of the Chat Feed, above the greeting */
 #screenScriptStudio .bubble { background: var(--sheet); border-color: rgba(255, 255, 255, .25); box-shadow: 0 6px 18px rgba(0, 0, 0, .22); }
 #screenScriptStudio .bubble.me { background: var(--sheet); border-color: var(--accent-line); }
 /* Topic picker and gathering reply (Issue #58): one button per suggested template, stacked in the assistant bubble */

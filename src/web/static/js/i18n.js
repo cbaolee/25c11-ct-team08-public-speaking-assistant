@@ -325,7 +325,6 @@ export const TEXT = {
     adv_clarity: 'Words heard as close matches: {v}. Click the yellow words to review them.',
     adv_pitch: 'Pitch range {v} st. Under 4 st sounds monotone. Aim for 6 or more.',
     adv_semantic: 'Sentences that drifted from the script: {v}. Check the red words in them.',
-    compactNote: 'older session: scores and marked words only, no audio or charts',
     areaWpm: 'pace', areaPause: 'pauses', areaFiller: 'filler words', areaAccuracy: 'accuracy', areaClarity: 'clarity', areaPitch: 'pitch variation', areaSemantic: 'meaning match'
   },
 
