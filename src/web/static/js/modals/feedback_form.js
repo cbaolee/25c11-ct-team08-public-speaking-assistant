@@ -1,6 +1,7 @@
 /* Feedback Form: the same form sits at the end of the Guide and inside the Report Modal.
    Sending never covers the screen: only the Send button is locked with a spinner, the result is a Toast. */
-import { buildReport, canSend, cleanMessage, sendReport } from '../feedback.js';
+import { buildReport, canSend, cleanMessage, pickAttempt, sendReport } from '../feedback.js';
+import { newReportKey } from '../feedback_delivery.js';
 import { T } from '../i18n.js';
 import { CONFIG, S } from '../state.js';
 import { closeModal, openModal, toast } from '../ui.js';
@@ -12,7 +13,8 @@ function contextLine(where) {
 
 /* form: the <form>; screen(): the screen or popup name sent with the report;
    attach(): the items the user ticked ({ sessionId?, scriptTitle? }); onSent: runs after a send that worked */
-export function setupFeedbackForm(form, screen, attach, onSent) {
+export function setupFeedbackForm(form, screen, attach, onSent, where) {
+  let pending = null;
   const msg = $('textarea', form), count = $('.fb-count', form), err = $('.ferr', form), send = $('button[type="submit"]', form);
   const sendLabel = () => T(send.getAttribute('data-t'));   // read when needed: the text is filled in after setup
   msg.maxLength = CONFIG.FEEDBACK.maxChars;
@@ -25,28 +27,31 @@ export function setupFeedbackForm(form, screen, attach, onSent) {
     e.preventDefault();
     if (send.disabled) return;
     const userId = S.user ? S.user.id : 'guest';
-    const made = buildReport({ message: msg.value, screen: screen(), attach: attach ? attach() : {} });
+    const made = buildReport({ message: msg.value, screen: screen(), where: where ? where() : undefined, attach: attach ? attach() : {} });
     if (!made.ok) { fail(T(made.code === 'too_long' ? 'feedback.tooLong' : 'feedback.empty', { max: CONFIG.FEEDBACK.maxChars })); msg.focus(); return; }
     const gate = canSend(userId);
     if (!gate.ok) { fail(T('feedback.rateLimited', { s: gate.retryInS })); return; }
+    pending = pickAttempt(pending, made.report, newReportKey);
     clearError();
     send.disabled = true; send.classList.add('is-loading'); send.setAttribute('aria-busy', 'true');
-    sendReport(made.report, userId).then(res => {
-      if (res.ok) { unlock(sendLabel()); msg.value = ''; sync(); toast(T('feedback.sent')); if (onSent) onSent(); return; }
-      if (res.code === 'rate_limited') { unlock(sendLabel()); fail(T('feedback.rateLimited', { s: canSend(userId).retryInS || CONFIG.FEEDBACK.cooldownS })); return; }
+    sendReport(pending.report, userId, { key: pending.key }).then(res => {
+      if (res.ok) { pending = null; unlock(sendLabel()); msg.value = ''; sync(); toast(T('feedback.sent')); if (onSent) onSent(); return; }
+      if (res.code === 'rate_limited') { unlock(sendLabel()); fail(T('feedback.rateLimited', { s: res.retryInS || canSend(userId).retryInS || CONFIG.FEEDBACK.cooldownS })); return; }
       unlock(T('feedback.tryAgain'));
       fail(T(res.code === 'timeout' ? 'feedback.timeout' : 'feedback.failed'));
     });
   });
-  form.fbReset = () => { msg.value = ''; sync(); clearError(); unlock(sendLabel()); };
+  form.fbReset = () => { pending = null; msg.value = ''; sync(); clearError(); unlock(sendLabel()); };
   sync();
 }
 
 /* ---------- Report Modal ---------- */
+let modalWhere = '';
 let modalAttach = {};   // what the open Report Modal can attach: { sessionId?, scriptTitle? }
 
 /* where: "Sent with" text (screen › box); attachable: { sessionId?, scriptTitle? } the user may tick */
 export function openReport(where, attachable) {
+  modalWhere = where;
   modalAttach = attachable || {};
   const form = $('#fbModalForm');
   form.fbReset();
@@ -59,10 +64,10 @@ export function openReport(where, attachable) {
 }
 
 export function initFeedbackForms() {
-  setupFeedbackForm($('#guideFbForm'), () => 'guide');
+  setupFeedbackForm($('#guideFbForm'), () => 'guide', null, null, () => T('top.guide'));
   setupFeedbackForm($('#fbModalForm'), () => 'report_modal',
     () => ($('#fbModalAttachChk').checked ? modalAttach : {}),
-    () => closeModal('fbModal'));
+    () => closeModal('fbModal'), () => modalWhere);
 }
 
 export function showGuideContext() {

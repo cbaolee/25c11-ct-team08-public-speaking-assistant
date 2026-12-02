@@ -1,20 +1,30 @@
-/* ---------- Feedback delivery (owned by Backend) ----------
-   deliverToTeam sends one feedback report from the browser straight to the team. Reports do not
-   go through this app's server and are not stored in the database.
-   This file is a stub: Backend picks the channel and writes the real call here.
+/* ---------- Feedback delivery ----------
+   Sends { message, context: { screen, where?, app_version, lang, ua, sent_at }, session_id?, script_title? }
+   through this app's server to the team's Discord channel (ADR-022). The server holds the webhook
+   and enforces the real limits. The promise never rejects.
+   Result: { ok: true } or { ok: false, code: 'rate_limited' | 'timeout' | 'delivery_failed', retryInS? }. */
+import { api } from './api.js';
 
-   payload: { message, context: { screen, app_version, lang, ua, sent_at }, email?, session_id?, script_title? }
-   result:  Promise<{ ok: true } | { ok: false, code: 'delivery_failed' | 'timeout' }>
-   The promise should not reject; feedback.js still treats a rejection as delivery_failed.
+export async function deliverToTeam(payload, key, { call = api } = {}) {
+  try {
+    const response = await call('/api/feedback', { method: 'POST', json: payload, headers: key ? { 'Idempotency-Key': key } : {} });
+    if (response.status === 200) return { ok: true };
+    if (response.status === 429) {
+      let body;
+      try { body = await response.json(); } catch (e) { /* no JSON body */ }
+      const value = body && body.retry_after_s;
+      const header = response.headers.get('Retry-After');
+      const headerValue = header && /^\d+$/.test(header) ? Number(header) : undefined;
+      const retryInS = Number.isInteger(value) && value > 0 ? value : Number.isInteger(headerValue) && headerValue > 0 ? headerValue : undefined;
+      return { ok: false, code: 'rate_limited', retryInS };
+    }
+    if (response.status === 504) return { ok: false, code: 'timeout' };
+  } catch (e) { /* delivery failed */ }
+  return { ok: false, code: 'delivery_failed' };
+}
 
-   Any key the channel needs is visible in the browser, and the limits in feedback.js can be
-   bypassed, so the channel itself must limit how many reports it accepts. */
-import { CONFIG } from './state.js';
-
-export function deliverToTeam(payload) {
-  if (CONFIG.APP.env === 'dev') {
-    console.info('[feedback] report (dev stub, not sent):', payload);
-    return Promise.resolve({ ok: true });
-  }
-  return Promise.resolve({ ok: false, code: 'delivery_failed' });   // no channel yet
+export function newReportKey() {
+  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 }

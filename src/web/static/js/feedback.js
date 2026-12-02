@@ -1,8 +1,9 @@
 /* ---------- Feedback reports ----------
    Used by the Feedback Form (end of the Guide) and the Report Modal (Report Flag).
    form -> buildReport -> canSend -> sendReport -> deliverToTeam (feedback_delivery.js).
-   Nothing goes through this app's server. The limits come from CONFIG.FEEDBACK
-   (app_constants.toml [feedback]) and are counted per user in localStorage. */
+   Reports go to POST /api/feedback; the server posts them to the team's Discord (ADR-022)
+   and enforces the limits. The same limits are checked here first in localStorage per user
+   only for a quick answer. */
 import { deliverToTeam } from './feedback_delivery.js';
 import { CONFIG } from './state.js';
 
@@ -32,9 +33,9 @@ function pageLang() {
 
 /* message: what the user typed. screen: the screen or popup that was open (e.g. 'practice',
    'report_modal'). attach: only the items the user ticked, each left out when not ticked:
-   { email, sessionId, scriptTitle }. Audio, tokens and script text are never added.
+   { sessionId, scriptTitle }. Audio, tokens and script text are never added.
    -> { ok: true, report } or { ok: false, code: 'empty' | 'too_long' }. */
-export function buildReport({ message, screen, attach = {} }, now = Date.now()) {
+export function buildReport({ message, screen, where, attach = {} }, now = Date.now()) {
   const text = cleanMessage(message);
   if (text.length < CONFIG.FEEDBACK.minChars) return { ok: false, code: 'empty' };
   if (text.length > CONFIG.FEEDBACK.maxChars) return { ok: false, code: 'too_long' };
@@ -48,10 +49,19 @@ export function buildReport({ message, screen, attach = {} }, now = Date.now()) 
       sent_at: new Date(now).toISOString(),
     },
   };
-  if (attach.email) report.email = String(attach.email);
+  const place = cleanMessage(where).slice(0, 120);
+  if (place) report.context.where = place;
   if (attach.sessionId) report.session_id = String(attach.sessionId);
   if (attach.scriptTitle) report.script_title = cleanMessage(attach.scriptTitle).slice(0, SCRIPT_TITLE_MAX_CHARS);
   return { ok: true, report };
+}
+
+/* Try again with the same text resends the exact body and Idempotency-Key, so a report
+   that reached the server once is not posted to Discord twice. Changed text or ticks get a new key. */
+export function pickAttempt(pending, report, makeKey) {
+  const { sent_at, ...context } = report.context;
+  const fingerprint = JSON.stringify({ ...report, context });
+  return pending && pending.fingerprint === fingerprint ? pending : { fingerprint, report, key: makeKey() };
 }
 
 /* Send times within the last hour, oldest first. */
@@ -86,26 +96,26 @@ export function canSend(userId, now = Date.now(), storage) {
   return { ok: true };
 }
 
-/* Checks the limits again, then calls deliverToTeam with a timeout of CONFIG.FEEDBACK.timeoutMs.
+/* Checks the limits again, then calls deliverToTeam with the report and key, with a timeout of CONFIG.FEEDBACK.timeoutMs.
    A send is counted only when it succeeds.
    -> { ok: true } or { ok: false, code: 'rate_limited' (with retryInS) | 'delivery_failed' | 'timeout' }. */
-export function sendReport(report, userId, { now = Date.now, storage, deliver = deliverToTeam } = {}) {
-  const key = userId || 'anon';
-  const allowed = canSend(key, now(), storage);
+export function sendReport(report, userId, { now = Date.now, storage, deliver = deliverToTeam, key } = {}) {
+  const userKey = userId || 'anon';
+  const allowed = canSend(userKey, now(), storage);
   if (!allowed.ok) return Promise.resolve(allowed);
   let timer;
   const timeout = new Promise(resolve => {
     timer = setTimeout(() => resolve({ ok: false, code: 'timeout' }), CONFIG.FEEDBACK.timeoutMs);
   });
   let delivery;
-  try { delivery = Promise.resolve(deliver(report)); } catch (e) { delivery = Promise.reject(e); }
+  try { delivery = Promise.resolve(deliver(report, key)); } catch (e) { delivery = Promise.reject(e); }
   const result = delivery.then(
-    r => (r && r.ok ? { ok: true } : { ok: false, code: r && r.code === 'timeout' ? 'timeout' : 'delivery_failed' }),
+    r => (r && r.ok ? { ok: true } : r && r.code === 'rate_limited' ? { ok: false, code: 'rate_limited', retryInS: r.retryInS } : { ok: false, code: r && r.code === 'timeout' ? 'timeout' : 'delivery_failed' }),
     () => ({ ok: false, code: 'delivery_failed' }),
   );
   return Promise.race([result, timeout]).then(r => {
     clearTimeout(timer);
-    if (r.ok) recordSent(key, now(), storage);
+    if (r.ok) recordSent(userKey, now(), storage);
     return r;
   });
 }
