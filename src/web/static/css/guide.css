@@ -152,7 +152,7 @@
 #screenGuide .g-features { gap: 0; }
 #screenGuide .g-feat.panel, #screenGuide .g-team.panel { background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 30px 0 22px; }
 #screenGuide .g-feat + .g-feat { border-top: 1px solid var(--line); }
-/* menu button (three lines) on the left edge; hovering it, or tabbing into it, slides the TOC out */
+/* menu button (three lines) on the left edge; a click or tap on it slides the TOC out or back (guide.js) */
 .g-menu { position: fixed; left: 0; top: calc(var(--hh) + 16px); z-index: 40; }
 .g-burger { position: relative; z-index: 1; display: grid; align-content: center; gap: 4px; width: 46px; height: 44px; padding: 0 13px; border: 1px solid var(--line); border-left: 0;
   border-radius: 0 12px 12px 0; background: var(--sheet); cursor: pointer; box-shadow: var(--shadow-pop); }
@@ -161,8 +161,6 @@
 #screenGuide .g-toc { position: absolute; left: 0; top: 0; width: 230px; flex-direction: column; flex-wrap: nowrap; padding: 54px 10px 12px; background: var(--sheet);
   border: 1px solid var(--line); border-left: 0; border-radius: 0 14px 14px 0; backdrop-filter: none; box-shadow: var(--shadow-pop);
   transform: translateX(-105%); transition: transform .35s cubic-bezier(.2, .8, .2, 1); }
-/* only the pointer on the menu button opens it; it stays open while the pointer moves onto the list to click */
-#screenGuide .g-menu:has(.g-burger:hover) .g-toc, #screenGuide .g-toc:hover { transform: none; }
 #screenGuide .g-toc a { color: var(--ink); }
 #screenGuide .g-toc a:hover { background: var(--accent-soft); color: var(--accent); }
 #screenGuide .g-toc a.on { background: var(--accent-soft); color: var(--accent); }
@@ -206,3 +204,5 @@
 .g-team-lead { margin: 0; font-family: var(--serif); font-size: 26px; font-weight: 600; line-height: 1.3; color: var(--ink); text-align: left; }
 /* the line and the form share one centred column; the line's text starts at the left */
 #screenGuide .g-team .g-team-lead, #screenGuide .g-team .fb-form { width: min(100%, 760px); max-width: none; margin-inline: auto; }
+/* Only a click or tap on the menu button opens and closes the TOC (guide.js); the click wins over the opening peek */
+#screenGuide .g-menu.g-toc-open .g-toc { transform: none; }

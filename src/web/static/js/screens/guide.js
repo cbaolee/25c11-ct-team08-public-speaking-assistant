@@ -599,7 +599,7 @@ function placeMenuWhenStill() {
   tick();
 }
 /* the one automatic effect when the Guide opens: the TOC slides out, stays TOC_PEEK_MS, then slides back */
-const TOC_PEEK_MS = 3000;
+const TOC_PEEK_MS = 1000;
 let peekTimer = 0;
 function slideMenuIn() {
   placeMenuWhenStill();
@@ -610,11 +610,11 @@ function slideMenuIn() {
 }
 /* Leaving the Guide: the menu keeps the state it has now (TOC open or closed) and its place on screen
    while the Guide slides out. The leaving screen has a transform and no pointer events, so without this
-   the "fixed" menu would jump to the screen's corner and the TOC would close when :hover is lost. */
+   the "fixed" menu would jump to the screen's corner. */
 function holdMenu() {
   const g = $('#screenGuide'), m = $('.g-menu', g); if (!m) return;
   clearTimeout(peekTimer);
-  const open = m.classList.contains('g-toc-peek') || !!$('.g-burger:hover, .g-toc:hover', m);
+  const open = m.classList.contains('g-toc-peek') || m.classList.contains('g-toc-open');
   m.classList.toggle('g-toc-held', open);
   const mr = m.getBoundingClientRect(), gr = g.getBoundingClientRect();   // jumped already: count from the screen
   const top = parseFloat(m.style.top) || mr.top - gr.top;                // the viewport top placeMenu gave it
@@ -622,7 +622,7 @@ function holdMenu() {
 }
 function releaseMenu() {
   const m = $('#screenGuide .g-menu'); if (!m) return;
-  m.classList.remove('g-toc-held', 'g-toc-peek'); m.style.left = '';
+  m.classList.remove('g-toc-held', 'g-toc-peek', 'g-toc-open'); m.style.left = '';
 }
 {
   const g = $('#screenGuide');
@@ -641,6 +641,25 @@ RENDER.guide = function () {
 };
 
 /* ---------- 5. Guide TOC: scrolls to its section, and the current section is marked ---------- */
+/* The menu button toggles the TOC: a click shows it, another click hides it. During the opening peek a click
+   decides at once (hides it), and the peek's own timer no longer applies. */
+{
+  const m = $('#screenGuide .g-menu'), burger = m && $('.g-burger', m);
+  if (burger) {
+    const shown = () => m.classList.contains('g-toc-open') || m.classList.contains('g-toc-peek');
+    const sync = () => burger.setAttribute('aria-expanded', String(m.classList.contains('g-toc-open')));
+    burger.addEventListener('click', () => {
+      clearTimeout(peekTimer);
+      const open = !shown();
+      m.classList.remove('g-toc-peek');
+      m.classList.toggle('g-toc-open', open);
+      sync();
+    });
+    // a click or tap outside the menu closes a TOC that was opened by click
+    document.addEventListener('click', e => { if (m.classList.contains('g-toc-open') && !e.target.closest('.g-menu')) { m.classList.remove('g-toc-open'); sync(); } });
+    sync();
+  }
+}
 document.addEventListener('click', e => {
   const a = e.target.closest('.g-toc a'); if (!a) return;
   e.preventDefault();
