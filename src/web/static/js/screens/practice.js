@@ -26,10 +26,14 @@ export function togglePause() {
 }
 let checking = false, ownTrack = null, ownObserver = null, mineTrack = null, ownSpellcheck = null;
 export function flatModel(container) {
-  const paragraphs = container.id === 'mrBody' && !container.classList.contains('reader-editing') ? [...container.querySelectorAll('.para .ptxt')] : [...container.children];
+  const reading = container.id === 'mrBody' && !container.classList.contains('reader-editing');
+  // Script Reader, not editing: a paragraph's text is in .ptxt, or (sentence citations) in its .sent spans and the spaces between them.
+  const paragraphs = reading ? [...container.querySelectorAll('.para')].map(p => p.querySelector('.ptxt') || p) : [...container.children];
   const nodes = paragraphs.map(p => {
     const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), list = [];
-    while (walker.nextNode()) list.push(walker.currentNode);
+    while (walker.nextNode()) {
+      if (!reading || !walker.currentNode.parentElement.closest('.cite-pill, p.note')) list.push(walker.currentNode);
+    }
     return list;
   });
   const core = window.ScriptCheck.flatParts(nodes.map(list => list.map(node => node.data)));
