@@ -187,7 +187,7 @@ function applyCheck(action, body, text, onPass) {
       if (mine) jumpMine(window.ScriptCheck.nextIssue(row.items, mineTrack.lastPos, 1));
       else jumpOwn(window.ScriptCheck.nextIssue(row.items, $('#ownText').selectionEnd));
     }, onEdit: () => {
-      if (mine) { if (S.texts.mine.id) startMineEdit(S.texts.mine.id); else container.focus(); }
+      if (mine) { if (S.texts.mine.id) startMineEdit(S.texts.mine.id); else if (practiceSourceLock) container.focus(); else editDraft(); }
       else jumpOwn(ownTrack.items.reduce((first, item) => !first || item.start < first.start ? item : first, null));
     }, onOther: practiceSourceLock ? () => {
       setPracticeSourceLock(null); document.dispatchEvent(new Event('psc:practice-source-released')); $$('[data-src]').forEach(b => { b.disabled = false; }); $('[data-step="1"]').disabled = false;
@@ -232,6 +232,7 @@ export function goStep(i) {
   if (S.rec || i >= 3) return;
   if (i === 1) hideBasicNotice();
   if (i === 2 && S.choosing && S.pickerTab !== 'sample') {
+    if (!applyDraftEdit()) return;
     if (S.pickerTab === 'own' && (!S.texts.own || S.texts.own.text !== $('#ownText').value.trim())) { useScript(); return; }
     const text = S.texts[S.pickerTab]?.text;
     if (!text) return;
@@ -279,6 +280,7 @@ function ownTextOrError() {
 /* Use this script: Mine and Sample already hold their text; Own takes the box as it is now.
    With an unsaved edit on My script, the last saved version is used (after a notice). */
 export function useScript() {
+  if (!applyDraftEdit()) return;
   if (S.pickerTab === 'mine' && mineHasUnsavedEdit()) {
     openConfirmDialog(T('reader.unsavedTitle'), T('reader.unsavedMsg'), T('reader.useLast'), () => { cancelMineEdit(); checkScriptThen(() => goStep(2)); });
     return;
@@ -405,6 +407,8 @@ let shownMine = null;     // script shown on the right last, so a new pick can a
 /* Mine tab, right side: the picked script (saved, or sent from Script Studio without saving), title on top. */
 function paintMinePreview() {
   const mine = S.texts.mine, box = $('#minePreview');
+  // another script took the place of the unsaved one being edited (sent from Script Studio): that edit is dropped
+  if (mineEditId === DRAFT_EDIT && mine !== mineDraft) { mineEditId = null; shownMine = null; clearMarks(); hideBanner(); setMineEditing(false); }
   if (mineEditId) return;                           // the text being edited stays as it is
   const key = mine ? (mine.id || '') + mine.title + mine.text.length : '';
   if (key !== shownMine) { shownMine = key; popIn($('.mine-view')); }
@@ -429,14 +433,36 @@ export function toggleMineList() {
 
 /* ---- Edit in place (pencil on a saved script): the title and the text keep their look, only a caret appears ---- */
 let mineEditId = null;
+/* The unsaved Script Studio text has no id: mineEditId is DRAFT_EDIT while it is edited, mineDraft is that script. */
+const DRAFT_EDIT = 'draft';
+let mineDraft = null;
 /* `after` runs once Cancel / Save have faded out (the saved tick appears then). */
 function setMineEditing(on, after) {
-  const title = $('#mineTitle'), body = $('#minePreview'), tools = $('#mineEditTools');
-  setEditable(title, on); setEditable(body, on);
+  const title = $('#mineTitle'), body = $('#minePreview'), tools = $('#mineEditTools'), draft = mineEditId === DRAFT_EDIT;
+  setEditable(title, on && !draft); setEditable(body, on);
   body.classList.toggle('reader-editing', on);
   clearErr($('#mineEditError'));
   popIn(body, { y: 6, duration: 300 });
+  // an unsaved script only changes in this browser, so its button says Done, not Save (ADR-018 D7)
+  if (on) { const save = $('#mineEditSave'); save.dataset.t = draft ? 'common.done' : 'common.save'; save.textContent = T(save.dataset.t); }
   if (on) { tools.hidden = false; popIn(tools, { y: 4, duration: 220 }); } else popOut(tools, after);
+}
+/* Edit script on a blocked unsaved script: edited in place, the title stays. */
+function editDraft() {
+  if (!mineEditId) {
+    mineDraft = S.texts.mine; mineEditId = DRAFT_EDIT;
+    fillParagraphs($('#minePreview'), mineDraft.text);
+    setMineEditing(true);
+    syncMineTrack();
+  }
+  jumpMine(window.ScriptCheck.nextIssue(mineTrack.items, -1, 1));
+}
+/* Going on with an unsaved script still open: it has no saved version to fall back to, so the edit is applied
+   (as Done does). False when the editor stays open, for example because the text is empty. */
+function applyDraftEdit() {
+  if (S.pickerTab !== 'mine' || mineEditId !== DRAFT_EDIT) return true;
+  saveMineEdit();
+  return !mineEditId;
 }
 export function startMineEdit(id) {
   if (!mineTrack || S.texts.mine?.id !== id) { hideBanner(); clearMarks(); }
@@ -477,7 +503,8 @@ export function saveMineEdit() {
   if (title !== mine.title) patch.title = title;
   if (text !== mine.text.trim()) patch.body = text;
   const id = mineEditId;
-  const finish = () => { mineEditId = null; shownMine = mine.id + mine.title + mine.text.length; paintMinePreview(); if (mineTrack) mineTrack.original = { text: mine.text, findings: [], items: mineTrack.items.map(item => ({ ...item })) }; setMineEditing(false, () => showSavedTick($('#mineSavedTick'))); };
+  const finish = () => { mineEditId = null; shownMine = (mine.id || '') + mine.title + mine.text.length; paintMinePreview(); if (mineTrack) mineTrack.original = { text: mine.text, findings: [], items: mineTrack.items.map(item => ({ ...item })) }; setMineEditing(false, () => showSavedTick($('#mineSavedTick'))); };
+  if (id === DRAFT_EDIT) { if (patch.body) mine.text = patch.body; finish(); return; }   // this browser only: no request
   if (!Object.keys(patch).length) { finish(); return; }
   patchSavedScript(id, patch, err, { onRejected: findings => {
     if (mineEditId !== id || editedText($('#minePreview')) !== text) return false;
