@@ -12,6 +12,7 @@
    screens are simply loaded again by the caller. */
 
 export const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000, 30000];   // then 30 s each time
+export const MAX_500_RETRIES = 3;
 
 /* deps:
    store:  { list(userId) -> Promise<op[]>, put(userId, op) -> Promise, remove(userId, id) -> Promise }
@@ -36,10 +37,13 @@ export function createOutbox({ store, send, newId, wait, onChange }) {
 
   async function runOne(entry) {
     entry.running = true;
+    let server500 = 0;
     for (let attempt = 0; ; attempt++) {
       let status = 0, json = null;
       try { ({ status, json } = await send(entry.op)); } catch (_) { status = 0; }
-      if (status && isFinal(status, json)) {
+      if (status === 500) server500++;
+      else server500 = 0;
+      if (status && (isFinal(status, json) || server500 >= MAX_500_RETRIES)) {
         await store.remove(entry.userId, entry.op.id).catch(() => {});
         return resultOf(status, json);
       }
@@ -66,11 +70,12 @@ export function createOutbox({ store, send, newId, wait, onChange }) {
   }
 
   function track(userId, op) {
-    return new Promise(settle => {
-      ops.push({ op, userId, running: false, cancelled: false, settle });
-      notify();
-      pump();
-    });
+    let settle;
+    const promise = new Promise(r => { settle = r; });
+    ops.push({ op, userId, running: false, cancelled: false, settle, promise });
+    notify();
+    pump();
+    return promise;
   }
 
   /* op: { method, url, body?, ifMatch?, resource? }. Resolves with the final result. */
@@ -80,12 +85,13 @@ export function createOutbox({ store, send, newId, wait, onChange }) {
     return track(userId, full);
   }
 
-  /* Sends the writes a previous page load left behind. Resolves with how many there were. */
+  /* Sends the writes a previous page load left behind. Resolves with how many there were once settled. */
   async function resume(userId) {
     let left = [];
     try { left = await store.list(userId); } catch (_) { return 0; }
-    const known = new Set(ops.map(e => e.op.id));
-    left.filter(op => !known.has(op.id)).sort((a, b) => a.created_at - b.created_at).forEach(op => { track(userId, op); });
+    const byId = new Map(ops.map(e => [e.op.id, e.promise]));
+    const settled = left.slice().sort((a, b) => a.created_at - b.created_at).map(op => byId.get(op.id) || track(userId, op));
+    await Promise.all(settled);
     return left.length;
   }
 

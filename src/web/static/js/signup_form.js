@@ -3,23 +3,33 @@
 (function (root) {
   'use strict';
   const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+  const MAX_PASSWORD_LENGTH = 72;
   function isValidAge(ageText) {
     const text = String(ageText ?? '').trim();
     if (text === '') return true;   // age is optional
     const age = Number(text);
     return Number.isInteger(age) && age >= 1 && age <= 120;
   }
-  function isSignupReady(form, minPassword) {
+  function isSignupReady(form, minPassword, maxPassword) {
     const f = form || {};
+    const pw = String(f.password ?? '');
+    const max = maxPassword == null ? MAX_PASSWORD_LENGTH : maxPassword;
     return EMAIL_RE.test(String(f.email ?? '').trim())
-      && String(f.password ?? '').length >= minPassword
+      && pw.length >= minPassword
+      && pw.length <= max
       && f.password2 === f.password
       && String(f.displayName ?? '').trim() !== ''
       && isValidAge(f.age)
       && !!f.accent
       && f.consent === true;
   }
-  const api = { isValidAge, isSignupReady };
+  function isPasswordTooLongError(status, j) {
+    if (j && j.error_code === 'password_too_long') return true;
+    return status === 422 && Array.isArray(j && j.detail) && j.detail.some(function (d) {
+      return d && d.type === 'string_too_long' && Array.isArray(d.loc) && d.loc.some(function (k) { return /password/i.test(String(k)); });
+    });
+  }
+  const api = { MAX_PASSWORD_LENGTH, isValidAge, isSignupReady, isPasswordTooLongError };
   root.SignupForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

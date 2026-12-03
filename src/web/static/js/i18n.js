@@ -34,7 +34,7 @@ export const TEXT = {
     tabLogin: 'Log in', tabSignup: 'Sign up', btnLogin: 'Log in', btnSignup: 'Create account',
     username: 'Email', password: 'Password', show: 'Show', hide: 'Hide',
     errEmpty: 'Enter your email and a password.', errEmail: 'Enter a valid email address.',
-    errWeak: 'Use a password with at least 8 characters.', errLogin: 'Wrong email or password.',
+    errWeak: 'Use a password with at least 8 characters.', errTooLong: 'Use a password with at most {max} characters.', errLogin: 'Wrong email or password.',
     errServer: 'Could not reach the account service. Please try again.',
     expired: 'Your session has ended. Please log in again.',
     okSignup: 'Account created. Please log in.', okLogin: 'Signed in.',
