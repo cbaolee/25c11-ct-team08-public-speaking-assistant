@@ -679,7 +679,7 @@ initFeedbackForms();
 /* The Report Modal offers to attach the open report's session_id or the open script's name (not ticked by default) */
 function openReport(where) {
   const sc = S.readerScript;
-  if (where.startsWith('Report') && S.currentSession) openFeedbackModal(where, { sessionId: S.currentSession.id });
+  if (where.startsWith('Report') && S.currentSession?.remote) openFeedbackModal(where, { sessionId: S.currentSession.id });   // a 'local-N' id is rejected by the server
   else if (where.startsWith('Script Reader') && sc) openFeedbackModal(where, { scriptTitle: sc.cardName || sc.title });
   else openFeedbackModal(where);
 }
