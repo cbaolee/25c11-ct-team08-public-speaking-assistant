@@ -480,8 +480,8 @@ function renderUserMessage(message, animate = false) {
   ].filter(Boolean).join('\n');
   return bubble;
 }
-/* Remove a just-appended user bubble when a text-only request is immediately refused (e.g. 429 cooldown
-   or 422 gibberish_input) so returning the draft does not leave duplicate user bubbles on resend. */
+/* Remove a just-appended user bubble when its request is refused (e.g. 429 cooldown, 422 gibberish_input
+   or a rejected file) so returning the draft does not leave duplicate user bubbles on resend. */
 function removePendingUserMsg(ai) {
   const msg = ai && ai._userMsg;
   if (!msg) return;
@@ -709,6 +709,7 @@ export function handleChatError(ai, code, message, status, limit, extra) {
     const errMsg = textTooLongNoFile
       ? (message || T('script.errLong', { max: (Number(CONFIG.COMPOSER_MAX_WORDS) || 2000).toLocaleString('en-US') }))
       : (Object.hasOwn(FILE_ERR_TEXT, code) ? T(FILE_ERR_TEXT[code]) : (message || T('script.errFile')));
+    if (ai._file) removePendingUserMsg(ai);   // refused before the server took the turn
     ai.remove(); showErr($('#composerError'), errMsg);
     if (!input.value.trim() && ai._sent) { input.value = ai._sent; fitComposer(); }
     return;
@@ -1024,7 +1025,7 @@ export function onComposerFile(e) {
    switching to another rule (for example dropping it) is a one-line change. */
 function sendSuggest(txt, file, msgId, userMsg = null) {
   const fd = new FormData(), ai = loadingBubble(T('script.extracting'), txt, file, STEPS_SUGGEST, false);
-  ai._userMsg = file ? null : userMsg;
+  ai._userMsg = userMsg;
   fd.append('category', $('#composerTopic').value); fd.append('duration_min', $('#composerDuration').value);
   if (txt) fd.append('prompt', txt);
   if (file) fd.append('file', file.raw, file.name);
@@ -1161,6 +1162,7 @@ function renderGatherBubble(ai, j, opts = {}) {
 function sendMessage(txt, file, regenFeedback, msgId, userMsg = null) {
   const regen = typeof regenFeedback === 'string';
   const fd = new FormData(), ai = loadingBubble(file ? T('script.extracting') : T('script.thinking'), regen ? regenFeedback : txt, file, STEPS_MESSAGE, false);
+  ai._userMsg = userMsg;   // on this /message bubble only: once the file is accepted, the script run after it keeps the user bubble
   if (regen) {
     ai._regen = true;
     fd.append('session_id', S.chatSessionId);
@@ -1173,7 +1175,6 @@ function sendMessage(txt, file, regenFeedback, msgId, userMsg = null) {
     }, null, () => startGenerate(regenFeedback, null, msgId));
     return;
   }
-  ai._userMsg = file ? null : userMsg;
   fd.append('session_id', S.chatSessionId);
   if (txt) fd.append('message', txt);
   if (file) fd.append('file', file.raw, file.name);
@@ -1275,7 +1276,7 @@ function regenerateFromComposer() {
     recordChatMessage(message);
     input.value = ''; S.chatFile = null; renderChatFile(); S.composerFolded = false; fitComposer();
   }
-  if (file) sendMessage('', file, txt, message && message.id);
+  if (file) sendMessage('', file, txt, message && message.id, message);
   else startGenerate(txt, message, message && message.id);
 }
 /* Shows the too-long error (NFC character limit or word limit) and returns true without clearing the user's draft. */
