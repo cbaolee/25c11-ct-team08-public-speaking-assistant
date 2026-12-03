@@ -1,0 +1,10 @@
+$greeting
+
+$heading
+
+When: $when
+Length: $length
+Category: $category
+Script: $script
+$note_line$button
+You get one reminder per session. Turn reminders off in Settings > Email reminders.
