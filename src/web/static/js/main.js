@@ -36,7 +36,7 @@ import { deleteSession, openReport } from './screens/history.js';
 import { kickFollow, setStageAuth, syncHero, syncStage } from './screens/landing.js';
 import { cancelEval, togglePause, onSheetClick, cancelMineEdit, goStep, loadFollowWpm, onAudioFile, onFollowWpm, paintFollowWpm, pickSample, renderPractice, runEval, saveMineEdit, saveOwn, setupMineTitle, toggleMineList, selectPickerTab, toggleEvalDock, toggleRecording, updateOwnCount, useScript } from './screens/practice.js';
 import { closeStudioSavedMenu, confirmScriptName, onSavedListClick, paintNameCount, toggleStudioSavedMenu } from './screens/saved_scripts.js';
-import { closeMenu, onMenuClick, onReaderClosed, saveEdit, setupReaderTitle, toggleEdit, toggleMenu } from './screens/script_reader.js';
+import { closeReader, onMenuClick, reopenLastDraft, saveEdit, setupReaderTitle, setupStudioResizer, toggleEdit, toggleMenu } from './screens/script_reader.js';
 import { listenBaseline, onBaselineAudioError, openBaselineRecorder, toggleBaseline } from './screens/profile.js';
 import { bindTxTips, onTxClick, openDetails, openPart, seekTo, seekWord, startPlayback, stopPlayback } from './screens/report.js';
 import { fitComposer, onChatAction, onComposerFile, renderChatFile, sendChat, toggleComposerFold } from './screens/script_studio.js';
@@ -197,15 +197,16 @@ export function init() {
   $('#scriptNameOk').onclick = confirmScriptName;
   $('#scriptNameInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); confirmScriptName(); } });
   $('#scriptNameInput').addEventListener('input', () => { clearErr($('#scriptNameError')); $('#scriptNameInput').removeAttribute('aria-invalid'); paintNameCount(); });
-  // Script Reader: edit in place, Save, and the slide-out menu
+  // Script Draft Canvas: edit in place, Save/Done, close/reopen toggle, resizable divider, header toolbar & compact menu
   $('#mrEdit').onclick = toggleEdit;
   $('#mrSave').onclick = saveEdit;
+  $('#mrClose').onclick = () => closeReader(true);
+  $('#studioDraftToggle').onclick = reopenLastDraft;
   setupReaderTitle();
+  setupStudioResizer();
   $('#mrMoreButton').onclick = toggleMenu;
   $('#mrMenu').addEventListener('click', onMenuClick);
-  $('#scriptReader').addEventListener('mouseleave', closeMenu);
-  new MutationObserver(() => { if (!$('#scriptReader').classList.contains('show')) { onReaderClosed(); closeMenu(); } })
-    .observe($('#scriptReader'), { attributes: true, attributeFilter: ['class'] });
+  $('#mrTools').addEventListener('click', onMenuClick);
 
   // practice
   $$('[data-src]').forEach(b => { b.onclick = () => selectPickerTab(b.getAttribute('data-src')); });

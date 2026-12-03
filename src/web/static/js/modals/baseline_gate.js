@@ -8,6 +8,7 @@ import { requireConsent, startRecorder } from '../recorder.js';
 import { setStageAuth } from '../screens/landing.js';
 import { EVAL_ERR, EXT_BY_MIME, clearFollowWpm, dropEval } from '../screens/practice.js';
 import { resetBaselineAudio } from '../screens/profile.js';
+import { closeReader } from '../screens/script_reader.js';
 import { clearChatHistory } from '../screens/script_studio.js';
 import { revokeAudio, stopPlayback } from '../screens/report.js';
 import { CONFIG, RENDER, S } from '../state.js';
@@ -161,6 +162,7 @@ export function logout(expired) {
   S.sessions.forEach(revokeAudio); revokeAudio(S.currentSession);
   S.rec = S.brec = S.grec = null; S.bbusy = null; S.follow = null; S.baselineGate = null; S.afterConsent = null;
   dropEval();
+  closeReader(false, { clear: true });
   S.modal.slice().forEach(id => closeModal(id, false));
   S.user = null; S.profile = null; S.sessions = []; S.audio = null; S.currentSession = null; S.baseline = null; S.consent = false; S.avatar = null; S.savedScripts = null; S.savedScriptTotal = 0; S.ownSaved = null; S.readerScript = null; S.chatHistory = [];
   renderAccount(); setStageAuth(false); showView('landing'); window.scrollTo(0, 0);

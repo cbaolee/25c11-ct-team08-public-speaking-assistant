@@ -201,9 +201,15 @@ export const TEXT = {
     discardT: 'Discard this audio?', discardD: 'The recording will be removed. You can record again.', discardOk: 'Discard audio'
   },
 
-  /* Script Reader: edit in place and the slide-out menu */
+  /* Script Reader / Draft Canvas: inline split-pane review, edit in place, and quick actions */
   reader: {
     more: 'More actions', editSaved: 'Changes kept in this chat.',
+    openDraft: 'Open draft', hideDraft: 'Hide draft panel',
+    kindDraft: 'Draft', kindSaved: 'Saved script',
+    updating: 'Writing a new version...',
+    viewing: 'Viewing', openCard: 'Open',
+    practiceShort: 'Practise',
+    resizeAria: 'Resize chat and draft panels',
     unsavedTitle: 'Your edits are not saved', unsavedMsg: 'This uses the script as it was before your edits. Save your edits first to use the new version.',
     useLast: 'Use the last saved version'
   },
