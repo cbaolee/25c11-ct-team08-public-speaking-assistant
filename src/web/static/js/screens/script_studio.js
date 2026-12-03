@@ -486,8 +486,9 @@ function removePendingUserMsg(ai) {
   const msg = ai && ai._userMsg;
   if (!msg) return;
   ai._userMsg = null;
-  if (msg.bubble && msg.bubble.isConnected) msg.bubble.remove();
   const idx = S.chatHistory.indexOf(msg);
+  if (idx >= 0 && S.chatHistory.slice(idx + 1).some(m => m.script)) return;   // an old Try again: a script already followed it, keep it
+  if (msg.bubble && msg.bubble.isConnected) msg.bubble.remove();
   if (idx >= 0) S.chatHistory.splice(idx, 1);
   if (S.user && S.user.id) {
     if (S.chatHistory.length) persistChat();
@@ -859,7 +860,7 @@ export function generateScript(req, again, userMsg = null) {
   S.chatAbort = ctl; setComposerBusy(true);
   /* `sent` is what a session error gives back to the text box: for Regenerate the feedback the person typed (blank: nothing), else the first prompt */
   const ai = loadingBubble(again ? T('script.regenerating') : T('script.generating'), again ? (typeof req.feedback === 'string' ? req.feedback : '') : req.txt, null, STEPS_GENERATE, true);
-  ai._script = { req, again: again === true };   // kept on the bubble so Try again repeats this same mode
+  ai._script = { req, again: again === true, userMsg };   // kept on the bubble so Try again repeats this same mode with the same user message
   ai._userMsg = userMsg || null;
   /* req: sid = chat session, topic = category slug, tplId / tplTitle = picked template (empty when writing freely),
      genTopic = the `topic` field, txt / file = first prompt and file name (only used to name the script) */
@@ -1353,7 +1354,10 @@ export function onChatAction(e) {
     const input = $('#composerInput');
     /* A draft given back by a refused Regenerate leaves the box when it is sent unchanged; edited text or a new File Chip keeps it */
     if (sc.again === true && sc.req.feedback && !S.chatFile && input.value.trim() === sc.req.feedback) { input.value = ''; fitComposer(); }
-    generateScript(sc.req, sc.again === true);   // same mode as the failed turn: a first run stays a first run
+    /* A 429 takes the feedback bubble out of the chat: show and record it again, only when it is not there already */
+    const userMsg = sc.userMsg;
+    if (userMsg && !S.chatHistory.includes(userMsg)) { userMsg.bubble = renderUserMessage(userMsg, true); recordChatMessage(userMsg); }
+    generateScript(sc.req, sc.again === true, userMsg);   // same mode as the failed turn: a first run stays a first run
   } else if (a === 'save') saveChatScript(sc, true);   // the bubble's Save script asks for a name first
   else runScriptAction(sc, a);   // practice, copy, download (shared with the reader menu)
 }
