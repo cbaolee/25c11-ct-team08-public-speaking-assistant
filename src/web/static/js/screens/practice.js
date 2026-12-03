@@ -5,6 +5,7 @@ import { openBaselineGate } from '../modals/baseline_gate.js';
 import { openConfirmDialog } from '../modals/confirm.js';
 import { go } from '../nav.js';
 import { localCache } from '../local_cache.js';
+import { recoveryTab, recoveryText } from '../practice_recovery.js';
 import { requireConsent, startRecorder } from '../recorder.js';
 import { loadSavedScripts, patchSavedScript, renderSavedLists, saveScriptAs } from '../screens/saved_scripts.js';
 import { CONFIG, RENDER, S } from '../state.js';
@@ -836,7 +837,7 @@ export function runEvalReal(txt) {
   if (txt.short) fd.append('topic', txt.short);
   // Kept in IndexedDB until the server has scored it, so a reload or a lost connection does not
   // lose the recording (offerPendingRecording asks to send it again).
-  keepRecording('evaluate', { blob, mime: au.mime || '', name: fname, kind: au.kind, dur: au.dur, txt: { text: txt.text, id: txt.id || null, short: txt.short || '', topic: txt.topic || null } });
+  keepRecording('evaluate', { blob, mime: au.mime || '', name: fname, kind: au.kind, dur: au.dur, tab: S.pickerTab, txt: { text: txt.text, id: txt.id || null, title: txt.title || '', short: txt.short || '', topic: txt.topic || null } });
   const ctrl = new AbortController(), ev = S.evaluation = { timers: [], counter: 0, ctrl, jobId: null, shown: 0, target: 0, waiting: null, stage: '', sttStarted: null, background: false, result: null };
   const active = () => S.evaluation === ev;
   const end = () => { stopEvalTimers(ev); if (active()) S.evaluation = null; closeModal('evaluatingOverlay', false); };
@@ -974,8 +975,15 @@ export function offerPendingRecording() {
   return localCache.recordings.get(user.id, 'evaluate').then(rec => {
     if (!rec || S.user !== user || S.evaluation) return false;
     openConfirmDialog(T('eval.pendingT'), T('eval.pendingD', { title: rec.txt.short || T('history.untitled') }), T('eval.pendingOk'), () => {
+      if (practiceSourceLock) { toast(practiceSourceLock.message); return; }   // a scheduled check-in holds Practice: the record is kept
       S.audio = rec.kind === 'file' ? { kind: 'file', name: rec.name, dur: rec.dur ?? null, file: rec.blob, mime: rec.mime } : { kind: 'rec', dur: rec.dur, blob: rec.blob, mime: rec.mime };
       S.choosing = false;
+      // The picked script is restored too: step 3 shows it and Try again (runEval) reads it from S.texts.
+      const tab = recoveryTab(rec);
+      S.pickerTab = tab; S.texts[tab] = recoveryText(rec);
+      if (tab === 'own' && !$('#ownText').value.trim()) $('#ownText').value = rec.txt.text;   // never over text typed since log in
+      // a saved Own script keeps its link at the next Use this script
+      if (tab === 'own' && rec.txt.id && !S.ownSaved) S.ownSaved = { id: rec.txt.id, title: S.texts.own.title, text: rec.txt.text };
       go('practice');
       requireConsent(() => runEvalReal(rec.txt));
     }, { primary: true, cancelLabel: T('eval.pendingDrop'), onCancel: () => dropRecording('evaluate') });
