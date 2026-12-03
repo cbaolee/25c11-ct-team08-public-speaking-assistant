@@ -29,6 +29,8 @@ export function fillSignupForm(reset) {
   $('#signupConsent').checked = false;
   updateSignupButton();
 }
+const maxPassword = () => (CONFIG.AUTH && CONFIG.AUTH.maxPasswordLength) || (CONFIG.auth && CONFIG.auth.max_password_length) || (window.SignupForm && window.SignupForm.MAX_PASSWORD_LENGTH) || 72;
+
 /* Sign up: Create account stays off until the form is valid and the recording box is ticked.
    Called on every input/change in the form (main.js) and when the mode changes. */
 function isSignupFormReady() {
@@ -37,7 +39,7 @@ function isSignupFormReady() {
     email: $('#authEmail').value, password: $('#authPassword').value, password2: $('#authPassword2').value,
     displayName: $('#signupExtraDisplayName').value, age: $('#signupExtraAge').value,
     accent: acc ? acc.value : null, consent: $('#signupConsent').checked,
-  }, MIN_PASSWORD);
+  }, MIN_PASSWORD, maxPassword());
 }
 export function updateSignupButton() {
   $('#authSubmit').disabled = !!S.authBusy || (S.authMode === 'up' && !isSignupFormReady());
@@ -146,29 +148,21 @@ export function showAppLoader(on, { fadeIn = false } = {}) {
   el.classList.add('out');   // .out lets clicks and scrolling through while it fades
   setTimeout(() => { el.hidden = true; el.classList.remove('out', 'fade-in'); }, 400);
 }
-const capped = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise(r => setTimeout(r, ms))]);
+const capped = (p, ms) => {
+  let t;
+  return Promise.race([Promise.resolve(p).catch(() => {}), new Promise(r => { t = setTimeout(r, ms); })]).finally(() => clearTimeout(t));
+};
 const fontsReady = () => capped(document.fonts ? document.fonts.ready : null, 3000);
-/* Writes a previous page load could not finish. resumeWrites() settles when they are only queued,
-   so also wait until none is left for what loads next (history, profile); other stuck writes do not
-   delay it. Capped: offline the outbox retries for a long time. */
-const FLUSH_WAIT_MS = 3000, AWAITED_WRITES = /^\/api\/(sessions|profile)(\/|$)/;
-function flushWrites(userId) {
-  const end = Date.now() + FLUSH_WAIT_MS;
-  const drain = async () => {
-    await resumeWrites();
-    while (Date.now() < end && (await localCache.outbox.list(userId)).some(op => AWAITED_WRITES.test(op.url))) await new Promise(r => setTimeout(r, 100));
-  };
-  return capped(drain(), FLUSH_WAIT_MS);
-}
 
 /* After log in, and on page load when the refresh cookie gave a new access token.
    Page load (F5) with a local cache for this user: Home is drawn from the cache, so the loading
    screen stays up only while the cache is read; every part then loads again in the background
-   (history and profile after the unsent writes to them, see flushWrites).
-   Otherwise the loading screen waits only for what the first view of Home needs: the profile, the
-   first page of history (asked after those writes) and the web fonts. The baseline, the saved script list, the later history
-   pages and the latest full scores load in the background; their places show a skeleton until they
-   arrive. The Baseline Gate (if needed) opens once the baseline has loaded from the server. */
+   (after any pending outbox writes settle via capped(resumeWrites(), 3000)).
+   Otherwise the loading screen waits only for what the first view of Home needs: the profile,
+   pending outbox writes, the first page of history and the web fonts. The baseline, the saved
+   script list, the later history pages and the latest full scores load in the background; their
+   places show a skeleton until they arrive. The Baseline Gate (if needed) opens once the baseline
+   has loaded from the server. */
 export function startSession(fresh) {
   showAppLoader(true, { fadeIn: fresh });   // fresh log in: cross-fade from "Logging in…"
   const userId = S.auth && S.auth.user_id;
@@ -192,15 +186,15 @@ function startFromServer(fresh) {
     S.sessions = []; S.baseline = null; S.baselineLoaded = false; S.savedScripts = null;
     S.screen = null;   // no screen is drawn by the first history page; enterApp draws Home once it is in
     const user = S.user;
-    const flushed = flushWrites(user.id);
-    // Background loads start now, without waiting for the history, and the loader does not wait for them.
+    // Wait for pending outbox writes (capped) so deletes/patches settle before initial GETs overwrite them.
     const baselineDone = loadBaseline(false);
-    loadSavedScripts();
-    // history after the queued writes, so a deleted session is not loaded again
-    const historyDone = flushed.then(() => (S.user === user ? loadHistory() : null));
-    return Promise.all([capped(historyDone, 10000), fontsReady()]).then(() => {
+    return capped(resumeWrites(), 3000).then(() => {
       if (S.user !== user) { showAppLoader(false); return; }
-      showApp(fresh, user, baselineDone);
+      loadSavedScripts();
+      return Promise.all([capped(loadHistory(), 10000), fontsReady()]).then(() => {
+        if (S.user !== user) { showAppLoader(false); return; }
+        showApp(fresh, user, baselineDone);
+      });
     });
   }).catch(() => fail());
 }
@@ -215,9 +209,10 @@ function startFromCache(c) {
   S.screen = null;
   const user = S.user;
   const baselineDone = loadBaseline(false);
-  loadSavedScripts();
-  // not awaited: Home is painted from the cache at once; these two follow the queued writes
-  flushWrites(user.id).then(() => { if (S.user === user) { loadHistory(); refreshProfile(user); } });
+  capped(resumeWrites(), 3000).then(() => {
+    if (S.user !== user) return;
+    loadSavedScripts(); loadHistory(); refreshProfile(user);
+  });
   return fontsReady().then(() => {
     if (S.user !== user) { showAppLoader(false); return; }
     showApp(false, user, baselineDone);
@@ -278,10 +273,11 @@ export function readSignupProfile() {
 export function onAuthSubmit(e) {
   e.preventDefault();
   if (S.authBusy) return;
-  const u = $('#authEmail').value.trim().toLowerCase(), p = $('#authPassword').value, err = $('#authError');
+  const u = $('#authEmail').value.trim().toLowerCase(), p = $('#authPassword').value, err = $('#authError'), max = maxPassword();
   $('#authEmail').setAttribute('aria-invalid', String(!u)); $('#authPassword').setAttribute('aria-invalid', String(!p));
   if (!u || !p) { showErr(err, T('auth.errEmpty')); (!u ? $('#authEmail') : $('#authPassword')).focus(); return; }
   if (!EMAIL_RE.test(u)) { showErr(err, T('auth.errEmail')); $('#authEmail').setAttribute('aria-invalid', 'true'); $('#authEmail').focus(); return; }
+  if (p.length > max) { showErr(err, T('auth.errTooLong', { max })); $('#authPassword').setAttribute('aria-invalid', 'true'); $('#authPassword').focus(); return; }
   clearErr(err);
   if (S.authMode === 'up') {
     const p2 = $('#authPassword2').value;
@@ -304,15 +300,22 @@ export function setAuthBusy(on) { S.authBusy = on; updateSignupButton(); }
 export function finishSignup() {
   const d = S.signupDraft; S.signupDraft = null;
   if (!d) return;
-  const err = $('#authError');
+  const err = $('#authError'), max = maxPassword();
+  if (d.password.length > max) {
+    showErr(err, T('auth.errTooLong', { max }));
+    $('#authPassword').setAttribute('aria-invalid', 'true'); $('#authPassword').focus();
+    return;
+  }
   setAuthBusy(true);
   withBusy(api('/api/auth/signup', { method: 'POST', json: { email: d.email, password: d.password, display_name: d.profile.displayName, target_accent: d.profile.accent, age: d.profile.age, gender: d.profile.gender, consent_recording: true } }), T('busy.signingUp'))
-    .then(readJson).then(({ ok, j }) => {
+    .then(readJson).then(({ ok, status, j }) => {
       setAuthBusy(false);
       const code = j && j.error_code;
       if (!ok) {
-        showErr(err, AUTH_ERR[code] ? T(AUTH_ERR[code]) : (j && j.message) || T('auth.errServer'));
+        const tooLong = window.SignupForm && window.SignupForm.isPasswordTooLongError(status, j);
+        showErr(err, tooLong ? T('auth.errTooLong', { max }) : AUTH_ERR[code] ? T(AUTH_ERR[code]) : (j && j.message) || T('auth.errServer'));
         if (code === 'email_taken' || code === 'invalid_email') { $('#authEmail').setAttribute('aria-invalid', 'true'); $('#authEmail').focus(); }
+        else if (tooLong || code === 'weak_password') { $('#authPassword').setAttribute('aria-invalid', 'true'); $('#authPassword').focus(); }
         return;
       }
       if (j && j.verification_required === true) {
@@ -331,13 +334,18 @@ export function finishSignup() {
 }
 /* POST /api/auth/login, keep the tokens, then load the profile and enter the app. */
 export function logIn(email, password) {
-  const err = $('#authError');
+  const err = $('#authError'), max = maxPassword();
+  if (password.length > max) {
+    showErr(err, T('auth.errTooLong', { max }));
+    $('#authPassword').setAttribute('aria-invalid', 'true'); $('#authPassword').focus();
+    return;
+  }
   setAuthBusy(true);
   // Step 1, "Logging in…": the account and password are checked. Step 2, the App Loader
   // ("Loading your practice…"), comes only once they are right (startSession).
   const checking = fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
   withBusy(checking, T('busy.signingIn'), 0)
-    .then(readJson).then(({ ok, j }) => {
+    .then(readJson).then(({ ok, status, j }) => {
       if (!ok) {
         setAuthBusy(false);
         const code = j && j.error_code;
@@ -346,7 +354,8 @@ export function logIn(email, password) {
           openOtpStep(email, { from: 'in', resend: true });
           return;
         }
-        showErr(err, AUTH_ERR[code] ? T(AUTH_ERR[code]) : (j && j.message) || T('auth.errServer'));
+        const tooLong = window.SignupForm && window.SignupForm.isPasswordTooLongError(status, j);
+        showErr(err, tooLong ? T('auth.errTooLong', { max }) : AUTH_ERR[code] ? T(AUTH_ERR[code]) : (j && j.message) || T('auth.errServer'));
         $('#authPassword').setAttribute('aria-invalid', 'true'); $('#authPassword').focus();
         return;
       }
@@ -415,7 +424,7 @@ function openOtpStep(email, { from, resend, draft }) {
   clearErr($('#otpError')); $('#otpHint').hidden = true; $('#otpHint').textContent = '';
   startOtpCountdown();
   morphAuthCard([a.querySelector('.seg'), $('#authForm')], () => { a.querySelector('.seg').hidden = true; $('#authForm').hidden = true; step.hidden = false; }, [step]).then(() => { if (otp === current) input.focus(); });
-  if (resend) resendOtp();
+  if (resend) resendOtp(true);
 }
 function closeOtpStep(mode) {
   const current = otp, a = $('#lAuth');
@@ -427,7 +436,7 @@ function closeOtpStep(mode) {
     if (S.authMode !== mode) applyAuthMode(mode);
   }, [a.querySelector('.seg'), $('#authForm')]).then(() => { if (!otp) moveSegPills(false, a); });
 }
-async function resendOtp() {
+async function resendOtp(auto = false) {
   const current = otp, button = $('#otpResend');
   if (!current || button.disabled || otpBusy) return;
   $('#otpHint').hidden = true; $('#otpHint').textContent = ''; clearErr($('#otpError'));
@@ -436,7 +445,7 @@ async function resendOtp() {
     const { ok, status } = await readJson(await fetch('/api/auth/resend-otp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: current.email }) }));
     if (otp !== current) return;
     if (ok) { $('#otpHint').hidden = false; requestAnimationFrame(() => { $('#otpHint').textContent = T('auth.otpResent'); }); current.sentAt = Date.now(); startOtpCountdown(); $('#otpCode').focus(); }
-    else if (status === 429) { showErr($('#otpError'), T('auth.errRateLimited')); current.sentAt = Date.now(); startOtpCountdown(); $('#otpCode').focus(); }
+    else if (status === 429) { if (auto !== true) showErr($('#otpError'), T('auth.errRateLimited')); current.sentAt = Date.now(); startOtpCountdown(); $('#otpCode').focus(); }
     else { showErr($('#otpError'), T('auth.errServer')); button.disabled = false; button.textContent = T('auth.otpResend'); }
   } catch (_) { if (otp === current) { showErr($('#otpError'), T('auth.errServer')); button.disabled = false; button.textContent = T('auth.otpResend'); } }
 }
@@ -451,7 +460,7 @@ async function submitOtp(e) {
        not confirmed yet keeps the first password otherwise. The server applies it only after the code is accepted. */
     const body = { email: current.email, token: input.value }, d = current.draft;
     if (d) Object.assign(body, { password: d.password, profile: { display_name: d.profile.displayName, target_accent: d.profile.accent, age: d.profile.age, gender: d.profile.gender, consent_recording: true } });
-    const { ok, j } = await readJson(await withBusy(fetch('/api/auth/verify-otp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), T('busy.verifying')));
+    const { ok, status, j } = await readJson(await withBusy(fetch('/api/auth/verify-otp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), T('busy.verifying')));
     if (otp !== current) return;
     if (ok) {
       if (current.from === 'up') fillSignupForm(true);
@@ -462,7 +471,8 @@ async function submitOtp(e) {
       toast(T('auth.okVerified')); $('#authPassword').focus();
     } else {
       const code = j && j.error_code;
-      showErr(error, OTP_ERR[code] ? T(OTP_ERR[code]) : (j && j.message) || T('auth.errServer'));
+      const tooLong = window.SignupForm && window.SignupForm.isPasswordTooLongError(status, j);
+      showErr(error, tooLong ? T('auth.errTooLong', { max: maxPassword() }) : OTP_ERR[code] ? T(OTP_ERR[code]) : (j && j.message) || T('auth.errServer'));
       input.setAttribute('aria-invalid', 'true'); input.focus(); input.select();
     }
   } catch (_) { if (otp === current) { showErr(error, T('auth.errServer')); input.setAttribute('aria-invalid', 'true'); input.focus(); input.select(); } }
@@ -479,7 +489,7 @@ function initOtp() {
     input.value = window.OtpUtils.normalizeOtp(value, otpConfig().otp_length); input.removeAttribute('aria-invalid'); clearErr($('#otpError'));
   });
   $('#otpForm').addEventListener('submit', submitOtp);
-  $('#otpResend').addEventListener('click', resendOtp);
+  $('#otpResend').addEventListener('click', () => resendOtp(false));
   /* From Sign up: "Wrong email? Change it" goes back to the filled form (passwords too, from the draft)
      with the email selected. The unconfirmed account of the wrong email is deleted by itself (SQL 0009).
      From Log in: back to the Log in form. */
