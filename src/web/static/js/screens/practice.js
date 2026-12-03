@@ -5,7 +5,7 @@ import { openBaselineGate } from '../modals/baseline_gate.js';
 import { openConfirmDialog } from '../modals/confirm.js';
 import { go } from '../nav.js';
 import { localCache } from '../local_cache.js';
-import { recoveryTab, recoveryText } from '../practice_recovery.js';
+import { isNonRetriableEvalError, recoveryTab, recoveryText } from '../practice_recovery.js';
 import { requireConsent, startRecorder } from '../recorder.js';
 import { loadSavedScripts, patchSavedScript, renderSavedLists, saveScriptAs } from '../screens/saved_scripts.js';
 import { CONFIG, RENDER, S } from '../state.js';
@@ -778,6 +778,12 @@ export function cancelEval() {
   closeModal('evaluatingOverlay');
   hideEvalDock(true);
 }
+/* Cancel pressed by the user: the recording is not offered again after a reload. cancelEval() alone keeps it,
+   because it also runs when the page closes or the user leaves Practice. */
+export function userCancelEval() {
+  dropRecording('evaluate');
+  cancelEval();
+}
 /* Drops a running evaluation without a request (log out): the server job ends on its own. */
 export function dropEval() {
   if (S.evaluation) { stopEvalTimers(S.evaluation); S.evaluation.ctrl.abort(); S.evaluation = null; }
@@ -843,6 +849,7 @@ export function runEvalReal(txt) {
   const end = () => { stopEvalTimers(ev); if (active()) S.evaluation = null; closeModal('evaluatingOverlay', false); };
   const fail = j => {
     end(); hideEvalDock(true);
+    if (j && isNonRetriableEvalError(j.error_code)) dropRecording('evaluate');   // not offered again after a reload
     if (j && j.error_code === 'consent_required') return;   // api() already opened the Consent Modal
     if (j && j.error_code === 'baseline_required') { S.baseline = null; toast(T('eval.errBaselineRequired'), true); openBaselineGate(); return; }
     showEvalError(j && j.error_code && EVAL_ERR[j.error_code] ? T('eval.' + EVAL_ERR[j.error_code]) : ((j && j.message) || T('eval.errServer')));

@@ -36,7 +36,7 @@ import { openSettings, setupSettings } from './modals/settings_modal.js';
 import { go, moveNavPill, moveSegPills, paintAvatar, renderAccount, showView, syncHeader, syncScrollThumb } from './nav.js';
 import { deleteSession, openReport } from './screens/history.js';
 import { kickFollow, setStageAuth, syncHero, syncStage } from './screens/landing.js';
-import { cancelEval, dropRecording, togglePause, onSheetClick, cancelMineEdit, goStep, loadFollowWpm, onAudioFile, onFollowWpm, paintFollowWpm, pickSample, renderPractice, runEval, saveMineEdit, saveOwn, setupMineTitle, toggleMineList, selectPickerTab, toggleEvalDock, toggleRecording, updateOwnCount, useScript } from './screens/practice.js';
+import { cancelEval, dropRecording, togglePause, onSheetClick, cancelMineEdit, goStep, loadFollowWpm, onAudioFile, onFollowWpm, paintFollowWpm, pickSample, renderPractice, runEval, saveMineEdit, saveOwn, setupMineTitle, toggleMineList, selectPickerTab, toggleEvalDock, toggleRecording, updateOwnCount, useScript, userCancelEval } from './screens/practice.js';
 import { closeStudioSavedMenu, confirmScriptName, onSavedListClick, paintNameCount, toggleStudioSavedMenu } from './screens/saved_scripts.js';
 import { closeMenu, onMenuClick, onReaderClosed, saveEdit, setupReaderTitle, toggleEdit, toggleMenu } from './screens/script_reader.js';
 import { listenBaseline, onBaselineAudioError, openBaselineRecorder, toggleBaseline } from './screens/profile.js';
@@ -142,7 +142,7 @@ export function init() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       const top = S.modal[S.modal.length - 1];
-      if (top) { e.preventDefault(); if (top === 'evaluatingOverlay') cancelEval(); else if (!$('#' + top)._lock) closeModal(top); return; }
+      if (top) { e.preventDefault(); if (top === 'evaluatingOverlay') userCancelEval(); else if (!$('#' + top)._lock) closeModal(top); return; }
       if (!$('#userMenu').hidden) { closeUserMenu(true); return; }
     }
     if (e.key === 'Tab' && S.modal.length) {
@@ -245,9 +245,9 @@ export function init() {
   $('#dropBtn').onclick = () => $('#fileIn').click();
   $('#fileIn').onchange = onAudioFile;
   $('#evalBtn').onclick = runEval;
-  $('#ovCancel').onclick = cancelEval;
+  $('#ovCancel').onclick = userCancelEval;
   $('#evDockHead').onclick = toggleEvalDock;
-  $('#evDockCancel').onclick = cancelEval;
+  $('#evDockCancel').onclick = userCancelEval;
   window.addEventListener('pagehide', () => { if (S.evaluation) cancelEval(); });
   new MutationObserver(() => { if (S.evaluation && !S.evaluation.background && S.screen !== 'practice') cancelEval(); }).observe($('#screenPractice'), { attributes: true, attributeFilter: ['class'] });
   $('#meRetry').onclick = () => { closeModal('errorDialog', false); runEval(); };

@@ -3,6 +3,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const recoveryModule = import('../../src/web/static/js/practice_recovery.js');
 
+test('a refused audio file is not retriable', async () => {
+  const { isNonRetriableEvalError } = await recoveryModule;
+  for (const code of ['too_long', 'too_large', 'no_audio_stream', 'unsupported_format', 'corrupt']) {
+    assert.equal(isNonRetriableEvalError(code), true, code);
+  }
+});
+
+test('failures that are not the fault of the audio, and missing codes, keep the recording', async () => {
+  const { isNonRetriableEvalError } = await recoveryModule;
+  for (const code of [undefined, null, '', 'script_not_found', 'invalid_script_id', 'script_empty', 'script_too_long', 'stt_unavailable', 'rate_limited', 'baseline_required', 'baseline_unavailable', 'script_storage_unavailable', 'consent_required', 'evaluation_failed', 'job_not_found']) {
+    assert.equal(isNonRetriableEvalError(code), false, String(code));
+  }
+});
+
 test('recovery tab keeps a valid picker tab', async () => {
   const { recoveryTab } = await recoveryModule;
   for (const tab of ['mine', 'sample', 'own']) assert.equal(recoveryTab({ tab }), tab);

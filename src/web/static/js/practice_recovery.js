@@ -3,6 +3,15 @@
 
 const PICKER_TABS = ['mine', 'sample', 'own'];
 
+/* Answers of POST /api/evaluate (or its job) that refuse the audio itself: sending the same file again fails too.
+   Any other failure is not the audio's fault, so the recording is kept (ADR-020 D5). */
+const NON_RETRIABLE_EVAL_CODES = new Set(['too_long', 'too_large', 'no_audio_stream', 'unsupported_format', 'corrupt']);
+
+/* True when the kept recording must be dropped instead of offered again after a reload. */
+export function isNonRetriableEvalError(code) {
+  return NON_RETRIABLE_EVAL_CODES.has(code);
+}
+
 /* The picker tab the recording was made from. Records saved before the tab was kept use 'mine'. */
 export function recoveryTab(rec) {
   return PICKER_TABS.includes(rec.tab) ? rec.tab : 'mine';
