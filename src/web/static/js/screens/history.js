@@ -23,6 +23,14 @@ export function sessionFromSummary(it) {
     an: null, dur: numOrNull(it.audio_duration_s) || 0, accent: null, compact: !!it.is_compact, remote: true, demo: false
   };
 }
+const sessionUrl = id => '/api/sessions/' + encodeURIComponent(id);
+/* Ids deleted since this log in: a history page fetched before the DELETE must not bring one back.
+   Emptied when S.user changes, so nothing carries over a log out. */
+let deleted = { user: null, ids: new Set() };
+function deletedIds() {
+  if (deleted.user !== S.user) deleted = { user: S.user, ids: new Set() };
+  return deleted.ids;
+}
 /* The promise settles after the first page (newest sessions first), so the App Loader waits for one
    request only. The later pages and the full scores of the latest session load in the background,
    and Home is drawn again when each one arrives. When every page is in, the list is saved to the
@@ -32,15 +40,17 @@ export function loadHistory() {
   const fetchPage = cursor => api('/api/sessions?limit=' + CONFIG.HISTORY_PAGE_SIZE + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''))
     .then(r => (r.ok ? r.json() : Promise.reject(new Error('history ' + r.status))));
   const redrawHome = () => { if (S.user === user && S.screen === 'home') RENDER.home(); };
+  let unsent = new Set();   // URLs of the DELETEs still waiting in the outbox (also after a reload)
+  const isGone = id => deletedIds().has(id) || unsent.has(sessionUrl(id));
   // Reuse the session objects already in S.sessions, so full scores loaded earlier are kept.
   // A cached copy is replaced by the server's one, and kept until the last page only if not seen yet.
   const applyItems = isLast => {
     const byId = new Map(S.sessions.filter(s => !s.fromCache).map(s => [s.id, s]));
     const known = new Set(items.map(x => x.id));
     const others = S.sessions.filter(s => !known.has(s.id) && !(isLast && s.fromCache));   // keep sessions saved while loading
-    S.sessions = items.map(x => byId.get(x.id) || sessionFromSummary(x)).concat(others);
+    S.sessions = items.map(x => byId.get(x.id) || sessionFromSummary(x)).concat(others).filter(s => !isGone(s.id));
   };
-  const finish = () => { applyItems(true); redrawHome(); localCache.savePart(user && user.id, 'sessions', items.slice()); };
+  const finish = () => { applyItems(true); redrawHome(); localCache.savePart(user && user.id, 'sessions', items.filter(it => !isGone(it.id))); };
   const loadRest = (cursor, pageIndex) => {
     if (!cursor || pageIndex >= CONFIG.HISTORY_MAX_PAGES) { finish(); return; }
     fetchPage(cursor).then(d => {
@@ -50,7 +60,11 @@ export function loadHistory() {
       loadRest(d.next_cursor, pageIndex + 1);
     }).catch(() => { if (S.user === user) toast(T('history.loadErr'), true); });
   };
-  return fetchPage(null).then(d => {
+  // the outbox is read before the first page: a DELETE no longer in it is already applied on the server
+  return localCache.outbox.list(user && user.id).then(ops => {
+    unsent = new Set(ops.filter(op => op.method === 'DELETE').map(op => op.url));
+    return fetchPage(null);
+  }).then(d => {
     if (S.user !== user) return;
     items.push.apply(items, d.items || []);
     applyItems(false); redrawHome();
@@ -99,21 +113,37 @@ function applyDetail(s, d, audioUrl) {
     audioUrl, detailAt: Date.now() });
   if (d.topic) s.title = d.topic;
 }
+/* Edits of the cached 'sessions' list run one after another: "Delete all" calls deleteSession
+   many times at once, and parallel read-then-save would keep only the last removal. */
+let cacheEdits = Promise.resolve();
+function editCachedSessions(user, edit) {
+  cacheEdits = cacheEdits.then(() => localCache.readAll(user && user.id))
+    // not after a log out: saving would bring back the record that was just cleared
+    .then(c => (S.user === user && c && Array.isArray(c.sessions) ? localCache.savePart(user.id, 'sessions', edit(c.sessions)) : null))
+    .catch(() => {});   // one failed edit must not stop the later ones
+}
 /* The session leaves the screen at once; the outbox sends the DELETE in the background.
    Resolves true once the server has it, false when it refused (the session is then put back,
    so the caller only has to draw Home again and say so). */
 export function deleteSession(id) {
   const s = S.sessions.find(x => x.id === id);
+  const user = S.user;
+  deletedIds().add(id);
+  let cached;   // the cached server item, put back if the DELETE is refused
+  const dropCached = list => list.filter(it => it.id !== id);
+  editCachedSessions(user, list => { cached = list.find(it => it.id === id); return dropCached(list); });   // a reload must not draw it again
   S.sessions = S.sessions.filter(x => x.id !== id);
   const wasCurrent = !!(S.currentSession && S.currentSession.id === id);
   if (wasCurrent) S.currentSession = null;
-  return syncWrite({ method: 'DELETE', url: '/api/sessions/' + encodeURIComponent(id) }).then(result => {
+  return syncWrite({ method: 'DELETE', url: sessionUrl(id) }).then(result => {
     if (result.cancelled) return true;   // logged out meanwhile
     if (result.ok || result.status === 404) {   // 404: already gone
       localCache.deleteDetail(S.user && S.user.id, id);
       if (s) revokeAudio(s);
       return true;
     }
+    deletedIds().delete(id);
+    editCachedSessions(user, list => (cached ? dropCached(list).concat(cached) : list));
     if (s && !S.sessions.some(x => x.id === id)) S.sessions = S.sessions.concat(s).sort((a, b) => b.ts - a.ts);   // undo
     if (s && wasCurrent && !S.currentSession) S.currentSession = s;
     return false;

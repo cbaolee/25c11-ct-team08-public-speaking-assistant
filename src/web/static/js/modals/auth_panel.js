@@ -148,12 +148,25 @@ export function showAppLoader(on, { fadeIn = false } = {}) {
 }
 const capped = (p, ms) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise(r => setTimeout(r, ms))]);
 const fontsReady = () => capped(document.fonts ? document.fonts.ready : null, 3000);
+/* Writes a previous page load could not finish. resumeWrites() settles when they are only queued,
+   so also wait until none is left for what loads next (history, profile); other stuck writes do not
+   delay it. Capped: offline the outbox retries for a long time. */
+const FLUSH_WAIT_MS = 3000, AWAITED_WRITES = /^\/api\/(sessions|profile)(\/|$)/;
+function flushWrites(userId) {
+  const end = Date.now() + FLUSH_WAIT_MS;
+  const drain = async () => {
+    await resumeWrites();
+    while (Date.now() < end && (await localCache.outbox.list(userId)).some(op => AWAITED_WRITES.test(op.url))) await new Promise(r => setTimeout(r, 100));
+  };
+  return capped(drain(), FLUSH_WAIT_MS);
+}
 
 /* After log in, and on page load when the refresh cookie gave a new access token.
    Page load (F5) with a local cache for this user: Home is drawn from the cache, so the loading
-   screen stays up only while the cache is read; every part then loads again in the background.
+   screen stays up only while the cache is read; every part then loads again in the background
+   (history and profile after the unsent writes to them, see flushWrites).
    Otherwise the loading screen waits only for what the first view of Home needs: the profile, the
-   first page of history and the web fonts. The baseline, the saved script list, the later history
+   first page of history (asked after those writes) and the web fonts. The baseline, the saved script list, the later history
    pages and the latest full scores load in the background; their places show a skeleton until they
    arrive. The Baseline Gate (if needed) opens once the baseline has loaded from the server. */
 export function startSession(fresh) {
@@ -176,14 +189,16 @@ function startFromServer(fresh) {
     }
     applyProfile(j);
     localCache.savePart(S.user.id, 'profile', j);
-    resumeWrites();   // writes a previous page load could not finish
     S.sessions = []; S.baseline = null; S.baselineLoaded = false; S.savedScripts = null;
     S.screen = null;   // no screen is drawn by the first history page; enterApp draws Home once it is in
     const user = S.user;
-    // Background loads start now, in parallel with the first history page, but the loader does not wait for them.
+    const flushed = flushWrites(user.id);
+    // Background loads start now, without waiting for the history, and the loader does not wait for them.
     const baselineDone = loadBaseline(false);
     loadSavedScripts();
-    return Promise.all([capped(loadHistory(), 10000), fontsReady()]).then(() => {
+    // history after the queued writes, so a deleted session is not loaded again
+    const historyDone = flushed.then(() => (S.user === user ? loadHistory() : null));
+    return Promise.all([capped(historyDone, 10000), fontsReady()]).then(() => {
       if (S.user !== user) { showAppLoader(false); return; }
       showApp(fresh, user, baselineDone);
     });
@@ -192,7 +207,6 @@ function startFromServer(fresh) {
 /* Page load with a cache: draw from it, then refresh each part from the server. */
 function startFromCache(c) {
   applyProfile(c.profile);
-  resumeWrites();   // writes a previous page load could not finish
   S.sessions = (c.sessions || []).map(it => Object.assign(sessionFromSummary(it), { fromCache: true }));
   S.baseline = null; S.baselineLoaded = false;
   if ('baseline' in c) applyBaseline(c.baseline);
@@ -201,7 +215,9 @@ function startFromCache(c) {
   S.screen = null;
   const user = S.user;
   const baselineDone = loadBaseline(false);
-  loadSavedScripts(); loadHistory(); refreshProfile(user);
+  loadSavedScripts();
+  // not awaited: Home is painted from the cache at once; these two follow the queued writes
+  flushWrites(user.id).then(() => { if (S.user === user) { loadHistory(); refreshProfile(user); } });
   return fontsReady().then(() => {
     if (S.user !== user) { showAppLoader(false); return; }
     showApp(false, user, baselineDone);

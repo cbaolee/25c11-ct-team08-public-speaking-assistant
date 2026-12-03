@@ -657,6 +657,11 @@ RENDER.guide = function () {
     });
     // a click or tap outside the menu closes a TOC that was opened by click
     document.addEventListener('click', e => { if (m.classList.contains('g-toc-open') && !e.target.closest('.g-menu')) { m.classList.remove('g-toc-open'); sync(); } });
+    // Escape closes it too. A modal or the Account Menu keeps the key: this listener runs before the one in main.js
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || e.defaultPrevented || S.screen !== 'guide' || S.modal.length || !$('#userMenu').hidden || !m.classList.contains('g-toc-open')) return;
+      e.preventDefault(); m.classList.remove('g-toc-open'); sync(); burger.focus({ preventScroll: true });
+    });
     sync();
   }
 }
@@ -679,7 +684,7 @@ initFeedbackForms();
 /* The Report Modal offers to attach the open report's session_id or the open script's name (not ticked by default) */
 function openReport(where) {
   const sc = S.readerScript;
-  if (where.startsWith('Report') && S.currentSession) openFeedbackModal(where, { sessionId: S.currentSession.id });
+  if (where.startsWith('Report') && S.currentSession?.remote) openFeedbackModal(where, { sessionId: S.currentSession.id });   // a 'local-N' id is rejected by the server
   else if (where.startsWith('Script Reader') && sc) openFeedbackModal(where, { scriptTitle: sc.cardName || sc.title });
   else openFeedbackModal(where);
 }
