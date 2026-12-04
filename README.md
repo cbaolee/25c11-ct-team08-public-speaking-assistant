@@ -77,7 +77,7 @@ cp .env.example .env        # then fill in the keys below
 uv run uvicorn src.app.main:app --reload --port 8000
 ```
 
-Open <http://localhost:8000>. Browsers allow the microphone only on `localhost` or HTTPS.
+Open <http://localhost:8000>. Browsers allow the microphone only on `localhost` or HTTPS. To test on a phone, see [architecture.md › Testing on a phone](architecture.md#115-testing-on-a-phone).
 
 ### Minimum `.env`
 

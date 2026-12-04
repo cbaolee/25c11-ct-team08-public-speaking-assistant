@@ -179,7 +179,7 @@ RENDER.report = function () {
   const s = S.currentSession;
   if (!s) { go('home'); return; }
   const sc = s.sc, an = s.an;
-  $('#repMeta').textContent = T('report.meta', { title: s.title, accent: s.accent ? T('report.accentPart', { accent: s.accent }) : '' }) + (s.compact ? ' · ' + T('report.compactNote') : '');
+  $('#repMeta').textContent = T('report.meta', { title: s.title, accent: s.accent ? T('report.accentPart', { accent: s.accent }) : '' });
   $('#player').hidden = !!s.remote && !s.audioUrl;   // compact session or audio file not available
   const bad = sc.status !== 'ok';
   $('#repState').hidden = !bad; $('#repMain').hidden = bad;

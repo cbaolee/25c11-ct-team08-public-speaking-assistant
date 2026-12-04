@@ -1,0 +1,177 @@
+/* ---------- phones (720px and below) ----------
+   Loaded last. Every rule sits inside the phone query, or targets an element that only phones show
+   (Details Fold, Report Phone Bar, Detail Page), so wider screens look exactly as before.
+   Behaviour that goes with these rules is in mobile_ui.js. --kb is the on-screen keyboard height. */
+
+/* Elements that exist for phones only */
+.details-fold, .rep-mbar, .studio-saved-btn .ic-scripts, .rec-float, .ev-dock-hide { display: none; }
+.dpage[hidden] { display: none; }
+
+@media (max-width: 720px) {
+  /* ---- Home ---- */
+  /* The hero backdrop reaches both screen edges (main has 16px side padding), so no darker strip shows at the sides */
+  .hero-deco { left: -16px; right: -16px; border-radius: 0 0 24px 24px; }
+  /* Practice and Create a script share one row */
+  .hero-cta { flex-wrap: nowrap; gap: 10px; }
+  .hero-cta .btn { flex: 0 1 auto; min-width: 0; padding-left: 20px; padding-right: 20px; white-space: nowrap; }
+  /* Details Fold: chevron next to "Pace, pitch and clarity"; the charts slide down under the heading */
+  .home-sec:has(.details-fold) { display: flex; align-items: center; gap: 10px; }
+  .details-fold { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; padding: 0; border: 1px solid rgba(255, 255, 255, .35);
+    border-radius: 50%; background: rgba(255, 255, 255, .1); color: #fff; cursor: pointer; }
+  .details-fold svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .3s; }
+  .details-fold[aria-expanded="true"] svg { transform: rotate(180deg); }
+  #homeDetails { overflow: hidden; transition: max-height .4s cubic-bezier(.2, .7, .3, 1), opacity .3s, transform .4s cubic-bezier(.2, .7, .3, 1); }
+  #homeDetails.folded { opacity: 0; transform: translateY(-12px); visibility: hidden; transition: max-height .3s cubic-bezier(.4, 0, .8, .4), opacity .2s, transform .3s, visibility 0s .3s; }
+  /* History: the "Open a row ..." line is left out */
+  .hist > .note { display: none; }
+
+  /* ---- Report ---- */
+  /* Report Phone Bar: Back on the left, Practice again on the right, pinned under the top bar */
+  #screenReport > .back, #screenReport .rep-actions, #repHeadActions .btn[data-scroll] { display: none; }
+  .rep-mbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; position: sticky; top: var(--hh, 61px); z-index: 20;
+    margin: -20px -16px 12px; padding: 10px 16px; background: var(--app-bg); box-shadow: 0 6px 14px rgba(0, 0, 0, .18); }
+  .rep-mbar .btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  #repHeadActions:has(.btn-primary) .btn-primary { display: none; }   /* already in the bar */
+  /* Order: title, Overview, Overall score, transcript and the rest. Key numbers move to the Detail Page. */
+  .rep { display: flex; flex-direction: column; gap: 16px; }
+  .rep > div, .rep-aside { display: contents; }
+  #repOverview { order: 1; margin-bottom: 0 !important; }
+  #repScoreCard { order: 2; }
+  .rep > div > :not(#repOverview) { order: 3; }
+  #repKeyNumbers { display: none; }
+  #player, #volBox { margin-top: 0 !important; }
+
+  /* Detail Page: full page under the top bar, slides in from the right */
+  .dpage { position: fixed; top: var(--hh, 61px); left: 0; right: 0; bottom: 0; z-index: 45; overflow-y: auto; overscroll-behavior: contain;
+    background: var(--app-bg); padding: 0 16px 40px; transform: translateX(100%); transition: transform .32s cubic-bezier(.65, 0, .35, 1); }
+  .dpage.show { transform: none; }
+  body.dpage-open { overflow: hidden; }
+  .dpage-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 -16px 8px; padding: 10px 16px;
+    background: var(--app-bg); box-shadow: 0 6px 14px rgba(0, 0, 0, .18); }
+  .dpage-bar .btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .dpage-toc-btn { width: 40px; height: 40px; min-height: 40px; padding: 0; }
+  .dpage-toc { position: absolute; left: 16px; top: calc(100% - 4px); width: min(280px, calc(100vw - 32px)); padding: 6px; display: flex; flex-direction: column; gap: 2px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-pop); }
+  .dpage-toc[hidden] { display: none; }
+  .dpage-toc button { text-align: left; padding: 11px 12px; border: 0; border-radius: 8px; background: none; font: 500 15px var(--sans); color: var(--ink); cursor: pointer; }
+  .dpage-toc button[aria-current="true"] { background: var(--accent); color: #fff; }
+  .dpage-sec { background: var(--sheet); color: var(--ink); border-radius: var(--r-panel); padding: 18px 16px; margin-top: 16px; scroll-margin-top: 120px; }
+  .dpage-sec > h2 { font: 600 22px/1.25 var(--serif); margin: 0 0 8px; }
+  .dpage-sub { align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .dpage-sec .tablewrap, .dpage-sec table { max-width: 100%; }
+  .dpage-sec .tablewrap { overflow-x: auto; }
+
+  /* ---- Script Studio ---- */
+  .studio-bar { padding-top: 8px; }
+  #composerFileHint { display: none; }
+  /* Category and Duration: label above, the two lists side by side, each as wide as its longest choice.
+     At the right end, one above the other: the Report Flag, then the scripts icon (Show my scripts).
+     The fold arrow is not used (tap the feed instead). */
+  .composer { padding-left: 12px; padding-right: 12px; }
+  .composer > .row:has(#composerTopic) { display: grid !important; grid-template-columns: max-content max-content minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 0; position: static; }
+  .composer > .row:has(#composerTopic) > label { margin: 0 !important; font-size: 14px; align-self: end; }
+  .composer > .row:has(#composerTopic) > label[for^="composerTopic"] { grid-column: 1; grid-row: 1; }
+  .composer > .row:has(#composerTopic) > label[for^="composerDuration"] { grid-column: 2; grid-row: 1; }
+  .composer > .row:has(#composerTopic) > .csel { width: auto !important; min-width: 0 !important; grid-row: 2; justify-self: start; }
+  .composer > .row:has(#composerTopic) > .csel:has(#composerTopicBtn) { grid-column: 1; }
+  .composer > .row:has(#composerTopic) > .csel:has(#composerDurationBtn) { grid-column: 2; }
+  .composer > .row:has(#composerTopic) .csel-btn { font-size: 13px; padding: 8px; gap: 4px; min-height: 40px; }
+  .composer > .row:has(#composerTopic) > .composer-fold { display: none; }
+  .composer > .row:has(#composerTopic) > .composer-fb { grid-column: 4; grid-row: 1; position: static; width: 32px; height: 32px; }
+  .composer > .row:has(#composerTopic) > .studio-saved { grid-column: 4; grid-row: 2; position: static; margin: 0; }
+  .studio-saved-btn.csel-btn { position: static; width: 32px; height: 32px !important; min-height: 32px !important; padding: 0; justify-content: center; border-radius: 50%; }
+  .studio-saved-btn .v, .studio-saved-btn > svg:not(.ic-scripts) { display: none; }
+  .studio-saved-btn .ic-scripts { display: block; width: 16px; height: 16px; }
+  .studio-saved-btn[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .studio-saved-btn[aria-expanded] .ic-scripts { transform: none !important; transition: none; }   /* the icon never turns */
+  .studio-saved-menu { left: 0; right: 0; width: auto; max-height: 60dvh; overflow-y: auto; }
+
+  /* ---- Script Reader: buttons on the first row, the title under them, the text below ---- */
+  .reader-head { flex-wrap: wrap; row-gap: 10px; }
+  .reader-head h2 { order: 2; flex: 1 1 100%; font-size: 22px; }
+  .reader-tools { order: 1; flex: 1 1 100%; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+  .reader-tools .btn { padding: 0 10px; min-height: 38px; font-size: 14px; }
+  .reader-tools .btn.iconbtn { width: 38px; padding: 0; }
+  .box.reader-box > .row { padding: 0 20px 12px; }
+  .box.reader-box .reader { padding: 8px 20px 24px; font-size: 1.125rem; }
+  .reader-menu { top: 64px; }
+
+  /* ---- Nav Drawer: only as wide as the longest name and as tall as its four buttons ---- */
+  .nav { bottom: auto; width: max-content; max-width: 84vw; height: auto; padding: 8px; border-bottom: 1px solid var(--line-strong); border-radius: 0 0 var(--r-panel) 0; }
+  .nav button { min-height: 46px; padding: 0 20px 0 14px; }
+
+  /* ---- Practice ---- */
+  /* Text Picker tabs and the Report Flag share one row; Make a script is left out */
+  .picker-bar { flex-wrap: nowrap; align-items: center; gap: 8px; }
+  .picker-bar .seg { flex: 1 1 auto; width: auto; min-width: 0; }
+  #goScript { display: none; }
+  /* Mine: the fold arrow, "x / 10 saved" and Use this script share one row (mobile_ui.js moves the arrow here) */
+  #pStep1Go { flex-wrap: nowrap; align-items: center; gap: 8px; }
+  #pStep1Go .use-left { flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-width: 0; }
+  #practicePanel { padding-left: 14px; padding-right: 14px; }
+  #pStep1Go, #pStep1Go .use-left { gap: 6px; }
+  #pStep1Go #mineCount { white-space: nowrap; font-size: 12px; padding: 3px 8px; }
+  #pStep1Go #useScript { flex: none; margin-left: auto; margin-right: 0; white-space: nowrap; padding-left: 12px; padding-right: 12px; font-size: 14px; }
+  #pStep1Go .mine-fold { flex: none; }
+  #pStep1:has(#pickerMinePane[hidden]) #pStep1Go .mine-fold { display: none; }
+  #pStep1Go .mine-fold svg { transform: rotate(90deg); transition: transform .3s; }
+  #pStep1Go .mine-fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+  /* Folding: the list slides out to the left, then the text moves up into its place */
+  .mine-side { max-height: 62vh; transition: max-height .35s cubic-bezier(.4, 0, .2, 1) .25s, margin .35s .25s; }
+  #mineList { max-height: 62vh; overflow-y: auto; }
+  .mine-pane.list-folded { row-gap: 0; }
+  .mine-pane.list-folded .mine-side { max-height: 0; overflow: hidden; margin: 0; }
+  .list-folded #mineList, .list-folded #mineEmpty { transform: translateX(-110%); }
+
+  /* Rec Float: the recording controls float at a screen edge while recording */
+  .rec-float { position: fixed; z-index: 70; display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-pop); touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+  .rec-float[hidden] { display: none; }
+  .rec-float.dragging { cursor: grabbing; opacity: .92; }
+  .rec-float.snap, .ev-dock.snap { transition: left .25s cubic-bezier(.2, .7, .3, 1), top .25s cubic-bezier(.2, .7, .3, 1), width .3s; }
+  .rec-float-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--record); animation: recBlink 1.2s infinite; }
+  .rec-float.paused .rec-float-dot { animation: none; opacity: .4; }
+  .rec-float-time { font: 600 15px var(--sans); font-variant-numeric: tabular-nums; color: var(--ink); min-width: 44px; text-align: center; }
+  .rec-float button { width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: var(--accent-soft); color: var(--accent); cursor: pointer; }
+  .rec-float button svg { width: 18px; height: 18px; fill: currentColor; }
+  #recFloatStop { background: var(--record); color: #fff; }
+
+  /* Eval Dock: can be dragged to any screen edge. Tucked away (the arrow, or pushed into an edge) it shows only the percent. */
+  .ev-dock { touch-action: none; max-width: calc(100vw - 24px); }
+  .ev-dock.open { width: min(400px, calc(100vw - 24px)); }
+  .ev-dock.placed { right: auto; transform: none; }
+  .ev-dock-hide { display: inline-flex; position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+  .ev-dock-hide svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .ev-dock:not(.ev-deep) .ev-dock-head { padding-right: 40px; }
+  .ev-dock.ev-deep { width: auto; border-radius: 999px; }
+  .ev-dock.ev-deep .ev-dock-label, .ev-dock.ev-deep .ev-track, .ev-dock.ev-deep .ev-dock-body, .ev-dock.ev-deep .ev-dock-hide { display: none; }
+  .ev-dock.ev-deep .ev-dock-head { padding: 10px 14px; }
+  .ev-dock.ev-deep .ev-dock-row { margin: 0; }
+
+  /* ---- Schedule: no intro line; Month / Week at the top left, level with the Report Flag ---- */
+  #screenSchedule > .head > .sub { display: none; }
+  #screenSchedule .sch-toolbar { grid-template-columns: minmax(0, 1fr) auto; justify-items: stretch; align-items: center; }
+  #screenSchedule #schViewToggle { grid-column: 1; grid-row: 1; justify-self: start; }
+  #screenSchedule #schFbBtn { grid-column: 2; grid-row: 1; justify-self: end; }
+  #screenSchedule .sch-month-nav { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
+
+  /* ---- Report Modal: only the character count under the message ---- */
+  #fbModal .fb-ctx { display: none; }
+  #fbModal .fb-meta { justify-content: flex-end; }
+
+  /* ---- On-screen keyboard: dialogs and the Script Studio end above it ---- */
+  .mbg { padding-bottom: calc(16px + var(--kb, 0px)); }
+  .mbg .box:not(.reader-box):not(.settings-box) { max-height: calc(100dvh - 32px - var(--kb, 0px)); overflow-y: auto; }
+  /* Settings: a fixed box that never scrolls itself (only its panes do), so moving to a sub-screen cannot shift it */
+  .box.settings-box { height: min(600px, calc(100dvh - 32px - var(--kb, 0px))); overflow: hidden; overflow: clip; }
+  .box.reader-box { height: calc(100dvh - 32px - var(--kb, 0px)); max-height: none; }
+  #screenScriptStudio .studio { height: calc(100dvh - var(--hh, 61px) - var(--kb, 0px)); }
+  .dpage { bottom: var(--kb, 0px); }
+}
+
+@media (max-width: 720px) and (prefers-reduced-motion: reduce) {
+  .dpage, #homeDetails, #homeDetails.folded, .details-fold svg, .mine-side, .rec-float.snap, .ev-dock.snap { transition: none; }
+  .rec-float-dot { animation: none; }
+}
+
+@keyframes recBlink { 50% { opacity: .3; } }

@@ -50,7 +50,12 @@ class PooledGroqClient:
         return self._clients[key]
 
 
-def make_groq_client(keys: list[str] | None = None) -> PooledGroqClient | None:
+def make_groq_client(
+    keys: list[str] | None = None,
+    *,
+    max_retries: int | None = None,
+    timeout: float | None = None,
+) -> PooledGroqClient | None:
     """Pooled client over `keys` (default: settings.groq_api_keys); None without SDK or keys."""
     try:
         from groq import Groq
@@ -59,4 +64,10 @@ def make_groq_client(keys: list[str] | None = None) -> PooledGroqClient | None:
     keys = settings.groq_api_keys if keys is None else keys
     if not keys:
         return None
-    return PooledGroqClient(get_pool("groq", keys), Groq)
+    client_kwargs: dict[str, Any] = {}
+    if max_retries is not None:
+        client_kwargs["max_retries"] = max_retries
+    if timeout is not None:
+        client_kwargs["timeout"] = timeout
+    factory = (lambda api_key: Groq(api_key=api_key, **client_kwargs)) if client_kwargs else Groq
+    return PooledGroqClient(get_pool("groq", keys), factory)

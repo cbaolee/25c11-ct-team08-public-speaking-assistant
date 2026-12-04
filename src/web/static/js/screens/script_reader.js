@@ -235,11 +235,16 @@ function paintBody(sc) {
     div.className = 'para';
     if (c && Array.isArray(c.sentences) && c.sentences.length) {
       usedSentenceCites = true;
+      let end = 0;                                    // in p: where the sentence found last ends
       c.sentences.forEach((sent, idx) => {
-        if (idx > 0) div.appendChild(document.createTextNode(' '));
+        const text = typeof sent.text === 'string' ? sent.text : '', start = p.indexOf(text, end);
+        // The paragraph's own spacing between sentences: rejected-text highlights count offsets in sc.text.
+        const gap = start < 0 ? '' : p.slice(end, start);
+        if (idx > 0) div.appendChild(document.createTextNode(/^\s+$/.test(gap) ? gap : ' '));
+        if (start >= 0) end = start + text.length;
         const span = document.createElement('span');
         span.className = 'sent';
-        span.textContent = typeof sent.text === 'string' ? sent.text : '';
+        span.textContent = text;
         div.appendChild(span);
         if (sent.status === 'cited' && Array.isArray(sent.sources) && sent.sources.length) {
           const btn = buildCitePillButton(sent.sources);
@@ -408,7 +413,8 @@ export function toggleMenu() {
   const menu = $('#mrMenu'), open = !menu.classList.contains('open');
   menu.classList.toggle('open', open);
   $('#mrMoreButton').setAttribute('aria-expanded', String(open));
-  if (open) { const first = $$('[data-ra]:not([hidden])', menu)[0]; if (first) first.focus(); }
+  // phones: focus without scrolling, or the box jumps to show the menu while it is still sliding in
+  if (open) { const first = $$('[data-ra]:not([hidden])', menu)[0]; if (first) first.focus(matchMedia('(max-width: 720px)').matches ? { preventScroll: true } : undefined); }
 }
 export function closeMenu() {
   $('#mrMenu').classList.remove('open');

@@ -38,9 +38,9 @@ const W = 1040;   // width the copies are laid out at, then scaled to the stage
 /* narrower layout width for small parts, so they are not drawn tiny */
 const WIDTHS = { 'Your next step': 1040, 'Today\'s practice': 860, 'See a chart as a table': 680, 'Chat with the assistant': 780, 'Topic and length': 860, 'Use your own material': 860,
   'Saved scripts': 600, 'Read with the highlight': 820, 'Record your voice': 640, 'Or upload a file': 640, 'Scoring takes a few seconds': 640, 'See every word': 760,
-  'Plan a session': 600, 'Your week': 1000, 'One day at a time': 640, 'Check in and practise': 860, 'Open your account': 560, 'Settings': 560, 'Report a problem': 1000,
-  'Your script is ready': 780, 'Read and edit': 900, 'Not quite right? Regenerate': 860, 'Pick a reading speed': 640, 'Practise one word': 520,
-  'Look closer at each part': 760, 'Listen again': 760, 'Practise again': 900, 'Reading speed': 560, 'Change your password': 560, 'Delete your account': 560 };
+  'Plan a session': 600, 'Your week': 1000, 'One day at a time': 640, 'Check in and practice': 860, 'Open your account': 560, 'Settings': 560, 'Report a problem': 1000,
+  'Your script is ready': 780, 'Read and edit': 900, 'Not quite right? Regenerate': 860, 'Pick a reading speed': 640, 'Practice one word': 520,
+  'Look closer at each part': 760, 'Listen again': 760, 'Practice again': 900, 'Reading speed': 560, 'Change your password': 560, 'Delete your account': 560 };
 const wrap = (cls, ...kids) => { const d = document.createElement('div'); d.className = cls; kids.filter(Boolean).forEach(k => d.append(k)); return d; };
 const screen = (id, ...kids) => { const d = wrap('screen active', ...kids); d.id = id; return d; };
 const pick = (root, sel) => root.querySelector(sel);
@@ -100,7 +100,7 @@ function typeInto(el, text, ms) {
 
 const FEATURES = [
   { id: 'gHome', name: 'Home', icon: '<path d="M4 11l8-7 8 7M6 10v9h12v-9"/>', line: 'Your progress at a glance.', slides: [
-    { title: 'Your next step', text: 'Home greets you with how often you practised and one button for the area that needs work most.',
+    { title: 'Your next step', text: 'Home greets you with how often you practiced and one button for the area that needs work most.',
       build: r => r.append(heroPicture()),
       steps: [{ at: '.g-spot-main', tap: true, wait: 1400 }, { at: '.g-spot-other', tap: true, wait: 1400 }] },
     { title: 'Today\'s practice', text: 'Sessions planned in Schedule for today show here, with a countdown.',
@@ -143,7 +143,7 @@ const FEATURES = [
       build: r => r.append(screen('screenScriptStudio', wrap('studio', SNAP.composer))),
       reset: r => { pick(r, '#composerFile').innerHTML = ''; },
       steps: [{ at: '#attachBtn', tap: true, run: r => growChip(pick(r, '#composerFile'), 'meetup_notes.pdf'), wait: 2200 }] },
-    { title: 'Your script is ready', text: 'The script comes as a file card. Open it, practise with it, save it, copy it or download it.',
+    { title: 'Your script is ready', text: 'The script comes as a file card. Open it, practice with it, save it, copy it or download it.',
       build: r => { const feed = wrap('chat g-chat', SNAP.scriptBubble); feed.id = 'chatFeed'; r.append(screen('screenScriptStudio', wrap('studio', feed))); },
       steps: [{ at: '.fcard', tap: true, wait: 1300 }, { at: '.bubble button.btn-primary, .bubble [data-a="practice"]', wait: 1200 }, { at: '.bubble [data-a="save"], .bubble button:nth-of-type(2)', wait: 1200 }] },
     { title: 'Read and edit', text: 'The Script Reader shows the whole script. Edit changes its name and text. The menu button has Save, Copy, Download and Practice.',
@@ -199,10 +199,10 @@ const FEATURES = [
         { at: '.ov-card.good', say: 'Strongest: the part you did best.', wait: 2000 },
         { at: '.ov-card.warn', say: 'Improve: the part with the lowest score.', wait: 2000 },
         { at: '.ov-card.focus', say: 'Focus next: one thing to change in your next try.', wait: 2400 }] },
-    { title: 'See every word', text: 'Red: wrong. Amber: almost right. Struck out: missed. Tap a word to practise it again.',
+    { title: 'See every word', text: 'Red: wrong. Amber: almost right. Struck out: missed. Tap a word to practice it again.',
       build: r => r.append(screen('screenReport', SNAP.transcript)),
       steps: [{ at: '.w-wrong', tap: true, wait: 1500 }, { at: '.w-near', tap: true, wait: 1500 }, { at: '.w-missing', wait: 1300 }, { at: '.fillerchip', wait: 1300 }] },
-    { title: 'Practise one word', text: 'Word Coach shows what the app heard. Hear the word, record yourself, and try again. Your score does not change.',
+    { title: 'Practice one word', text: 'Word Coach shows what the app heard. Hear the word, record yourself, and try again. Your score does not change.',
       build: r => r.append(wrap('g-modal g-coach', SNAP.coach)),
       steps: [{ at: '#wordCoach .btn', tap: true, wait: 1300 }, { at: '#wordCoach .btn:nth-of-type(2)', tap: true, wait: 1300 }] },
     { title: 'Key numbers', text: 'Words per minute, pauses, fillers and pitch range, compared with your own baseline.',
@@ -599,7 +599,7 @@ function placeMenuWhenStill() {
   tick();
 }
 /* the one automatic effect when the Guide opens: the TOC slides out, stays TOC_PEEK_MS, then slides back */
-const TOC_PEEK_MS = 3000;
+const TOC_PEEK_MS = 1000;
 let peekTimer = 0;
 function slideMenuIn() {
   placeMenuWhenStill();
@@ -610,11 +610,11 @@ function slideMenuIn() {
 }
 /* Leaving the Guide: the menu keeps the state it has now (TOC open or closed) and its place on screen
    while the Guide slides out. The leaving screen has a transform and no pointer events, so without this
-   the "fixed" menu would jump to the screen's corner and the TOC would close when :hover is lost. */
+   the "fixed" menu would jump to the screen's corner. */
 function holdMenu() {
   const g = $('#screenGuide'), m = $('.g-menu', g); if (!m) return;
   clearTimeout(peekTimer);
-  const open = m.classList.contains('g-toc-peek') || !!$('.g-burger:hover, .g-toc:hover', m);
+  const open = m.classList.contains('g-toc-peek') || m.classList.contains('g-toc-open');
   m.classList.toggle('g-toc-held', open);
   const mr = m.getBoundingClientRect(), gr = g.getBoundingClientRect();   // jumped already: count from the screen
   const top = parseFloat(m.style.top) || mr.top - gr.top;                // the viewport top placeMenu gave it
@@ -622,7 +622,7 @@ function holdMenu() {
 }
 function releaseMenu() {
   const m = $('#screenGuide .g-menu'); if (!m) return;
-  m.classList.remove('g-toc-held', 'g-toc-peek'); m.style.left = '';
+  m.classList.remove('g-toc-held', 'g-toc-peek', 'g-toc-open'); m.style.left = '';
 }
 {
   const g = $('#screenGuide');
@@ -641,6 +641,30 @@ RENDER.guide = function () {
 };
 
 /* ---------- 5. Guide TOC: scrolls to its section, and the current section is marked ---------- */
+/* The menu button toggles the TOC: a click shows it, another click hides it. During the opening peek a click
+   decides at once (hides it), and the peek's own timer no longer applies. */
+{
+  const m = $('#screenGuide .g-menu'), burger = m && $('.g-burger', m);
+  if (burger) {
+    const shown = () => m.classList.contains('g-toc-open') || m.classList.contains('g-toc-peek');
+    const sync = () => burger.setAttribute('aria-expanded', String(m.classList.contains('g-toc-open')));
+    burger.addEventListener('click', () => {
+      clearTimeout(peekTimer);
+      const open = !shown();
+      m.classList.remove('g-toc-peek');
+      m.classList.toggle('g-toc-open', open);
+      sync();
+    });
+    // a click or tap outside the menu closes a TOC that was opened by click
+    document.addEventListener('click', e => { if (m.classList.contains('g-toc-open') && !e.target.closest('.g-menu')) { m.classList.remove('g-toc-open'); sync(); } });
+    // Escape closes it too. A modal or the Account Menu keeps the key: this listener runs before the one in main.js
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || e.defaultPrevented || S.screen !== 'guide' || S.modal.length || !$('#userMenu').hidden || !m.classList.contains('g-toc-open')) return;
+      e.preventDefault(); m.classList.remove('g-toc-open'); sync(); burger.focus({ preventScroll: true });
+    });
+    sync();
+  }
+}
 document.addEventListener('click', e => {
   const a = e.target.closest('.g-toc a'); if (!a) return;
   e.preventDefault();
@@ -660,7 +684,7 @@ initFeedbackForms();
 /* The Report Modal offers to attach the open report's session_id or the open script's name (not ticked by default) */
 function openReport(where) {
   const sc = S.readerScript;
-  if (where.startsWith('Report') && S.currentSession) openFeedbackModal(where, { sessionId: S.currentSession.id });
+  if (where.startsWith('Report') && S.currentSession?.remote) openFeedbackModal(where, { sessionId: S.currentSession.id });   // a 'local-N' id is rejected by the server
   else if (where.startsWith('Script Reader') && sc) openFeedbackModal(where, { scriptTitle: sc.cardName || sc.title });
   else openFeedbackModal(where);
 }

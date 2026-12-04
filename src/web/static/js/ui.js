@@ -16,7 +16,7 @@ export function toast(msg, err) {
 
 /* ---------- modals (focus trap, Esc, focus return) ---------- */
 export const FOCUSABLE = 'a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"])';
-export const usable = el => !el.disabled && !el.closest('[hidden]') && el.getAttribute('tabindex') !== '-1';
+export const usable = el => !el.disabled && !el.closest('[hidden], [inert]') && el.getAttribute('tabindex') !== '-1';
 /* While a window is open the page behind must not scroll. overflow: hidden would do it, but it also
    removes the scrollbar, and Chrome then paints its place next to the top bar black (base.css). So the
    scrollbar stays: wheel, touch and scroll keys are stopped unless they scroll something inside the
