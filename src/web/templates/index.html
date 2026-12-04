@@ -222,17 +222,9 @@
       <div class="panel" id="latestPanel"></div>
       <section class="panel weekly-card" id="weeklyCard" aria-labelledby="weeklyH"></section>
     </div>
-    <h2 class="home-sec"><span data-t="home.detailsTitle"></span><button class="details-fold" type="button" id="detailsFold" aria-expanded="false" aria-controls="homeDetails" data-t-aria="home.detailsShow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></h2>
-    <div class="chart-grid" id="homeDetails">
-      <div class="chartbox"><h3 data-t="home.cScore"></h3><p class="cap" id="capScore"></p><div class="chart" id="chScore"></div></div>
-      <div class="chartbox"><h3 data-t="home.cActivity"></h3><p class="cap" id="capActivity"></p><div class="chart" id="chActivity"></div></div>
-      <div class="chartbox"><h3 data-t="home.cWpm"></h3><p class="cap" id="capWpm"></p><div class="chart" id="chWpm"></div></div>
-      <div class="chartbox"><h3 data-t="home.cPitch"></h3><p class="cap" id="capPitch"></p><div class="chart" id="chPitch"></div></div>
-      <div class="chartbox"><h3 data-t="home.cClarity"></h3><p class="cap" id="capClarity"></p><div class="chart" id="chClarity"></div></div>
-    </div>
     <section class="panel hist" id="histSection" aria-labelledby="histH">
       <div class="row between">
-        <h2 id="histH" data-t="history.title"></h2>
+        <div class="row hist-title"><h2 id="histH" data-t="history.title"></h2><button class="linkbtn" type="button" id="viewChartsBtn" aria-haspopup="dialog" aria-controls="historyCharts" data-t="home.viewCharts"></button></div>
         <div class="row fb-actions"><button class="btn btn-danger-ghost btn-sm" type="button" id="delAll" data-t="history.deleteAll"></button><button class="fb-btn" type="button" id="histFbBtn" aria-label="Report a problem with History" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button></div>
       </div>
       <p class="note" data-t="history.sub"></p>
@@ -817,6 +809,18 @@
   <h2 class="sr-only" id="detailPageTitle" data-t="part.title"></h2>
   <div class="dpage-body" id="detailBody"></div>
 </div>
+
+<div class="mbg" id="historyCharts" role="dialog" aria-modal="true" aria-labelledby="historyChartsTitle"><div class="box charts-box">
+  <h2 id="historyChartsTitle" data-t="home.chartsTitle"></h2>
+  <div class="chart-grid" id="historyChartsGrid">
+    <div class="chartbox"><h3 data-t="home.cScore"></h3><p class="cap" id="capScore"></p><div class="chart" id="chScore"></div></div>
+    <div class="chartbox"><h3 data-t="home.cActivity"></h3><p class="cap" id="capActivity"></p><div class="chart" id="chActivity"></div></div>
+    <div class="chartbox"><h3 data-t="home.cWpm"></h3><p class="cap" id="capWpm"></p><div class="chart" id="chWpm"></div></div>
+    <div class="chartbox"><h3 data-t="home.cPitch"></h3><p class="cap" id="capPitch"></p><div class="chart" id="chPitch"></div></div>
+    <div class="chartbox"><h3 data-t="home.cClarity"></h3><p class="cap" id="capClarity"></p><div class="chart" id="chClarity"></div></div>
+  </div>
+  <div class="actions"><button class="btn btn-primary" type="button" data-close data-t="common.close"></button></div>
+</div></div>
 
 <div class="mbg" id="pastReports" role="dialog" aria-modal="true" aria-labelledby="pastReportsTitle"><div class="box wide">
   <h2 id="pastReportsTitle" data-t="weekly.pastTitle"></h2>

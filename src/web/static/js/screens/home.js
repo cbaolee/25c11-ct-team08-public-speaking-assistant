@@ -5,7 +5,10 @@ import { renderTodayPanel } from './schedule.js';
 import { renderHistory } from '../screens/history.js';
 import { renderWeeklyCard } from './weekly_card.js';
 import { RENDER, S } from '../state.js';
+import { openModal } from '../ui.js';
 import { $, IC, esc, fmtDay, fmtDayLong, minus, scored } from '../utils.js';
+
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#viewChartsBtn')) openHistoryCharts(); });
 
 /* ---------- Home ---------- */
 export function deltaPill(pd, signed) {
@@ -97,6 +100,20 @@ RENDER.home = function () {
   const last = ss[ss.length - 1], pd = progressDelta(S.sessions);
   $('#latestPanel').innerHTML = '<h3>' + esc(T('home.latestTitle')) + '</h3><div class="bigscore"><b class="num">' + sh(last.sc.overall) + '</b><span class="mute">' + esc(T('report.outOf')) + '</span></div><div style="margin-top:10px">' + deltaPill(pd) + '</div><p class="note" style="margin-top:10px">' + esc(fmtDayLong(last.ts) + ' · ' + last.title) + '</p><div class="row" style="margin-top:14px"><button class="btn" type="button" data-open="' + last.id + '">' + esc(T('home.openReport')) + '</button></div>';
 
+  if (S.modal.includes('historyCharts')) renderHistoryCharts();
+  renderHistory();
+};
+/* History Charts Dialog: the five charts of Home, opened from "View charts" next to History.
+   They are drawn when the dialog opens (a hidden chart has no width to draw in). */
+export function openHistoryCharts() {
+  if (!scored().length) return;
+  openModal('historyCharts', { focus: '[data-close]' });
+  renderHistoryCharts();
+}
+export function renderHistoryCharts() {
+  const ss = scored();
+  if (!ss.length) return;
+  const last = ss[ss.length - 1];
   const sn = ss.filter(s => s.sc.overall != null), ov = sn.map(s => s.sc.overall);   // null overall is not 0: left out of min/max and the chart
   $('#capScore').textContent = T('home.capScore', { v: sh(last.sc.overall), lo: sh(Math.min.apply(null, ov)), hi: sh(Math.max.apply(null, ov)) });
   chart('#chScore', lineSpec(sn, s => s.sc.overall, { aria: T('home.cScore'), col: T('history.colScore'), yMax: 100 }));
@@ -114,5 +131,4 @@ RENDER.home = function () {
   chart('#chPitch', lineSpec(ss, s => s.sc.Rst, { aria: T('home.cPitch'), col: T('report.unitSt'), yMin: 0, ref: { y: ADR.monotone, label: ADR.monotone + ' ' + T('report.unitSt') }, fmtY: v => v.toFixed(0), fmtTip: v => v.toFixed(1) + ' ' + T('report.unitSt') }));
   $('#capClarity').textContent = T('home.capClarity', { v: fx(last.sc.Pclar, 0) });
   chart('#chClarity', lineSpec(ss, s => s.sc.Pclar, { aria: T('home.cClarity'), col: T('history.colScore'), yMax: 100 }));
-  renderHistory();
-};
+}

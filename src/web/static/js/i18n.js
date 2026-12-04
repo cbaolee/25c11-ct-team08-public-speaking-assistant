@@ -51,7 +51,7 @@ export const TEXT = {
     ctaFirst: 'Start your first practice', ctaFocus: 'Practice', ctaScript: 'Create a script',
     more: 'Your progress and history', moreNew: 'Your progress will appear below',
     later: 'Your charts and practice history will appear here after your first practice.',
-    progressTitle: 'Your progress', detailsTitle: 'Pace, pitch and clarity', detailsShow: 'Show the charts', detailsHide: 'Hide the charts',
+    progressTitle: 'Your progress', viewCharts: 'View charts', chartsTitle: 'Your charts',
     cScore: 'Score over time', cActivity: 'Practice minutes (last 14 days)', cWpm: 'Speaking pace (WPM)', cPitch: 'Pitch range (semitones)', cClarity: 'Clarity score',
     capScore: 'Latest {v}. Range {lo} to {hi}.', capActivity: 'Practiced on {days} of the last {n} days. Current streak: {streak}.',
     capWpm: 'Latest {v} WPM. Target 130 to 160.', capPitch: 'Latest {v} st. Below 4 st sounds monotone.', capClarity: 'Latest {v}. Based on what the recogniser heard, not a pronunciation grade.',
@@ -521,7 +521,7 @@ export const TEXT = {
     tooFast: 'You are sending messages too fast. Try again in {n} s.', tooLong: 'Keep your question to {max} characters.',
     error: 'Could not reach the assistant. Check your connection and try again.',
     act: {
-      home: 'Open Home', history: 'Open History', latestReport: 'Open my latest report', weeklyReport: 'Open my weekly report', scriptStudio: 'Open Script Studio', practice: 'Open Practice',
+      home: 'Open Home', history: 'Open History', latestReport: 'Open my latest report', weeklyReport: 'Open my weekly report', historyCharts: 'Open my charts', scriptStudio: 'Open Script Studio', practice: 'Open Practice',
       schedule: 'Open Schedule', newEvent: 'Plan a session', profile: 'Open Profile', settings: 'Open Settings',
       setPermissions: 'Open Permissions', setAudio: 'Open Audio settings', setSpeed: 'Open Reading speed', setPassword: 'Open Change password',
       setDelete: 'Open Delete account', feedback: 'Report a problem', guideHome: 'Guide: Home', guideScript: 'Guide: Script',

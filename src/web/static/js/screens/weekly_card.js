@@ -56,7 +56,7 @@ export function weeklyCardHtml(r, opts) {
     h += '<h4 class="wk-sub">' + esc(T('weekly.practiceNext')) + '</h4><ul class="wk-next">';
     next.forEach(x => {
       const act = HELP_ACTIONS[actions[x.id]];
-      h += '<li><span>' + esc(x.text) + '</span>' + (act && !o.static ? '<button class="btn btn-sm" type="button" data-wk-act="' + esc(actions[x.id]) + '">' + esc(T(act.label)) + '</button>' : '') + '</li>';
+      h += '<li><span>' + esc(x.text) + '</span>' + (act ? '<button class="btn btn-sm" type="button" data-wk-act="' + esc(actions[x.id]) + '">' + esc(T(act.label)) + '</button>' : '') + '</li>';
     });
     h += '</ul>';
   }

@@ -1,10 +1,10 @@
 /* ---------- phones (720px and below) ----------
    Loaded last. Every rule sits inside the phone query, or targets an element that only phones show
-   (Details Fold, Report Phone Bar, Detail Page), so wider screens look exactly as before.
+   (Report Phone Bar, Detail Page), so wider screens look exactly as before.
    Behaviour that goes with these rules is in mobile_ui.js. --kb is the on-screen keyboard height. */
 
 /* Elements that exist for phones only */
-.details-fold, .rep-mbar, .studio-saved-btn .ic-scripts, .rec-float, .ev-dock-hide { display: none; }
+.rep-mbar, .studio-saved-btn .ic-scripts, .rec-float, .ev-dock-hide { display: none; }
 .dpage[hidden] { display: none; }
 
 @media (max-width: 720px) {
@@ -14,14 +14,8 @@
   /* Practice and Create a script share one row */
   .hero-cta { flex-wrap: nowrap; gap: 10px; }
   .hero-cta .btn { flex: 0 1 auto; min-width: 0; padding-left: 20px; padding-right: 20px; white-space: nowrap; }
-  /* Details Fold: chevron next to "Pace, pitch and clarity"; the charts slide down under the heading */
-  .home-sec:has(.details-fold) { display: flex; align-items: center; gap: 10px; }
-  .details-fold { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; padding: 0; border: 1px solid rgba(255, 255, 255, .35);
-    border-radius: 50%; background: rgba(255, 255, 255, .1); color: #fff; cursor: pointer; }
-  .details-fold svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .3s; }
-  .details-fold[aria-expanded="true"] svg { transform: rotate(180deg); }
-  #homeDetails { overflow: hidden; transition: max-height .4s cubic-bezier(.2, .7, .3, 1), opacity .3s, transform .4s cubic-bezier(.2, .7, .3, 1); }
-  #homeDetails.folded { opacity: 0; transform: translateY(-12px); visibility: hidden; transition: max-height .3s cubic-bezier(.4, 0, .8, .4), opacity .2s, transform .3s, visibility 0s .3s; }
+  /* History Charts Dialog: the whole screen, one chart per row */
+  .box.charts-box { max-width: none; width: 100%; max-height: calc(100dvh - 24px); padding: 18px 14px; }
   /* History: the "Open a row ..." line is left out */
   .hist > .note { display: none; }
 
@@ -170,7 +164,7 @@
 }
 
 @media (max-width: 720px) and (prefers-reduced-motion: reduce) {
-  .dpage, #homeDetails, #homeDetails.folded, .details-fold svg, .mine-side, .rec-float.snap, .ev-dock.snap { transition: none; }
+  .dpage, .mine-side, .rec-float.snap, .ev-dock.snap { transition: none; }
   .rec-float-dot { animation: none; }
 }
 
