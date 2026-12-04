@@ -111,6 +111,7 @@ export function showView(v) {
   $('#viewLanding').hidden = v !== 'landing';
   $('#viewApp').hidden = v !== 'app';
   $('#nav').hidden = v !== 'app';
+  $('a.skip')?.setAttribute('href', v === 'app' ? '#main' : '#landingMain');
   syncHero(); syncHeader(); syncStage(); moveNavPill(false);
 }
 export function paintAvatar(el) {

@@ -480,14 +480,15 @@ function renderUserMessage(message, animate = false) {
   ].filter(Boolean).join('\n');
   return bubble;
 }
-/* Remove a just-appended user bubble when a text-only request is immediately refused (e.g. 429 cooldown
-   or 422 gibberish_input) so returning the draft does not leave duplicate user bubbles on resend. */
+/* Remove a just-appended user bubble when its request is refused (e.g. 429 cooldown, 422 gibberish_input
+   or a rejected file) so returning the draft does not leave duplicate user bubbles on resend. */
 function removePendingUserMsg(ai) {
   const msg = ai && ai._userMsg;
   if (!msg) return;
   ai._userMsg = null;
-  if (msg.bubble && msg.bubble.isConnected) msg.bubble.remove();
   const idx = S.chatHistory.indexOf(msg);
+  if (idx >= 0 && S.chatHistory.slice(idx + 1).some(m => m.script)) return;   // an old Try again: a script already followed it, keep it
+  if (msg.bubble && msg.bubble.isConnected) msg.bubble.remove();
   if (idx >= 0) S.chatHistory.splice(idx, 1);
   if (S.user && S.user.id) {
     if (S.chatHistory.length) persistChat();
@@ -708,6 +709,7 @@ export function handleChatError(ai, code, message, status, limit, extra) {
     const errMsg = textTooLongNoFile
       ? (message || T('script.errLong', { max: (Number(CONFIG.COMPOSER_MAX_WORDS) || 2000).toLocaleString('en-US') }))
       : (Object.hasOwn(FILE_ERR_TEXT, code) ? T(FILE_ERR_TEXT[code]) : (message || T('script.errFile')));
+    if (ai._file) removePendingUserMsg(ai);   // refused before the server took the turn
     ai.remove(); showErr($('#composerError'), errMsg);
     if (!input.value.trim() && ai._sent) { input.value = ai._sent; fitComposer(); }
     return;
@@ -859,7 +861,7 @@ export function generateScript(req, again, userMsg = null) {
   S.chatAbort = ctl; setComposerBusy(true);
   /* `sent` is what a session error gives back to the text box: for Regenerate the feedback the person typed (blank: nothing), else the first prompt */
   const ai = loadingBubble(again ? T('script.regenerating') : T('script.generating'), again ? (typeof req.feedback === 'string' ? req.feedback : '') : req.txt, null, STEPS_GENERATE, true);
-  ai._script = { req, again: again === true };   // kept on the bubble so Try again repeats this same mode
+  ai._script = { req, again: again === true, userMsg };   // kept on the bubble so Try again repeats this same mode with the same user message
   ai._userMsg = userMsg || null;
   /* req: sid = chat session, topic = category slug, tplId / tplTitle = picked template (empty when writing freely),
      genTopic = the `topic` field, txt / file = first prompt and file name (only used to name the script) */
@@ -1023,7 +1025,7 @@ export function onComposerFile(e) {
    switching to another rule (for example dropping it) is a one-line change. */
 function sendSuggest(txt, file, msgId, userMsg = null) {
   const fd = new FormData(), ai = loadingBubble(T('script.extracting'), txt, file, STEPS_SUGGEST, false);
-  ai._userMsg = file ? null : userMsg;
+  ai._userMsg = userMsg;
   fd.append('category', $('#composerTopic').value); fd.append('duration_min', $('#composerDuration').value);
   if (txt) fd.append('prompt', txt);
   if (file) fd.append('file', file.raw, file.name);
@@ -1160,6 +1162,7 @@ function renderGatherBubble(ai, j, opts = {}) {
 function sendMessage(txt, file, regenFeedback, msgId, userMsg = null) {
   const regen = typeof regenFeedback === 'string';
   const fd = new FormData(), ai = loadingBubble(file ? T('script.extracting') : T('script.thinking'), regen ? regenFeedback : txt, file, STEPS_MESSAGE, false);
+  ai._userMsg = userMsg;   // on this /message bubble only: once the file is accepted, the script run after it keeps the user bubble
   if (regen) {
     ai._regen = true;
     fd.append('session_id', S.chatSessionId);
@@ -1172,7 +1175,6 @@ function sendMessage(txt, file, regenFeedback, msgId, userMsg = null) {
     }, null, () => startGenerate(regenFeedback, null, msgId));
     return;
   }
-  ai._userMsg = file ? null : userMsg;
   fd.append('session_id', S.chatSessionId);
   if (txt) fd.append('message', txt);
   if (file) fd.append('file', file.raw, file.name);
@@ -1274,7 +1276,7 @@ function regenerateFromComposer() {
     recordChatMessage(message);
     input.value = ''; S.chatFile = null; renderChatFile(); S.composerFolded = false; fitComposer();
   }
-  if (file) sendMessage('', file, txt, message && message.id);
+  if (file) sendMessage('', file, txt, message && message.id, message);
   else startGenerate(txt, message, message && message.id);
 }
 /* Shows the too-long error (NFC character limit or word limit) and returns true without clearing the user's draft. */
@@ -1353,7 +1355,10 @@ export function onChatAction(e) {
     const input = $('#composerInput');
     /* A draft given back by a refused Regenerate leaves the box when it is sent unchanged; edited text or a new File Chip keeps it */
     if (sc.again === true && sc.req.feedback && !S.chatFile && input.value.trim() === sc.req.feedback) { input.value = ''; fitComposer(); }
-    generateScript(sc.req, sc.again === true);   // same mode as the failed turn: a first run stays a first run
+    /* A 429 takes the feedback bubble out of the chat: show and record it again, only when it is not there already */
+    const userMsg = sc.userMsg;
+    if (userMsg && !S.chatHistory.includes(userMsg)) { userMsg.bubble = renderUserMessage(userMsg, true); recordChatMessage(userMsg); }
+    generateScript(sc.req, sc.again === true, userMsg);   // same mode as the failed turn: a first run stays a first run
   } else if (a === 'save') saveChatScript(sc, true);   // the bubble's Save script asks for a name first
   else runScriptAction(sc, a);   // practice, copy, download (shared with the reader menu)
 }

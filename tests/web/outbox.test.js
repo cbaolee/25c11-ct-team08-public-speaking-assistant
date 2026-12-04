@@ -125,3 +125,71 @@ test('still sends when storage fails', async () => {
   assert.equal((await box.submit('u1', { method: 'DELETE', url: '/api/x' })).ok, true);
   assert.equal(await box.resume('u1'), 0);
 });
+
+test('status 500 stops after MAX_500_RETRIES (3 attempts), removes from store, and resolves failed', async () => {
+  const { MAX_500_RETRIES } = await outboxModule;
+  assert.equal(MAX_500_RETRIES, 3);
+  const errBody = { error_code: 'internal_error', message: 'boom' };
+  const { box, store, waits, sent } = await make([
+    { status: 500, json: errBody },
+    { status: 500, json: errBody },
+    { status: 500, json: errBody },
+    { status: 200, json: { unexpected: true } }
+  ]);
+  const result = await box.submit('u1', { method: 'PATCH', url: '/api/schedule/events/e1/occurrences/2027-01-03' });
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 500);
+  assert.deepEqual(result.json, errBody);
+  assert.equal(sent.length, 3);
+  assert.deepEqual(waits, [1000, 2000]);
+  assert.equal(store.rows.size, 0);
+  assert.equal(box.pending(), 0);
+});
+
+test('a non-500 transient error resets the consecutive 500 counter', async () => {
+  const { box, store, sent } = await make([
+    { status: 500, json: null },
+    { status: 500, json: null },
+    { status: 503, json: null },
+    { status: 500, json: null },
+    { status: 500, json: null },
+    'net',
+    { status: 500, json: null },
+    { status: 200, json: { saved: true } }
+  ]);
+  const result = await box.submit('u1', { method: 'PATCH', url: '/api/profile', body: { name: 'A' } });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.json, { saved: true });
+  assert.equal(sent.length, 8);
+  assert.equal(store.rows.size, 0);
+});
+
+test('503, 429, and network error 0 still retry past 3 attempts', async () => {
+  for (const transient of [{ status: 503, json: null }, { status: 429, json: null }, 'net']) {
+    const { box, store, sent, waits } = await make([
+      transient, transient, transient, transient, { status: 200, json: { ok: 1 } }
+    ]);
+    const result = await box.submit('u1', { method: 'POST', url: '/api/schedule/events' });
+    assert.equal(result.ok, true);
+    assert.equal(sent.length, 5);
+    assert.deepEqual(waits, [1000, 2000, 4000, 8000]);
+    assert.equal(store.rows.size, 0);
+  }
+});
+
+test('resume waits for queued writes to settle before resolving', async () => {
+  const { createOutbox } = await outboxModule;
+  const store = memoryStore();
+  await store.put('u1', { id: 'del-1', method: 'DELETE', url: '/api/sessions/1', resource: '/api/sessions/1', created_at: 1 });
+  let release, settled = false;
+  const send = () => new Promise(r => { release = () => r({ status: 204, json: null }); });
+  const box = createOutbox({ store, send, newId, wait: () => Promise.resolve() });
+  const resuming = box.resume('u1').then(n => { settled = true; return n; });
+  const duplicate = box.resume('u1');
+  await new Promise(r => setImmediate(r));
+  assert.equal(settled, false);
+  release();
+  assert.equal(await resuming, 1);
+  assert.equal(await duplicate, 1);
+  assert.equal(store.rows.size, 0);
+});

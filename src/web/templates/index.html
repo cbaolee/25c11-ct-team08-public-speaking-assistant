@@ -20,7 +20,7 @@
 <script src="/static/js/theme.js"></script>
 </head>
 <body>
-<a class="skip" href="#main" data-t="common.skip"></a>
+<a class="skip" href="#landingMain" data-t="common.skip"></a>
 
 <header class="top" id="topbar">
   <div class="top-in">
@@ -60,6 +60,7 @@
 
 <!-- ================= LANDING ================= -->
 <div id="viewLanding">
+<div id="landingMain" tabindex="-1">
   <section class="l-stage" id="lStage">
     <div class="l-scene" id="lScene" aria-hidden="true">
       <div class="l-glow"></div>
@@ -94,12 +95,12 @@
       <input type="email" id="authEmail" autocomplete="email" autocapitalize="none" spellcheck="false">
       <label for="authPassword" data-t="auth.password"></label>
       <div class="pwwrap">
-        <input type="password" id="authPassword" autocomplete="current-password">
+        <input type="password" id="authPassword" maxlength="72" autocomplete="current-password">
       </div>
       <button class="linkbtn forgot-link" type="button" id="forgotLink" data-t="reset.forgotLink"></button>
       <div id="pass2Wrap" hidden>
         <label for="authPassword2" data-t="auth.password2"></label>
-        <input type="password" id="authPassword2" autocomplete="new-password">
+        <input type="password" id="authPassword2" maxlength="72" autocomplete="new-password">
       </div>
       <div id="signupExtra" hidden>
         <label for="signupExtraDisplayName" data-t="pm.displayName"></label>
@@ -155,9 +156,9 @@
         <label for="resetCode" data-t="auth.otpLabel"></label>
         <input class="otp-code" id="resetCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" autocapitalize="none" spellcheck="false" aria-describedby="resetSentTo resetError">
         <label for="resetNew" data-t="pass.newPass"></label>
-        <input type="password" id="resetNew" autocomplete="new-password">
+        <input type="password" id="resetNew" maxlength="72" autocomplete="new-password">
         <label for="resetNew2" data-t="pass.newPass2"></label>
-        <input type="password" id="resetNew2" autocomplete="new-password">
+        <input type="password" id="resetNew2" maxlength="72" autocomplete="new-password">
         <div class="ferr" id="resetError" role="alert"></div>
         <button class="btn btn-primary btn-lg otp-verify" type="submit" id="resetSave" data-t="reset.save"></button>
         <div class="otp-actions">
@@ -193,6 +194,7 @@
       <li><span class="n" data-t="landing.h3n"></span><h3 data-t="landing.h3t"></h3><p data-t="landing.h3d"></p></li>
     </ol>
   </div>
+</div>
 </div>
 
 <!-- ================= APP ================= -->
@@ -646,12 +648,12 @@
     <input type="email" id="mpUser" autocomplete="username" readonly>
     <div id="mpWithCurrent">
       <label for="mpCurrent" data-t="pass.current"></label>
-      <input type="password" id="mpCurrent" autocomplete="current-password">
+      <input type="password" id="mpCurrent" maxlength="72" autocomplete="current-password">
       <button class="linkbtn forgot-link" type="button" id="mpForgot" data-t="reset.forgotCurrent"></button>
       <label for="mpNew" data-t="pass.newPass"></label>
-      <input type="password" id="mpNew" autocomplete="new-password">
+      <input type="password" id="mpNew" maxlength="72" autocomplete="new-password">
       <label for="mpNew2" data-t="pass.newPass2"></label>
-      <input type="password" id="mpNew2" autocomplete="new-password">
+      <input type="password" id="mpNew2" maxlength="72" autocomplete="new-password">
       <div class="ferr" id="mpErr" role="alert"></div>
       <div class="actions"><button class="btn btn-primary" type="button" id="passSave" data-t="common.save"></button></div>
     </div>
@@ -661,9 +663,9 @@
       <label for="mpCode" data-t="auth.otpLabel"></label>
       <input id="mpCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" autocapitalize="none" spellcheck="false">
       <label for="mpCodeNew" data-t="pass.newPass"></label>
-      <input type="password" id="mpCodeNew" autocomplete="new-password">
+      <input type="password" id="mpCodeNew" maxlength="72" autocomplete="new-password">
       <label for="mpCodeNew2" data-t="pass.newPass2"></label>
-      <input type="password" id="mpCodeNew2" autocomplete="new-password">
+      <input type="password" id="mpCodeNew2" maxlength="72" autocomplete="new-password">
       <div class="ferr" id="mpCodeErr" role="alert"></div>
       <div class="actions">
         <button class="linkbtn" type="button" id="mpCodeResend"></button>
@@ -678,7 +680,7 @@
     <p class="note" data-t="del.sub"></p>
     <input type="email" id="delUser" autocomplete="username" hidden>
     <label for="delPassword" data-t="del.password"></label>
-    <input type="password" id="delPassword" autocomplete="current-password">
+    <input type="password" id="delPassword" maxlength="72" autocomplete="current-password">
     <div class="ferr" id="delErr" role="alert"></div>
     <div class="actions"><button class="btn" type="button" id="delCancel" data-t="common.cancel"></button><button class="btn btn-danger" type="button" id="delConfirm" data-t="del.agree" disabled></button></div>
   </section>
@@ -699,7 +701,7 @@
 <label for="schDate" data-t="schedule.date"></label><div class="sch-datepicker" id="schDatePicker"><button id="schDate" class="sch-picker-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="schDatePopup" aria-describedby="schStartError"></button><div id="schDatePopup" class="sch-popover" role="dialog" data-t-aria="schedule.chooseDate" hidden></div></div><div class="sch-switch-row"><span id="schAllDayLabel" data-t="schedule.allDay"></span><button id="schAllDay" class="sch-switch" type="button" role="switch" aria-checked="false" aria-labelledby="schAllDayLabel"><span></span></button></div><label id="schTimeLabel" for="schTime" data-t="schedule.time"></label><div class="sch-timepicker" id="schTimePicker"><button id="schTime" class="sch-picker-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="schTimePopup" aria-describedby="schStartError"></button><div id="schTimePopup" class="sch-popover" role="dialog" data-t-aria="schedule.chooseTime" hidden></div></div><p class="note" id="schLockNote" hidden></p><div class="ferr" id="schStartError" role="alert"></div>
 <label for="schLength" data-t="schedule.length"></label><select id="schLength" aria-describedby="schLengthError"></select><div class="ferr" id="schLengthError" role="alert"></div>
 <label for="schCategory" data-t="schedule.category"></label><select id="schCategory" aria-describedby="schCategoryError"></select><div class="ferr" id="schCategoryError" role="alert"></div><span class="sch-field-label" id="schScriptLabel" data-t="schedule.scriptLabel"></span><div id="schScript" class="sch-segments" role="radiogroup" aria-labelledby="schScriptLabel" aria-describedby="schScriptError"></div><p class="note" id="schScriptHelp" data-t="schedule.aiHelp" hidden></p><div id="schSavedField" hidden><label for="schSavedSelect" data-t="schedule.savedSelect"></label><select id="schSavedSelect" aria-describedby="schSavedStatus schScriptError"></select><p class="note" id="schSavedStatus" role="status"></p><button class="btn btn-sm" type="button" id="schSavedRetry" data-t="schedule.retry" hidden></button></div><div class="ferr" id="schScriptError" role="alert"></div><span class="sch-field-label" id="schColorLabel" data-t="schedule.colour"></span><div id="schColor" class="sch-segments sch-colors" role="radiogroup" aria-labelledby="schColorLabel" aria-describedby="schColorError"></div><div class="ferr" id="schColorError" role="alert"></div><label for="schNote" data-t="schedule.note"></label><textarea id="schNote" aria-describedby="schNoteCount schNoteError"></textarea><div id="schNoteCount" aria-live="polite"></div><div class="ferr" id="schNoteError" role="alert"></div>
-<p id="schEditRepeat" data-t="schedule.editRepeat" hidden></p><div id="schRepeatFields"><span class="sch-field-label" id="schRepeatLabel" data-t="schedule.repeat"></span><div id="schRepeat" class="sch-segments" role="radiogroup" aria-labelledby="schRepeatLabel" aria-describedby="schRepeatError"></div><div class="ferr" id="schRepeatError" role="alert"></div><fieldset id="schDays" hidden aria-describedby="schDaysError"><legend data-t="schedule.repeatOn"></legend><div id="schDayChecks" class="sch-checks" role="group" aria-describedby="schDaysError"></div><div class="ferr" id="schDaysError" role="alert"></div></fieldset><div id="schEndsField" hidden><span class="sch-field-label" id="schEndsLabel" data-t="schedule.ends"></span><div id="schEnds" class="sch-segments" role="radiogroup" aria-labelledby="schEndsLabel"></div><div id="schUntilField" hidden><label for="schUntil" data-t="schedule.until"></label><div class="sch-datepicker" id="schUntilPicker"><button id="schUntil" class="sch-picker-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="schUntilPopup" aria-describedby="schUntilSummary schUntilError"></button><div id="schUntilPopup" class="sch-popover" role="dialog" data-t-aria="schedule.chooseDate" hidden></div></div><div class="ferr" id="schUntilError" role="alert"></div></div><div id="schCountField" hidden><label for="schCount" data-t="schedule.numberSessions"></label><input id="schCount" type="number" min="1" max="99" step="1" inputmode="numeric" aria-describedby="schCountHelp schCountError"><p class="note" id="schCountHelp" data-t="schedule.countHelp"></p><div class="ferr" id="schCountError" role="alert"></div></div><p class="note" id="schUntilSummary" aria-live="polite"></p></div></div><p class="note" id="schReminder"></p><div class="actions sch-form-actions"><button class="btn btn-record sch-delete" type="button" id="schDelete" data-t="schedule.delete" hidden></button><button class="btn" type="button" data-close data-t="common.cancel"></button><button class="btn btn-primary" type="submit" data-t="schedule.save"></button></div></form></div></div>
+<p id="schEditRepeat" data-t="schedule.editRepeat" hidden></p><div id="schRepeatFields"><span class="sch-field-label" id="schRepeatLabel" data-t="schedule.repeat"></span><div id="schRepeat" class="sch-segments" role="radiogroup" aria-labelledby="schRepeatLabel" aria-describedby="schRepeatError"></div><div class="ferr" id="schRepeatError" role="alert"></div><fieldset id="schDays" hidden aria-describedby="schDaysError"><legend data-t="schedule.repeatOn"></legend><div id="schDayChecks" class="sch-checks" role="group" aria-describedby="schDaysError"></div><div class="ferr" id="schDaysError" role="alert"></div></fieldset><div id="schEndsField" hidden><span class="sch-field-label" id="schEndsLabel" data-t="schedule.ends"></span><div id="schEnds" class="sch-segments" role="radiogroup" aria-labelledby="schEndsLabel"></div><div id="schUntilField" hidden><label for="schUntil" data-t="schedule.until"></label><div class="sch-datepicker" id="schUntilPicker"><button id="schUntil" class="sch-picker-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="schUntilPopup" aria-describedby="schUntilSummary schUntilError"></button><div id="schUntilPopup" class="sch-popover" role="dialog" data-t-aria="schedule.chooseDate" hidden></div></div><div class="ferr" id="schUntilError" role="alert"></div></div><div id="schCountField" hidden><label for="schCount" data-t="schedule.numberSessions"></label><input id="schCount" type="number" min="1" max="99" step="1" inputmode="numeric" aria-describedby="schCountHelp schCountError"><p class="note" id="schCountHelp" data-t="schedule.countHelp"></p><div class="ferr" id="schCountError" role="alert"></div></div><p class="note" id="schUntilSummary" aria-live="polite"></p></div></div><p class="note" id="schReminder"></p><p class="ferr err" id="schModalError" role="alert"></p><div class="actions sch-form-actions"><button class="btn btn-record sch-delete" type="button" id="schDelete" data-t="schedule.delete" hidden></button><button class="btn" type="button" data-close data-t="common.cancel"></button><button class="btn btn-primary" type="submit" data-t="schedule.save"></button></div></form></div></div>
 <div class="mbg" id="schGenModal" role="dialog" aria-modal="true" aria-labelledby="schGenTitle"><div class="box"><div class="sch-title"><h2 id="schGenTitle" data-t="schedule.genTitle"></h2></div><p id="schGenProgress" role="status" aria-live="polite"></p><div class="actions"><button class="btn" type="button" id="schGenCancel" data-t="common.cancel"></button><button class="btn btn-primary" type="button" id="schGenRetry" data-t="schedule.genRetry" hidden></button><button class="btn" type="button" id="schGenClose" data-t="common.close" hidden></button></div></div></div>
 
 <div class="mbg" id="fbModal" role="dialog" aria-modal="true" aria-labelledby="fbModalH"><div class="box">

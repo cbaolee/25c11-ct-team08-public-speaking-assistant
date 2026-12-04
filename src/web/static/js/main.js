@@ -27,7 +27,8 @@ import './modals/profile_modal.js';
 import './modals/settings_modal.js';
 import { api, dropOldStoredTokens, refreshAuth } from './api.js';
 import { T, TOPICS, applyText } from './i18n.js';
-import { onAuthSubmit, openAuth, setAuthMode, showAppLoader, startSession, updateSignupButton } from './modals/auth_panel.js';
+import { localCache } from './local_cache.js';
+import { applyProfile, onAuthSubmit, openAuth, setAuthMode, showAppLoader, startSession, updateSignupButton } from './modals/auth_panel.js';
 import { openResetStep } from './modals/reset_panel.js';
 import { logout, onGateAgree, onGatePause } from './modals/baseline_gate.js';
 import { openConfirmDialog } from './modals/confirm.js';
@@ -36,7 +37,7 @@ import { openSettings, setupSettings } from './modals/settings_modal.js';
 import { go, moveNavPill, moveSegPills, paintAvatar, renderAccount, showView, syncHeader, syncScrollThumb } from './nav.js';
 import { deleteSession, openReport } from './screens/history.js';
 import { kickFollow, setStageAuth, syncHero, syncStage } from './screens/landing.js';
-import { cancelEval, dropRecording, togglePause, onSheetClick, cancelMineEdit, goStep, loadFollowWpm, onAudioFile, onFollowWpm, paintFollowWpm, pickSample, renderPractice, runEval, saveMineEdit, saveOwn, setupMineTitle, toggleMineList, selectPickerTab, toggleEvalDock, toggleRecording, updateOwnCount, useScript } from './screens/practice.js';
+import { cancelEval, dropRecording, togglePause, onSheetClick, cancelMineEdit, goStep, loadFollowWpm, onAudioFile, onFollowWpm, paintFollowWpm, pickSample, renderPractice, runEval, saveMineEdit, saveOwn, setupMineTitle, toggleMineList, selectPickerTab, toggleEvalDock, toggleRecording, updateOwnCount, useScript, userCancelEval } from './screens/practice.js';
 import { closeStudioSavedMenu, confirmScriptName, onSavedListClick, paintNameCount, toggleStudioSavedMenu } from './screens/saved_scripts.js';
 import { closeMenu, onMenuClick, onReaderClosed, saveEdit, setupReaderTitle, toggleEdit, toggleMenu } from './screens/script_reader.js';
 import { listenBaseline, onBaselineAudioError, openBaselineRecorder, toggleBaseline } from './screens/profile.js';
@@ -57,6 +58,7 @@ export function loadConfig() {
   return fetch('/api/config').then(r => (r.ok ? r.json() : null)).then(c => {
     if (!c) return;
     CONFIG.auth = c.auth ?? CONFIG.auth;
+    CONFIG.AUTH = { maxPasswordLength: c.auth?.max_password_length ?? CONFIG.AUTH?.maxPasswordLength ?? 72 };
     const job = c.evaluate_job || {};
     CONFIG.EVAL_JOB = { pollMs: job.poll_interval_ms ?? CONFIG.EVAL_JOB.pollMs, maxWaitS: job.max_wait_s ?? CONFIG.EVAL_JOB.maxWaitS, weights: job.stage_weights ?? CONFIG.EVAL_JOB.weights, tauS: job.stt_estimate_tau_s ?? CONFIG.EVAL_JOB.tauS, closeDelayMs: job.done_close_delay_ms ?? CONFIG.EVAL_JOB.closeDelayMs, announcePct: job.announce_step_pct ?? CONFIG.EVAL_JOB.announcePct };
     CONFIG.RETENTION = { insufficientDays: (c.retention || {}).insufficient_days ?? CONFIG.RETENTION.insufficientDays };
@@ -109,6 +111,28 @@ export function loadConfig() {
     CONFIG.PART_GOOD_MIN = c.part_good_min ?? CONFIG.PART_GOOD_MIN;
   }).catch(() => {});
 }
+export async function syncProfileAfterAvatar(user, j) {
+  if (!S.user || S.user !== user) return;
+  if (Number.isInteger(j?.version) && S.profile) {
+    S.profile.version = j.version;
+    const c = await localCache.readAll(user.id);
+    if (S.user === user && c && c.profile) {
+      await localCache.savePart(user.id, 'profile', { ...c.profile, avatar_url: j.avatar_url ?? null, version: j.version });
+    }
+    return;
+  }
+  try {
+    const res = await api('/api/profile');
+    if (!res.ok || !S.user || S.user !== user) return;
+    const p = await res.json().catch(() => null);
+    if (S.user === user && p && p.id === user.id) {
+      applyProfile(p);
+      await localCache.savePart(user.id, 'profile', p);
+      paintAvatar($('#avTop'));
+      if (S.screen === 'profile' && RENDER.profile) RENDER.profile();
+    }
+  } catch (_) {}
+}
 export function init() {
   applyText();
   document.title = T('app.name');
@@ -142,7 +166,7 @@ export function init() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       const top = S.modal[S.modal.length - 1];
-      if (top) { e.preventDefault(); if (top === 'evaluatingOverlay') cancelEval(); else if (!$('#' + top)._lock) closeModal(top); return; }
+      if (top) { e.preventDefault(); if (top === 'evaluatingOverlay') userCancelEval(); else if (!$('#' + top)._lock) closeModal(top); return; }
       if (!$('#userMenu').hidden) { closeUserMenu(true); return; }
     }
     if (e.key === 'Tab' && S.modal.length) {
@@ -245,9 +269,9 @@ export function init() {
   $('#dropBtn').onclick = () => $('#fileIn').click();
   $('#fileIn').onchange = onAudioFile;
   $('#evalBtn').onclick = runEval;
-  $('#ovCancel').onclick = cancelEval;
+  $('#ovCancel').onclick = userCancelEval;
   $('#evDockHead').onclick = toggleEvalDock;
-  $('#evDockCancel').onclick = cancelEval;
+  $('#evDockCancel').onclick = userCancelEval;
   window.addEventListener('pagehide', () => { if (S.evaluation) cancelEval(); });
   new MutationObserver(() => { if (S.evaluation && !S.evaluation.background && S.screen !== 'practice') cancelEval(); }).observe($('#screenPractice'), { attributes: true, attributeFilter: ['class'] });
   $('#meRetry').onclick = () => { closeModal('errorDialog', false); runEval(); };
@@ -269,18 +293,29 @@ export function init() {
   $('#avChange').onclick = () => $('#avFile').click();
   $('#avFile').onchange = e => {
     const f = e.target.files && e.target.files[0]; e.target.value = '';
-    if (!f) return;
+    const user = S.user;
+    if (!f || !user) return;
     const fd = new FormData(); fd.append('file', f);
-    withBusy(api('/api/profile/avatar', { method: 'PUT', body: fd }), T('busy.saving')).then(r => r.json().catch(() => null).then(j => {
+    withBusy(api('/api/profile/avatar', { method: 'PUT', body: fd }).then(r => r.json().catch(() => null).then(async j => {
+      if (!S.user || S.user !== user) return;
       if (!r.ok) { toast((j && j.message) || T('profile.errImage'), true); return; }
-      S.avatar = j.avatar_url; paintAvatar($('#avTop')); RENDER.profile(); toast(T('profile.okAvatar'));
-    })).catch(() => toast(T('profile.errAvatarSave'), true));
+      S.avatar = j ? j.avatar_url : null; paintAvatar($('#avTop')); if (RENDER.profile) RENDER.profile();
+      await syncProfileAfterAvatar(user, j);
+      if (!S.user || S.user !== user) return;
+      toast(T('profile.okAvatar'));
+    })), T('busy.saving')).catch(() => { if (S.user && S.user === user) toast(T('profile.errAvatarSave'), true); });
   };
   $('#avRemove').onclick = () => openConfirmDialog(T('profile.removeT'), T('profile.removeD'), T('profile.removeOk'), () => {
-    withBusy(api('/api/profile/avatar', { method: 'DELETE' }), T('busy.saving')).then(r => r.json().catch(() => null).then(j => {
+    const user = S.user;
+    if (!user) return;
+    withBusy(api('/api/profile/avatar', { method: 'DELETE' }).then(r => r.json().catch(() => null).then(async j => {
+      if (!S.user || S.user !== user) return;
       if (!r.ok) { toast((j && j.message) || T('profile.errAvatarRemove'), true); return; }
-      S.avatar = null; paintAvatar($('#avTop')); RENDER.profile(); toast(T('profile.okRemoved'));
-    })).catch(() => toast(T('profile.errAvatarRemove'), true));
+      S.avatar = null; paintAvatar($('#avTop')); if (RENDER.profile) RENDER.profile();
+      await syncProfileAfterAvatar(user, j);
+      if (!S.user || S.user !== user) return;
+      toast(T('profile.okRemoved'));
+    })), T('busy.saving')).catch(() => { if (S.user && S.user === user) toast(T('profile.errAvatarRemove'), true); });
   });
   $('#profileBaselineStart').onclick = toggleBaseline;
   $('#profileBaselineAgain').onclick = openBaselineRecorder;
@@ -338,4 +373,4 @@ export function init() {
   try { stashCheckinLink(window.location, window.history, window.sessionStorage); } catch (_) {}
   refreshAuth().then(ok => { if (ok) startSession(false); else showAppLoader(false); }, () => showAppLoader(false));
 }
-loadConfig().then(init);
+if (!globalThis.__PSA_SKIP_BOOT__) loadConfig().then(init);

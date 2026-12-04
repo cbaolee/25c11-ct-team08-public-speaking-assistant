@@ -1,5 +1,5 @@
 /* ---------- header ---------- */
-header.top { position: sticky; top: 0; z-index: 50; background: var(--surface); border-bottom: 1px solid var(--line); transition: background .2s, border-color .2s; }
+header.top { position: sticky; top: 0; z-index: 70; background: var(--surface); border-bottom: 1px solid var(--line); transition: background .2s, border-color .2s; }
 /* landing: the header sits on top of the photo (negative margin pulls the stage under it); it turns solid once the page scrolls */
 body.landing-view header.top { margin-bottom: calc(var(--hh) * -1); }
 header.top.hero { background: transparent; border-bottom-color: transparent; }
