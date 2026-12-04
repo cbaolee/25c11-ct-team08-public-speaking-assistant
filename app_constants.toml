@@ -343,8 +343,9 @@ weekly_model = ""
 min_sessions_last_week = 3
 # Most recent sessions used when last week had too few
 max_recent_sessions = 7
-# Most sessions read for one report (a very busy week is cut to the newest ones)
-max_sessions_read = 60
+# Most sessions read for one report (a very busy week is cut to the newest ones); at most
+# [storage] max_list_page_size
+max_sessions_read = 50
 # Words missed most often, listed in the report
 top_mistake_words = 5
 # Practice tips in a report, each with one button

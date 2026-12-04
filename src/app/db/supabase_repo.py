@@ -18,6 +18,7 @@ from supabase import Client
 from src.app.config import max_list_page_size
 from src.app.db.models import (
     SESSION_METRIC_PATHS,
+    SESSION_STATS_COLUMNS,
     BaselineRow,
     ConflictError,
     IdempotencyRecord,
@@ -41,6 +42,7 @@ from src.app.db.models import (
     ScriptRow,
     ScriptSummary,
     SessionRow,
+    SessionStatsRow,
     SessionSummary,
     StorageError,
     WeeklyCandidate,
@@ -359,6 +361,22 @@ class SupabaseSessionRepo:
             ScorePoint(session_id=row["id"], created_at=row["created_at"], overall=row["overall"])
             for row in rows
         ]
+
+    def list_scored_before(
+        self, user_id: UUID, before: datetime, limit: int
+    ) -> list[SessionStatsRow]:
+        _validate_limit(limit)
+        resp = _execute(
+            self._table()
+            .select(SESSION_STATS_COLUMNS)
+            .eq("user_id", str(user_id))
+            .eq("status", "ok")
+            .lt("created_at", before.isoformat())
+            .order("created_at", desc=True)
+            .order("id", desc=True)
+            .limit(limit)
+        )
+        return [SessionStatsRow.model_validate(row) for row in resp.data]
 
     def list_full_beyond(self, user_id: UUID, keep: int) -> list[SessionRow]:
         if keep < 0:

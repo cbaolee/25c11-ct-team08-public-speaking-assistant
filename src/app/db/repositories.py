@@ -23,6 +23,7 @@ from src.app.db.models import (
     ScriptRow,
     ScriptSummary,
     SessionRow,
+    SessionStatsRow,
     SessionSummary,
     WeeklyCandidate,
     WeeklyReportRow,
@@ -85,6 +86,12 @@ class SessionRepo(Protocol):
     ) -> list[SessionSummary]: ...
 
     def list_score_history(self, user_id: UUID, limit: int) -> list[ScorePoint]: ...
+
+    # Scored sessions (status "ok") created before `before`, newest first, at most limit
+    # (Weekly Report). Compacted sessions are included: they keep components and mistakes.
+    def list_scored_before(
+        self, user_id: UUID, before: datetime, limit: int
+    ) -> list[SessionStatsRow]: ...
 
     def list_full_beyond(self, user_id: UUID, keep: int) -> list[SessionRow]: ...
 

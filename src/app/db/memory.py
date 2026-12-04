@@ -34,6 +34,7 @@ from src.app.db.models import (
     ScriptRow,
     ScriptSummary,
     SessionRow,
+    SessionStatsRow,
     SessionSummary,
     StorageError,
     WeeklyCandidate,
@@ -74,6 +75,9 @@ class MemoryState:
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+SESSION_STATS_FIELDS = set(SessionStatsRow.model_fields)
 
 
 def _validate_limit(limit: int) -> None:
@@ -380,6 +384,20 @@ class MemorySessionRepo:
                 overall=row.overall,
             )
             for row in rows
+        ]
+
+    def list_scored_before(
+        self, user_id: UUID, before: datetime, limit: int
+    ) -> list[SessionStatsRow]:
+        _validate_limit(limit)
+        rows = _newest_first(
+            row
+            for row in self._state.sessions.values()
+            if row.user_id == user_id and row.status == "ok" and row.created_at < before
+        )
+        return [
+            SessionStatsRow.model_validate(row.model_dump(include=SESSION_STATS_FIELDS))
+            for row in rows[:limit]
         ]
 
     def list_full_beyond(self, user_id: UUID, keep: int) -> list[SessionRow]:

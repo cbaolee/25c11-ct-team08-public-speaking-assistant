@@ -214,6 +214,26 @@ class SessionSummary(BaseModel):
     p_clarity: float | None = None
 
 
+class SessionStatsRow(BaseModel):
+    """The columns of a scored session that the Weekly Report reads (no script, no files)."""
+
+    id: UUID
+    created_at: datetime
+    topic: str | None = None
+    script_id: UUID | None = None
+    overall: float | None = None
+    components: dict | None = None
+    audio_duration_s: float | None = None
+    is_compact: bool = False
+    mistakes: list[dict] | None = None
+    result: dict = Field(default_factory=dict)
+
+
+SESSION_STATS_COLUMNS = (
+    "id,created_at,topic,script_id,overall,components,audio_duration_s,is_compact,mistakes,result"
+)
+
+
 class ScorePoint(BaseModel):
     session_id: UUID
     created_at: datetime
