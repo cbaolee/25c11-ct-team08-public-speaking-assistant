@@ -54,6 +54,8 @@ Mục đích: chỉ Tường Vi và AI của Tường Vi gọi đúng một tên
 | **Pending Recording Dialog** | Confirm Dialog "A recording was not scored" sau đăng nhập hoặc F5 khi còn bản ghi Evaluate chưa gửi được: **Send again** / **Delete it** |
 | **Local Cache**        | IndexedDB `psa-cache` theo user (`local_cache.js`): dữ liệu Home, chi tiết Report, **Outbox** (lệnh ghi chưa có trả lời, `outbox.js`), bản ghi chưa upload. Dọn khi đăng xuất hoặc xoá tài khoản |
 | **Tooltip**            | Chú thích nhỏ hiện giá trị khi rê chuột lên biểu đồ |
+| **Help Bubble**        | Nút tròn có logo (`#helpBubble`, `help_bubble.js`), hiện ở mọi màn hình sau khi đăng nhập (không có ở Landing). Kéo được bằng chuột hoặc ngón tay, thả ra thì dính vào cạnh gần nhất như Rec Float; vị trí lưu ở `psa.helpBubble.v1.<user id>`. Ẩn khi đang ghi âm, khi có Evaluating Overlay, App Loader hoặc Busy Overlay; tự né Rec Float, Eval Dock và Write Queue Notice. Bấm thì mở hoặc đóng Help Panel |
+| **Help Panel**         | Khung chat của Help Assistant (`#helpPanel`, `help_panel.js`): mở cạnh Help Bubble trên máy tính, toàn màn hình trên điện thoại. Gồm **Help Feed** (các tin nhắn; câu trả lời có **Nav Chip** là nút điều hướng như "Open Script Studio", lấy từ `HELP_ACTIONS` trong `help_actions.js`), **Help Starters** (3 câu hỏi gợi ý khi chat trống), **Help Composer** (ô nhập, Enter để gửi, tối đa `message_max_chars`), **Quota Line** ("x / 30 messages left today") và nút New chat. Lịch sử chat chỉ nằm trong bộ nhớ của tab. Câu ngoài phạm vi nhận **Out Of Scope Reply** cố định; hết lượt trong ngày hoặc LLM lỗi thì nhận **Fallback Answer** (câu trả lời có sẵn của mục Help KB khớp nhất) |
 
 ## 3. Mã lỗi tài khoản
 
@@ -95,6 +97,7 @@ Mục đích: chỉ Tường Vi và AI của Tường Vi gọi đúng một tên
 | **Template Corpus**   | Kho bài mẫu: 6 chủ đề, mỗi chủ đề khoảng 100 bài                                        |
 | **Script Check**      | Kiểm script khi bấm Use this script (ADR-018): `ScriptValidator` trong `script_validation.py`, route `POST /api/scripts/validate`. Gồm Layer 1 regex theo câu, Layer 2 **OpenAI Moderation** rồi **Llama Guard** dự phòng (Language Check đã bỏ ngày 30/11). Kết quả `pass` / `pass_basic` (fail-open, chỉ kiểm cơ bản) / `blocked`. Lỗi của route: 503 `script_validation_unavailable`, 429 `rate_limited` |
 | **Script Check Cache** | `ValidationCache`: LRU + TTL trong bộ nhớ server, khoá theo hash của đúng chuỗi script + phiên bản luật + model; không lưu kết quả `pass_basic` |
+| **Help KB**           | Kho câu trả lời có sẵn của Help Assistant ở `docs/help_kb/*.md`, mỗi file một câu hỏi (frontmatter `id`, `questions`, `actions`, `screens`, `context`), tên nút viết bằng i18n key `{{t:group.key}}`. Server nhúng bằng MiniLM lúc khởi động để kiểm phạm vi và tìm câu trả lời (`src/app/help/`, ADR-024) |
 
 ---
 

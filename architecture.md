@@ -26,6 +26,7 @@ flowchart LR
     API --> Text["Script Pipeline<br/>src/text_processing"]
     API --> Audio["Evaluate / Baseline Pipeline<br/>src/audio_processing"]
     Text -->|LLM| Groq["Groq"]
+    API -->|Help Assistant| Groq
     Text -.->|optional| Guard["Llama Guard (Ollama)"]
     API -->|script check| OpenAIMod["OpenAI Moderation"]
     Audio -->|speech-to-text| STT["Deepgram → Gladia"]
@@ -47,6 +48,7 @@ flowchart LR
 | Object storage | Supabase Storage | Core: avatars, baselines. User's shard: recordings, chart series |
 | Accounts | Supabase Auth | Sign up, email codes, log in, token refresh, password change |
 | Schedule | FastAPI, pg_cron, SMTP | Practice calendar, server-side check-in, reminder emails |
+| Help Assistant | FastAPI, sentence-transformers, Groq | In-app chat about using the app, answered from the Help KB (8.8) |
 
 ## 2. Code map
 
@@ -55,6 +57,7 @@ db/migration_main/            SQL migrations of the core project, in file order 
 db/migration_shard/           SQL migrations of every shard project (11.1)
 scripts/eval_vad.py           Offline check of the VAD settings
 data/templates/<topic>/       Script templates, one Markdown file per topic and length
+docs/help_kb/                 Help KB: ready answers of the Help Assistant, one Markdown file per question (8.8)
 src/app/
 ├── main.py                   FastAPI app: /health, /api/config, /api/evaluate*, /api/sessions*,
 │                             /api/scripts*, /api/scripts/validate, /api/topics, /api/generate-script*,
@@ -64,6 +67,8 @@ src/app/
 │                             coach.py (/api/sessions/{id}/coach-note), practice.py (/api/practice/retry),
 │                             schedule.py (/api/schedule*, /internal/schedule/reminders/run)
 ├── schedule/                 rules.py (occurrences, check-in window, reminder time), mailer.py (SMTP reminder email)
+├── help/                     Help Assistant (8.8): route.py (/api/help/*), kb.py (Help KB and MiniLM search),
+│                             prompt.py, llm.py (Groq), check.py (reply check), actions.py (ALLOWED_ACTIONS)
 ├── auth.py                   AuthProvider: Supabase Auth, or in-memory accounts in dev
 ├── deps.py                   get_current_user (Bearer token), require_recording_consent
 ├── config.py                 Settings from .env and app_constants.toml; start-up checks
@@ -116,7 +121,7 @@ src/audio_processing/         Evaluate and Baseline Pipeline (5)
 └── contracts.py              Internal data types
 src/web/
 ├── templates/index.html      Markup only; loads CSS and static/js/main.js
-├── static/css/               base, layout, components, screens, auth_otp, schedule, guide, mobile (phones, loaded last)
+├── static/css/               base, layout, components, screens, auth_otp, schedule, guide, help, mobile (phones, loaded last)
 ├── static/img/               Logo, favicon, background, Guide pictures
 └── static/js/                ES modules, no bundler
     ├── main.js               Start-up, event binding, loadConfig() (GET /api/config → CONFIG)
@@ -140,6 +145,9 @@ src/web/
     ├── feedback.js           Feedback reports: buildReport, canSend (per-user limits in localStorage), sendReport
     ├── feedback_delivery.js  deliverToTeam(payload) stub; delivery: owned by Backend (8.7)
     ├── guide_snapshots.js    App parts drawn with sample data for the Guide slides
+    ├── help_bubble.js        Help Bubble: draggable logo button, snaps to an edge, hides while recording or loading
+    ├── help_panel.js         Help Panel: Help Feed, Help Starters, Help Composer, Quota Line (8.8)
+    ├── help_actions.js       HELP_ACTIONS: Nav Chip id → label and screen change
     ├── script_check.js       Script check findings that follow the text while editing
     ├── schedule/             schedule_api, schedule_data (in-memory cache), schedule_model, schedule_store,
     │                         schedule_view, schedule_checkin, schedule_script, schedule_link
@@ -193,6 +201,8 @@ tests/                        pytest: API, pipelines (tests/audio_processing), r
 | `PATCH`, `DELETE /api/schedule/events/{id}/occurrences/{day}` | Edit or delete one session, or that session and the ones after it |
 | `POST /api/schedule/checkins`, `POST /api/schedule/checkins/{event_id}/{day}/complete` | Check in; mark the session done after a scored practice |
 | `POST /internal/schedule/reminders/run` | Reminder job, called by pg_cron with `X-Cron-Secret` |
+| `POST /api/help/chat` | Help Assistant message (8.8, [ADR-024](docs/adr/ADR-024.md)) |
+| `GET /api/help/quota?timezone=` | Help Assistant messages left today |
 
 Idempotency (`Idempotency-Key`): `POST`, `PATCH`, `DELETE /api/scripts*`, `DELETE /api/sessions/{id}`, `PATCH /api/profile`, `POST /api/schedule/events`, `PATCH`, `DELETE /api/schedule/events/{id}/occurrences/{day}`, `POST /api/schedule/checkins*`. A repeat with the same key gets the stored answer with `Idempotent-Replayed: true`. Answers of 5xx and 429 are not kept, so a retry runs. `If-Match` (a row `version`): `PATCH /api/scripts/{id}`, `PATCH /api/profile`, `PATCH /api/schedule/events/{id}/occurrences/{day}`; saved script summaries and Schedule events carry `version`.
 
@@ -592,6 +602,33 @@ sequenceDiagram
 | Discord message | Embed "Bug report": message, Where, Screen, App version, Lang, User agent, Sent at (client), Received at (server), User ref (12 hex of SHA-256 of `user_id`), Session ID and Script title when ticked. User text is escaped for Markdown, links are wrapped in `<…>`; values are cut to Discord's limits |
 | Logs | Status code and Discord `code` only; never the report or the webhook URL (httpx request lines with the webhook are filtered out) |
 
+### 8.8 Help Assistant
+
+The Help Bubble opens the Help Panel on every screen after log in. A message goes to `POST /api/help/chat` and passes five steps; only step 4 spends LLM tokens ([ADR-024](docs/adr/ADR-024.md)).
+
+```mermaid
+flowchart TD
+    U["Help Composer"] -->|POST /api/help/chat| C1{"1. Length, messages_per_minute"}
+    C1 -->|no| E["422 / 429"]
+    C1 -->|yes| C2{"2. Best Help KB match >= min_score<br/>(MiniLM, in memory)"}
+    C2 -->|no| OOS["Out Of Scope Reply"]
+    C2 -->|yes| C3{"3. Messages left today<br/>(hit_rate_limit, local day)"}
+    C3 -->|no| FB["Quota line + Fallback Answer<br/>(best entry's ready answer, Nav Chips)"]
+    C3 -->|yes| L["4. Groq help_model:<br/>rules, top entries, user's sessions if needed, last messages"]
+    L -->|error, timeout| FB2["Fallback Answer, no quota used"]
+    L --> C5{"5. Reply check<br/>(JSON, out_of_scope, banned words, keys)"}
+    C5 -->|off topic| OOS
+    C5 -->|unusable| FB2
+    C5 -->|ok| OK["reply + Nav Chips + quota_left"]
+```
+
+| Part | Rule |
+| --- | --- |
+| Help KB | `docs/help_kb/*.md`: frontmatter `id`, `questions`, `actions`, `screens`, optional `context: [latest_sessions]`; the body is the ready answer, button names as `{{t:group.key}}`. Embedded once per process at start-up |
+| Answers | 200 `{ kind, reply, actions, quota_left, notice? }`; `kind` is `answer`, `fallback`, `quota` or `out_of_scope`. 422 `message_empty` / `message_too_long` / `validation_failed`, 429 `rate_limited` with `retry_after_s`, 503 `help_unavailable` (Help KB cannot be searched) |
+| Nav Chips | Ids of `ALLOWED_ACTIONS` (`actions.py`), the same ids as `HELP_ACTIONS` (`help_actions.js`); the LLM never sends a URL |
+| Keeping it right | A PR that changes the UI updates `docs/help_kb` and, for a new screen or popup, both action lists. `tests/help/` checks ids, glossary names, i18n keys and that every main screen and popup has an entry |
+
 ## 9. Security and browser state
 
 | Layer | Mechanism |
@@ -599,13 +636,13 @@ sequenceDiagram
 | Identity | `get_current_user` verifies the Bearer token; access token only in page memory, refresh token only in the HttpOnly cookie |
 | CSRF | Refresh cookie `SameSite=Strict`, path `/api/auth`; `/refresh` and `/logout` refuse a foreign `Origin`; other routes need the Bearer header |
 | Browser | Content-Security-Policy on HTML (own scripts, Google Fonts, media from `*.supabase.co`, no framing); `nosniff`, `Referrer-Policy: same-origin` |
-| Abuse | Account attempts, script generation, Schedule writes and feedback reports counted per hashed email or user in `auth_rate_limits` (feedback also app-wide, ADR-022); Word Coach retries and script checks limited in memory; one evaluate job and one script job per user; gibberish and category guards before any LLM call |
+| Abuse | Account attempts, script generation, Schedule writes, feedback reports and Help Assistant messages counted per hashed email or user in `auth_rate_limits` (feedback also app-wide, ADR-022); Word Coach retries and script checks limited in memory; one evaluate job and one script job per user; gibberish and category guards before any LLM call |
 | Consent | Sign up requires recording consent; recording routes return 403 while it is off; past reports stay readable |
 | Application | The service key bypasses RLS, so every query filters by `user_id` in code |
 | Database | Owner-only RLS on core tables; `accounts` and shard tables have RLS with no policy; functions for `service_role` only |
 | Storage | Private buckets, each user limited to `{user_id}/` |
 | Uploads | Avatars checked by content, size and pixels, re-encoded to WebP; audio size capped before reading |
-| Prompt injection | Blocklist and delimiter wrapping of document text (4.1) |
+| Prompt injection | Blocklist and delimiter wrapping of document text (4.1); Help Assistant: Help KB scope gate before the LLM and reply check after it (ADR-024) |
 | Internal job | `/internal/schedule/reminders/run` needs `X-Cron-Secret` equal to `SCHEDULE_CRON_SECRET` (compared in constant time) |
 | Secrets | Keys only in `.env` (git-ignored); logs name keys by position, never by value |
 
@@ -623,6 +660,8 @@ Browser storage:
 | `localStorage` | `psa.schedule.ai.v1.<user_id>` | AI script generated at check-in, per session | Session done, window closed, log out, account deletion |
 | `localStorage` | `psa.feedback.sent.<user_id>` | Send times of feedback reports in the last hour | Older than one hour |
 | `localStorage` | `psa.recFloat.v1`, `psa.evDock.v1` | Phones: where Rec Float and the Eval Dock were last dragged (share of the screen) | Never (position only) |
+| `localStorage` | `psa.helpBubble.v1.<user_id>` | Where the Help Bubble was last dragged (share of the screen) | Never (position only) |
+| Memory | – | Help Assistant chat (never stored) | Page close, New chat, another user logs in |
 | `sessionStorage` | `psa.schedule.deeplink` | Reminder link waiting for log in | Once the day opens |
 | IndexedDB `psa-cache` | `<user_id>:profile`, `:sessions`, `:baseline`, `:scripts` | Home data drawn on a reload | Replaced by each load; log out, account deletion |
 | IndexedDB `psa-cache` | `<user_id>:detail:<session_id>` | Report details, audio URL with its expiry | Session deleted; log out, account deletion |
@@ -641,6 +680,7 @@ Per-user keys keep two accounts on one browser apart; every `localStorage` acces
 | `GROQ_LLM_MODEL`, `GROQ_LLM_FALLBACK_MODEL_1`, `_2` | see `.env.example` | Groq model chain (4.2) |
 | `CEREBRAS_API_KEYS`, `CEREBRAS_MODEL`, `CEREBRAS_FALLBACK_MODEL_1` | empty | Coach note; empty gives the rule-based note |
 | `GROQ_COMPACTION_MODEL` | `openai/gpt-oss-20b` | Chat context compaction and the category guard's gray cases |
+| `HELP_MODEL` | `[help] help_model` (`openai/gpt-oss-20b`) | Groq model of the Help Assistant (ADR-024) |
 | `OLLAMA_HOST`, `OLLAMA_API_KEY`, `GUARD_MODEL` | empty, `llama-guard3:8b` | Moderation layer 2 |
 | `OPENAI_API_KEYS`, `OPENAI_API_MODERATION_MODEL` | empty, `omni-moderation-latest` | Script check (ADR-018); empty uses Llama Guard, then only the basic check |
 | `SCHEDULE_CRON_SECRET` | empty | Secret of the reminder job; empty answers 503 |
@@ -659,7 +699,7 @@ Per-user keys keep two accounts on one browser apart; every `localStorage` acces
 
 Key pool (`key_pool.py`): HTTP 429/402 locks a key for `exhausted_cooldown_s` (600 s); 401/403 skips it until restart; then the next key or provider is tried.
 
-`app_constants.toml` sections: `[storage]`, `[audio]`, `[script]`, `[api_keys]`, `[web]` (includes `max_parallel_writes`), `[server]` (`threadpool_tokens`), `[auth]`, `[schedule]`, `[retry]`, `[coach]`, `[evaluate_job]`, `[retention]`, `[script_validation]`, `[script_limits]`, `[script_guard]`, `[feedback]` (feedback report length and limits; `delivery_timeout_s` and `global_per_minute` stay on the server, the rest also reach the browser).
+`app_constants.toml` sections: `[storage]`, `[audio]`, `[script]`, `[api_keys]`, `[web]` (includes `max_parallel_writes`), `[server]` (`threadpool_tokens`), `[auth]`, `[schedule]`, `[retry]`, `[coach]`, `[evaluate_job]`, `[retention]`, `[script_validation]`, `[script_limits]`, `[script_guard]`, `[feedback]` (feedback report length and limits; `delivery_timeout_s` and `global_per_minute` stay on the server, the rest also reach the browser), `[help]` (Help Assistant model, quota, scope score, reply check and fixed answers; only the message limits reach the browser).
 
 ## 11. Operations
 
@@ -768,3 +808,4 @@ CI (`.github/workflows/ci.yml`) runs `uv sync --locked`, Ruff, pytest and the no
 | [ADR-020](docs/adr/ADR-020.md) | Client cache and write outbox |
 | [ADR-021](docs/adr/ADR-021.md) | Evaluate queue and thread limit |
 | [ADR-022](docs/adr/ADR-022.md) | Report a problem goes to Discord through the server |
+| [ADR-024](docs/adr/ADR-024.md) | Help Assistant answers from the Help KB, behind code gates |
