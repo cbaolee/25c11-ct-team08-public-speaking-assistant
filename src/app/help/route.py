@@ -12,7 +12,7 @@ A message goes through five steps; only step 4 spends LLM tokens.
 
 import hashlib
 import logging
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -128,10 +128,41 @@ def _round(value: Any) -> Any:
     return value
 
 
-def _user_data(repos: Repos, user_id, timezone: str | None) -> dict:
-    """The newest sessions of the user, for questions about their own results."""
-    rows = repos.sessions.list_sessions(user_id, LATEST_SESSIONS, None)
+def weekly_report_data(row) -> dict | None:
+    """The user's latest Weekly Report as the LLM reads it (ADR-023); None when there is none."""
+    if row is None:
+        return None
+    stats, text = row.stats or {}, row.narrative or {}
+    week_end = row.week_start + timedelta(days=6)
+    return {
+        "week": f"{row.week_start.isoformat()} to {week_end.isoformat()}",
+        "basis": row.basis,
+        "sessions": stats.get("sessions"),
+        "minutes": stats.get("minutes"),
+        "average_scores": _round(stats.get("scores")),
+        "change_since_previous_report": _round(stats.get("change")),
+        "summary": text.get("summary"),
+        "went_well": text.get("went_well"),
+        "needs_work": text.get("needs_work"),
+        "practice_next": [item.get("text") for item in text.get("practice_next") or []],
+    }
+
+
+def _user_data(
+    repos: Repos,
+    user_id,
+    timezone: str | None,
+    contexts: frozenset[str] = frozenset({"latest_sessions"}),
+) -> dict:
+    """The user's own results the matched entries ask for: the newest sessions
+    (context latest_sessions) and the latest Weekly Report (context weekly_report)."""
     today = local_day(timezone)
+    data: dict[str, Any] = {"today": today.isoformat()}
+    if "weekly_report" in contexts:
+        data["weekly_report"] = weekly_report_data(repos.weekly.get_latest(user_id))
+    if "latest_sessions" not in contexts:
+        return data
+    rows = repos.sessions.list_sessions(user_id, LATEST_SESSIONS, None)
     sessions = []
     for row in rows:
         day = local_day(timezone, row.created_at)
@@ -146,7 +177,8 @@ def _user_data(repos: Repos, user_id, timezone: str | None) -> dict:
                 "minutes": _round((row.audio_duration_s or 0) / 60),
             }
         )
-    return {"today": today.isoformat(), "newest_sessions_first": sessions}
+    data["newest_sessions_first"] = sessions
+    return data
 
 
 def _reply(kind: Kind, reply: str, actions: list[str], quota_left: int, notice: str = "") -> dict:
@@ -236,9 +268,12 @@ async def help_chat(
 
     # 4. LLM
     user_data = None
-    if any("latest_sessions" in m.entry.context for m in in_scope):
+    contexts = frozenset(kind for m in in_scope for kind in m.entry.context)
+    if contexts:
         try:
-            user_data = await run_in_threadpool(_user_data, repos, user.id, body.timezone)
+            user_data = await run_in_threadpool(
+                _user_data, repos, user.id, body.timezone, contexts
+            )
         except StorageError:
             logger.warning("Help: sessions unavailable; answering without the user's numbers")
     messages = build_messages(message, _history(body.history), in_scope, user_data)

@@ -95,6 +95,7 @@ from src.app.routes import baselines, coach, practice
 from src.app.routes import feedback as feedback_routes
 from src.app.routes import profile as profile_routes
 from src.app.routes import schedule as schedule_routes
+from src.app.routes import weekly as weekly_routes
 from src.app.script_guards import (
     guard_category_generate,
     guard_category_message_file,
@@ -266,6 +267,8 @@ app.include_router(help_routes.router)
 app.include_router(profile_routes.router)
 app.include_router(schedule_routes.router)
 app.include_router(schedule_routes.cron_router)
+app.include_router(weekly_routes.router)
+app.include_router(weekly_routes.cron_router)
 app.include_router(baselines.router)
 app.include_router(practice.router)
 app.include_router(coach.router)

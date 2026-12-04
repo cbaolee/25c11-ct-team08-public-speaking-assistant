@@ -5,6 +5,7 @@ import json
 from datetime import date, datetime, time
 from typing import Any, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
     BaseModel,
@@ -12,6 +13,7 @@ from pydantic import (
     Field,
     StrictBool,
     StrictInt,
+    StrictStr,
     field_validator,
     model_validator,
 )
@@ -77,6 +79,8 @@ class UserPreferences(BaseModel):
     follow_wpm_max_choose: StrictInt | None = None  # the user's slider maximum
     follow_auto_speed: StrictBool | None = None  # taps on the sentence being read set the speed
     email_reminders: StrictBool | None = None  # Schedule reminder emails; missing = on
+    # IANA name of the browser's time zone: the Weekly Report's week (missing: the default)
+    timezone: StrictStr | None = Field(default=None, min_length=1, max_length=64)
 
     @field_validator("follow_wpm", "follow_wpm_min_choose", "follow_wpm_max_choose")
     @classmethod
@@ -87,6 +91,17 @@ class UserPreferences(BaseModel):
         low, high, step = web["follow_wpm_min"], web["follow_wpm_max"], web["follow_wpm_step"]
         if not low <= value <= high or value % step != 0:
             raise ValueError(f"speed must be {low}-{high} in steps of {step}")
+        return value
+
+    @field_validator("timezone")
+    @classmethod
+    def _check_timezone(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as err:
+            raise ValueError("timezone must be an IANA time zone name") from err
         return value
 
     @model_validator(mode="after")

@@ -8,7 +8,7 @@ Each file is one entry: a frontmatter block, then the answer (also the Fallback 
       - How do I make a script?
     actions: [open_script_studio]
     screens: [Script Studio]
-    context: [latest_sessions]      (optional)
+    context: [latest_sessions]      (optional; also weekly_report)
     ---
     Open {{t:nav.script}} in the top bar ...
 
@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 KB_DIR = REPO_ROOT / "docs" / "help_kb"
 I18N_KEY = re.compile(r"\{\{t:([A-Za-z0-9_.]+)\}\}")
-CONTEXT_KINDS = frozenset({"latest_sessions"})
+CONTEXT_KINDS = frozenset({"latest_sessions", "weekly_report"})
 _ID = re.compile(r"^[a-z0-9_]{1,60}$")
 _WORD = re.compile(r"[a-z0-9]+")
 # Words left out of the lexical fallback score: they match almost every question
