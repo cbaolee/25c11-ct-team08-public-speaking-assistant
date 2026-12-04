@@ -131,6 +131,12 @@ suggest_query_max_chunks = 3
 eta_buffer_s = 10
 generate_stage_base_s = 4.0
 generate_stage_per_min_s = 0.8
+# Groq section timeout, overall free-topic job deadline (seconds), and per-section max_tokens cap
+# (includes headroom for reasoning tokens on gpt-oss models so JSON output is never truncated)
+section_timeout_s = 45.0
+generation_job_deadline_s = 120.0
+section_max_tokens_multiplier = 4.5
+section_max_tokens_buffer = 1200
 
 [script.chat_turn_step_durations]
 validating_input = 0.5
