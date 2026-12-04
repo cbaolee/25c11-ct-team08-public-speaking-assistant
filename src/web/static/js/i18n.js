@@ -63,6 +63,19 @@ export const TEXT = {
     streakNone: 'none', streakDays: '{n} days', streakDay: '1 day'
   },
 
+  weekly: {
+    title: 'Weekly report', past: 'Past reports', pastTitle: 'Past weekly reports', pastNone: 'No earlier reports yet.', more: 'Show older reports',
+    periodWeek: '{from} – {to} · last week', periodRecent: 'Based on your last {n} sessions, up to {to}', periodRecentOne: 'Based on your last session, up to {to}',
+    average: 'average score', change: '{d} since the last report', flat: 'Same as the last report',
+    wentWell: 'Went well:', needsWork: 'Needs work:', practiceNext: 'Practice next',
+    planTitle: 'Plan for this week', planLine: '{n} sessions at {time}, {len} min each', planNone: 'No free day left this week: your Schedule is full.',
+    planOver: 'These days have passed.', add: 'Add to Schedule', added: 'Added to your Schedule.',
+    addedOne: '1 session added to your Schedule.', addedMany: '{n} sessions added to your Schedule.',
+    addErr: 'Some sessions could not be added. Try again.', addLimit: 'Your Schedule is full, so some sessions were not added.',
+    empty: 'Your first weekly report comes on Monday, after a week with practice.',
+    loadErr: 'The weekly report could not be loaded.', linkGone: 'That weekly report is no longer available.'
+  },
+
   script: {
     title: 'Generate Script', sub: 'Choose a topic, describe your event or attach a PDF, Markdown (.md) or text (.txt) file. You get an English script you can practice with.',
     feedLabel: 'Conversation', topic: 'Category', duration: 'Duration', attach: 'Attach a PDF, Markdown or text file', inputLabel: 'Describe your event or paste material',
@@ -508,7 +521,7 @@ export const TEXT = {
     tooFast: 'You are sending messages too fast. Try again in {n} s.', tooLong: 'Keep your question to {max} characters.',
     error: 'Could not reach the assistant. Check your connection and try again.',
     act: {
-      home: 'Open Home', history: 'Open History', latestReport: 'Open my latest report', scriptStudio: 'Open Script Studio', practice: 'Open Practice',
+      home: 'Open Home', history: 'Open History', latestReport: 'Open my latest report', weeklyReport: 'Open my weekly report', scriptStudio: 'Open Script Studio', practice: 'Open Practice',
       schedule: 'Open Schedule', newEvent: 'Plan a session', profile: 'Open Profile', settings: 'Open Settings',
       setPermissions: 'Open Permissions', setAudio: 'Open Audio settings', setSpeed: 'Open Reading speed', setPassword: 'Open Change password',
       setDelete: 'Open Delete account', feedback: 'Report a problem', guideHome: 'Guide: Home', guideScript: 'Guide: Script',

@@ -1,4 +1,6 @@
 import { stashCheckinLink } from './schedule/schedule_link.js';
+import { stashWeeklyLink } from './weekly_link.js';
+import { setupWeekly } from './screens/weekly_card.js';
 import './state.js';
 import './i18n.js';
 import './data.js';
@@ -332,6 +334,7 @@ export function init() {
   };
   $('#mcDeny').onclick = () => { S.afterConsent = null; closeModal('consentModal'); toast(T('consent.toastDenied')); };
   setupSettings();
+  setupWeekly();
 
   window.addEventListener('resize', () => { syncHeader(); syncStage(); moveNavPill(false); moveSegPills(false); moveSegPills(false, $('#lAuth')); });
   window.addEventListener('scroll', () => { syncHero(); kickFollow(); }, { passive: true });
@@ -342,6 +345,7 @@ export function init() {
   dropOldStoredTokens();
   showAppLoader(true);
   try { stashCheckinLink(window.location, window.history, window.sessionStorage); } catch (_) {}
+  try { stashWeeklyLink(window.location, window.history, window.sessionStorage); } catch (_) {}
   refreshAuth().then(ok => { if (ok) startSession(false); else showAppLoader(false); }, () => showAppLoader(false));
 }
 loadConfig().then(init);

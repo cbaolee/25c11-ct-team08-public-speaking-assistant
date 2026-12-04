@@ -1,4 +1,6 @@
 import { takeCheckinLink } from '../schedule/schedule_link.js';
+import { takeWeeklyLink } from '../weekly_link.js';
+import { applyWeekly, loadWeekly, openWeeklyLink, syncTimezone } from '../screens/weekly_card.js';
 import { openScheduleLink } from '../screens/schedule.js';
 import { AUTH_ERR, EMAIL_RE, MIN_PASSWORD, api, readJson, storeAuth } from '../api.js';
 import { T } from '../i18n.js';
@@ -176,13 +178,14 @@ function startFromServer(fresh) {
     }
     applyProfile(j);
     localCache.savePart(S.user.id, 'profile', j);
+    syncTimezone(j);
     resumeWrites();   // writes a previous page load could not finish
-    S.sessions = []; S.baseline = null; S.baselineLoaded = false; S.savedScripts = null;
+    S.sessions = []; S.baseline = null; S.baselineLoaded = false; S.savedScripts = null; S.weekly = null;
     S.screen = null;   // no screen is drawn by the first history page; enterApp draws Home once it is in
     const user = S.user;
     // Background loads start now, in parallel with the first history page, but the loader does not wait for them.
     const baselineDone = loadBaseline(false);
-    loadSavedScripts();
+    loadSavedScripts(); loadWeekly();
     return Promise.all([capped(loadHistory(), 10000), fontsReady()]).then(() => {
       if (S.user !== user) { showAppLoader(false); return; }
       showApp(fresh, user, baselineDone);
@@ -198,10 +201,12 @@ function startFromCache(c) {
   if ('baseline' in c) applyBaseline(c.baseline);
   S.savedScripts = null;
   if (c.scripts) applySavedScripts(c.scripts);
+  S.weekly = null;
+  if ('weekly' in c) applyWeekly(c.weekly);
   S.screen = null;
   const user = S.user;
   const baselineDone = loadBaseline(false);
-  loadSavedScripts(); loadHistory(); refreshProfile(user);
+  loadSavedScripts(); loadHistory(); loadWeekly(); refreshProfile(user);
   return fontsReady().then(() => {
     if (S.user !== user) { showAppLoader(false); return; }
     showApp(false, user, baselineDone);
@@ -213,6 +218,7 @@ function refreshProfile(user) {
     if (!ok || S.user !== user || !j || j.id !== user.id) return;   // 401 already logged out
     applyProfile(j);
     localCache.savePart(j.id, 'profile', j);
+    syncTimezone(j);
     renderAccount(); syncHeader();
     if (S.screen && RENDER[S.screen]) RENDER[S.screen]();
   }).catch(() => {});
@@ -233,8 +239,8 @@ function showApp(fresh, user, baselineDone) {
     if (S.screen === 'home') heroLightsOn();
     if (fresh) toast(T('auth.okLogin'));
     const followLink = () => {
-      let link; try { link = takeCheckinLink(window.sessionStorage); } catch (_) {}
-      if (link) openScheduleLink(link); else offerPendingRecording();
+      let link, weekly; try { link = takeCheckinLink(window.sessionStorage); weekly = takeWeeklyLink(window.sessionStorage); } catch (_) {}
+      if (link) openScheduleLink(link); else if (weekly) openWeeklyLink(weekly.week); else offerPendingRecording();
     };
     // The gate needs to know whether a baseline exists, so a check-in link waits for that too.
     baselineDone.then(needGate => {

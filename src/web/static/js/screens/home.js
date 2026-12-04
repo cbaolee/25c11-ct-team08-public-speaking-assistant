@@ -3,6 +3,7 @@ import { ADR, adviceList, fx, progressDelta, sh } from '../data.js';
 import { T } from '../i18n.js';
 import { renderTodayPanel } from './schedule.js';
 import { renderHistory } from '../screens/history.js';
+import { renderWeeklyCard } from './weekly_card.js';
 import { RENDER, S } from '../state.js';
 import { $, IC, esc, fmtDay, fmtDayLong, minus, scored } from '../utils.js';
 
@@ -92,6 +93,7 @@ RENDER.home = function () {
   const empty = !ss.length;
   $('#homeEmpty').hidden = !empty; $('#homeData').hidden = empty;
   if (empty) { $('#homeEmpty').textContent = T('home.later'); return; }
+  renderWeeklyCard();
   const last = ss[ss.length - 1], pd = progressDelta(S.sessions);
   $('#latestPanel').innerHTML = '<h3>' + esc(T('home.latestTitle')) + '</h3><div class="bigscore"><b class="num">' + sh(last.sc.overall) + '</b><span class="mute">' + esc(T('report.outOf')) + '</span></div><div style="margin-top:10px">' + deltaPill(pd) + '</div><p class="note" style="margin-top:10px">' + esc(fmtDayLong(last.ts) + ' · ' + last.title) + '</p><div class="row" style="margin-top:14px"><button class="btn" type="button" data-open="' + last.id + '">' + esc(T('home.openReport')) + '</button></div>';
 

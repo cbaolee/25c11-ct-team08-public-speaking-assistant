@@ -13,6 +13,7 @@ ALLOWED_ACTIONS: frozenset[str] = frozenset(
         "open_home",
         "open_history",
         "open_latest_report",
+        "open_weekly_report",
         "open_script_studio",
         "open_practice",
         "open_schedule",

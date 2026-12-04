@@ -634,8 +634,34 @@ body:has(#screenScriptStudio.active) main { padding-top: 0; padding-bottom: 0; }
 .home-later { text-align: center; color: rgba(255, 255, 255, .7); margin: 8px 0 24px; }
 .home-sec { font: 500 28px/1.2 var(--serif); color: #fff; margin: 8px 0 16px; }
 .home-data .chart-grid + .hist { margin-top: 24px; }
-.home-progress { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.1fr) minmax(0, 1.1fr); gap: 16px; margin-bottom: 32px; }
-@media (max-width: 1000px) { .home-progress { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .home-progress > .panel { grid-column: 1 / -1; } }
+.home-progress { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 2.2fr); gap: 16px; margin-bottom: 32px; }
+@media (max-width: 1000px) { .home-progress { grid-template-columns: minmax(0, 1fr); } }
+/* Weekly Card (weekly_card.js): the report of last week next to the Latest Panel */
+.weekly-card h3 { margin: 0; }
+.wk-head { gap: 12px; }
+.wk-period { margin: 4px 0 10px; }
+.wk-score { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 12px; }
+.wk-score .num { font: 600 40px/1 var(--serif); color: var(--ink); }
+.wk-score .pill { align-self: center; }
+.wk-summary { margin: 12px 0 0; }
+.wk-line { display: flex; gap: 8px; margin: 8px 0 0; }
+.wk-line > span:first-child { flex: none; width: 1.2em; font-weight: 700; text-align: center; }
+.wk-good > span:first-child { color: var(--ok); }
+.wk-work > span:first-child { color: var(--warn); }
+.wk-sub { font: 600 14px var(--sans); color: var(--muted); margin: 18px 0 8px; text-transform: none; }
+.wk-next { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wk-next li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.wk-next li .btn { flex: none; }
+.wk-plan { list-style: none; margin: 8px 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.wk-plan li { padding: 4px 10px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); font: 600 13px var(--sans); }
+.wk-plan li.wk-past { opacity: .5; text-decoration: line-through; }
+.wk-added { color: var(--ok); }
+.wk-past-list { display: grid; gap: 8px; margin: 12px 0; }
+.wk-past-item { border: 1px solid var(--line); border-radius: 10px; padding: 0 14px; }
+.wk-past-item > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; cursor: pointer; font-weight: 600; }
+.wk-past-item > summary .num { font: 600 20px var(--serif); }
+.wk-past-body { padding: 0 0 14px; }
+@media (max-width: 560px) { .wk-next li { flex-direction: column; align-items: flex-start; } }
 @media (max-width: 640px) { .home-progress { grid-template-columns: minmax(0, 1fr); } .home-hero { padding-top: 24px; } }
 
 /* Chat rows: picture outside the bubble, like an online chat app */

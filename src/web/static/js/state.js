@@ -65,7 +65,7 @@ export const S = {
   chatHistory: [],
   savedScripts: null, savedScriptTotal: 0, ownSaved: null, nameDialog: null,
   audio: null, rec: null, brec: null, voiceTab: 'rec',
-  sessions: [], currentSession: null, nextId: 1,
+  sessions: [], currentSession: null, nextId: 1, weekly: null,
   play: { t: 0, on: false, iv: null },
   evaluation: null, modal: [], confirmCb: null, afterConsent: null, pmFirst: false,
   signupDraft: null, choosing: true, followWpm: 145, baselineGate: null, grec: null, bpending: null, follow: null, auth: null

@@ -220,11 +220,12 @@
     <h2 class="home-sec" data-t="home.progressTitle"></h2>
     <div class="home-progress">
       <div class="panel" id="latestPanel"></div>
-      <div class="chartbox"><h3 data-t="home.cScore"></h3><p class="cap" id="capScore"></p><div class="chart" id="chScore"></div></div>
-      <div class="chartbox"><h3 data-t="home.cActivity"></h3><p class="cap" id="capActivity"></p><div class="chart" id="chActivity"></div></div>
+      <section class="panel weekly-card" id="weeklyCard" aria-labelledby="weeklyH"></section>
     </div>
     <h2 class="home-sec"><span data-t="home.detailsTitle"></span><button class="details-fold" type="button" id="detailsFold" aria-expanded="false" aria-controls="homeDetails" data-t-aria="home.detailsShow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></h2>
     <div class="chart-grid" id="homeDetails">
+      <div class="chartbox"><h3 data-t="home.cScore"></h3><p class="cap" id="capScore"></p><div class="chart" id="chScore"></div></div>
+      <div class="chartbox"><h3 data-t="home.cActivity"></h3><p class="cap" id="capActivity"></p><div class="chart" id="chActivity"></div></div>
       <div class="chartbox"><h3 data-t="home.cWpm"></h3><p class="cap" id="capWpm"></p><div class="chart" id="chWpm"></div></div>
       <div class="chartbox"><h3 data-t="home.cPitch"></h3><p class="cap" id="capPitch"></p><div class="chart" id="chPitch"></div></div>
       <div class="chartbox"><h3 data-t="home.cClarity"></h3><p class="cap" id="capClarity"></p><div class="chart" id="chClarity"></div></div>
@@ -816,6 +817,13 @@
   <h2 class="sr-only" id="detailPageTitle" data-t="part.title"></h2>
   <div class="dpage-body" id="detailBody"></div>
 </div>
+
+<div class="mbg" id="pastReports" role="dialog" aria-modal="true" aria-labelledby="pastReportsTitle"><div class="box wide">
+  <h2 id="pastReportsTitle" data-t="weekly.pastTitle"></h2>
+  <div id="pastReportsList" class="wk-past-list"></div>
+  <div class="row"><button class="linkbtn" type="button" id="pastReportsMore" data-t="weekly.more" hidden></button></div>
+  <div class="actions"><button class="btn btn-primary" type="button" data-close data-t="common.close"></button></div>
+</div></div>
 
 <div class="mbg" id="componentDetail" role="dialog" aria-modal="true" aria-labelledby="mpartTitle"><div class="box wide">
   <h2 id="mpartTitle" data-t="part.title"></h2>
