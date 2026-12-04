@@ -500,7 +500,22 @@ export const TEXT = {
     sent: 'Thank you! The team has your message.', flag: 'Report a problem', flagWith: 'Report a problem with {name}', flagWindow: 'Report a problem with this window'
   },
   chart: { table: 'View as table', time: 'Time', value: 'Value', type: 'Type', minutes: 'Minutes' },
-  help: { open: 'Ask for help' }
+  help: {
+    open: 'Ask for help', title: 'Help', newChat: 'New chat', send: 'Send', inputLabel: 'Your question', placeholder: 'Ask how to use the app…',
+    hello: 'Hi! Ask me how to use this app, what your scores mean, or how your practice is going.',
+    starter1: 'How do I make a script?', starter2: 'How did I do last time?', starter3: 'How is my score calculated?',
+    quota: '{n} / {max} messages left today', count: '{n} / {max}', thinking: 'The assistant is writing',
+    tooFast: 'You are sending messages too fast. Try again in {n} s.', tooLong: 'Keep your question to {max} characters.',
+    error: 'Could not reach the assistant. Check your connection and try again.',
+    act: {
+      home: 'Open Home', history: 'Open History', latestReport: 'Open my latest report', scriptStudio: 'Open Script Studio', practice: 'Open Practice',
+      schedule: 'Open Schedule', newEvent: 'Plan a session', profile: 'Open Profile', settings: 'Open Settings',
+      setPermissions: 'Open Permissions', setAudio: 'Open Audio settings', setSpeed: 'Open Reading speed', setPassword: 'Open Change password',
+      setDelete: 'Open Delete account', feedback: 'Report a problem', guideHome: 'Guide: Home', guideScript: 'Guide: Script',
+      guidePractice: 'Guide: Practice', guideSchedule: 'Guide: Schedule', guideProfile: 'Guide: Profile & Settings',
+      guideEvaluate: 'Guide: How we evaluate', guideFeedback: 'Guide: Feedback'
+    }
+  }
 };
 TEXT.schedule = {
   linkGone: 'This scheduled session is no longer available.',

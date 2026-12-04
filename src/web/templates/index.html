@@ -864,8 +864,22 @@
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="writeQueueNote" class="write-queue-note" role="status" aria-live="polite" hidden></div>
-<!-- Help Bubble (help_bubble.js): shown only after log in -->
-<button class="help-bubble" id="helpBubble" type="button" data-t-aria="help.open" data-t-title="help.open" hidden><svg viewBox="0 0 256 256" aria-hidden="true"><rect x="45" y="93" width="26" height="70" rx="13"/><rect x="85" y="58" width="26" height="140" rx="13"/><rect x="145" y="73" width="26" height="110" rx="13"/><rect x="185" y="103" width="26" height="50" rx="13"/></svg></button>
+<!-- Help Assistant (help_bubble.js, help_panel.js): shown only after log in -->
+<button class="help-bubble" id="helpBubble" type="button" aria-controls="helpPanel" aria-expanded="false" data-t-aria="help.open" data-t-title="help.open" hidden><svg viewBox="0 0 256 256" aria-hidden="true"><rect x="45" y="93" width="26" height="70" rx="13"/><rect x="85" y="58" width="26" height="140" rx="13"/><rect x="145" y="73" width="26" height="110" rx="13"/><rect x="185" y="103" width="26" height="50" rx="13"/></svg></button>
+<section class="help-panel" id="helpPanel" role="dialog" aria-modal="false" aria-labelledby="helpTitle" hidden>
+  <header class="help-head">
+    <span class="help-logo" aria-hidden="true"><svg viewBox="0 0 256 256" aria-hidden="true"><rect x="45" y="93" width="26" height="70" rx="13"/><rect x="85" y="58" width="26" height="140" rx="13"/><rect x="145" y="73" width="26" height="110" rx="13"/><rect x="185" y="103" width="26" height="50" rx="13"/></svg></span>
+    <h2 id="helpTitle" data-t="help.title"></h2>
+    <button class="btn btn-ghost btn-sm" type="button" id="helpNew" data-t="help.newChat"></button>
+    <button class="help-x" type="button" id="helpClose" data-t-aria="common.close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </header>
+  <div class="help-feed" id="helpFeed" aria-live="polite"></div>
+  <form class="help-composer" id="helpComposer">
+    <textarea id="helpInput" rows="1" data-t-aria="help.inputLabel" data-t-ph="help.placeholder"></textarea>
+    <button class="help-send" type="submit" id="helpSend" data-t-aria="help.send" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2-7z"/></svg></button>
+  </form>
+  <p class="help-foot"><span class="help-quota" id="helpQuota"></span><span class="help-count" id="helpCount"></span></p>
+</section>
 <script src="/static/js/evaluate_client.js"></script>
 <script src="/static/js/script_check.js"></script>
 <script src="/static/js/otp_utils.js"></script>

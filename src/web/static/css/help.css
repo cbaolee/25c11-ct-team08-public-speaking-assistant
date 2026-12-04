@@ -1,5 +1,5 @@
 /* =====================================================================
-   Help Bubble (help_bubble.js)
+   Help Assistant: Help Bubble and Help Panel (help_bubble.js, help_panel.js)
    ===================================================================== */
 
 /* ---- Help Bubble: round logo button, dragged to any screen edge ---- */
@@ -15,6 +15,68 @@
 .help-bubble.dragging { cursor: grabbing; transform: scale(1.1); transition: none; }
 .help-bubble.snap { transition: left .28s ease, top .28s ease, transform .15s ease; }
 
+/* ---- Help Panel: beside the bubble on a computer, full screen on a phone ---- */
+.help-panel { position: fixed; z-index: 66; left: 0; top: 0; display: flex; flex-direction: column; width: 380px;
+  max-width: calc(100vw - 24px); height: min(560px, calc(100vh - var(--hh, 61px) - 24px)); background: var(--sheet);
+  color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-pop);
+  opacity: 0; transform: translateY(8px) scale(.98); transition: opacity .18s ease, transform .18s ease; }
+.help-panel[hidden] { display: none; }
+.help-panel.open { opacity: 1; transform: none; }
+.help-panel.full { inset: 0; width: auto; max-width: none; height: auto; border: 0; border-radius: 0; z-index: 110;
+  padding-bottom: var(--kb, 0px); }
+
+.help-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 14px; border-bottom: 1px solid var(--line); }
+.help-head h2 { flex: 1; margin: 0; font: 600 17px var(--sans); }
+.help-logo { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; }
+.help-logo svg { width: 18px; height: 18px; fill: currentColor; }
+.help-x { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.help-x:hover { background: var(--accent-soft); color: var(--ink); }
+.help-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
+.help-feed { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.help-msg { max-width: 88%; padding: 9px 12px; border-radius: 14px; font: 400 14.5px/1.5 var(--sans); overflow-wrap: anywhere; }
+.help-msg p { margin: 0; white-space: pre-line; }
+.help-msg.me { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+.help-msg.bot { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.help-msg.oos { color: var(--muted); }
+.help-msg.err { align-self: center; max-width: 100%; background: var(--bad-soft); color: var(--bad); font-size: 13.5px; }
+.help-ui { font-weight: 600; color: var(--accent); }
+.help-notice { margin: 0 0 6px !important; color: var(--warn); font-size: 13px; }
+
+/* Nav Chips under a reply */
+.help-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.help-chip { display: inline-flex; align-items: center; gap: 2px; padding: 5px 8px 5px 12px; border: 1px solid var(--accent-line);
+  border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); font: 500 13px var(--sans); cursor: pointer; }
+.help-chip:hover { background: var(--accent); color: #fff; }
+.help-chip svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+
+/* empty chat: greeting and Help Starters */
+.help-empty { margin: auto 0 0; color: var(--muted); font: 400 14.5px/1.5 var(--sans); }
+.help-empty p { margin: 0 0 10px; }
+.help-starters { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.help-starter { padding: 7px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--surface);
+  color: var(--ink); font: 500 13.5px var(--sans); text-align: left; cursor: pointer; }
+.help-starter:hover { border-color: var(--accent); color: var(--accent); }
+
+/* typing dots */
+.help-msg.typing { display: flex; gap: 4px; padding: 12px 14px; }
+.help-msg.typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: help-dot 1s infinite ease-in-out; }
+.help-msg.typing i:nth-child(2) { animation-delay: .15s; }
+.help-msg.typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes help-dot { 0%, 80%, 100% { opacity: .3; transform: none; } 40% { opacity: 1; transform: translateY(-3px); } }
+
+/* Help Composer and Quota Line */
+.help-composer { display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px 4px; border-top: 1px solid var(--line); }
+.help-composer textarea { flex: 1; min-height: 40px; max-height: 120px; padding: 9px 12px; resize: none; overflow-y: hidden; border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: 400 14.5px/1.45 var(--sans); }
+.help-composer textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.help-send { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: #fff; cursor: pointer; }
+.help-send:disabled { opacity: .45; cursor: default; }
+.help-send svg { width: 18px; height: 18px; fill: currentColor; }
+.help-foot { display: flex; justify-content: space-between; gap: 8px; margin: 0; padding: 2px 14px 10px; color: var(--muted); font: 400 12.5px var(--sans); }
+.help-quota.none, .help-count.over { color: var(--bad); }
+
 @media (prefers-reduced-motion: reduce) {
-  .help-bubble, .help-bubble.snap { transition: none; }
+  .help-bubble, .help-bubble.snap, .help-panel { transition: none; }
+  .help-msg.typing i { animation: none; opacity: .6; }
 }
