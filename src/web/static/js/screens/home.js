@@ -3,12 +3,13 @@ import { ADR, adviceList, fx, progressDelta, sh } from '../data.js';
 import { T } from '../i18n.js';
 import { renderTodayPanel } from './schedule.js';
 import { renderHistory } from '../screens/history.js';
-import { renderWeeklyCard } from './weekly_card.js';
+import { renderWeeklyCard, setEmptyCharts, weeklyShowsCharts } from './weekly_card.js';
 import { RENDER, S } from '../state.js';
 import { openModal } from '../ui.js';
 import { $, IC, esc, fmtDay, fmtDayLong, minus, scored } from '../utils.js';
 
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#viewChartsBtn')) openHistoryCharts(); });
+setEmptyCharts(() => drawProgressCharts({ score: '#wkChScore', capScore: '#wkCapScore', activity: '#wkChActivity', capActivity: '#wkCapActivity' }));
 
 /* ---------- Home ---------- */
 export function deltaPill(pd, signed) {
@@ -110,21 +111,33 @@ export function openHistoryCharts() {
   openModal('historyCharts', { focus: '[data-close]' });
   renderHistoryCharts();
 }
-export function renderHistoryCharts() {
+/* Score over time and Practice minutes, drawn into the boxes with these ids. Used by the History
+   Charts Dialog and by the Weekly Card while the user has no weekly report yet. */
+export function drawProgressCharts(ids) {
   const ss = scored();
-  if (!ss.length) return;
+  if (!ss.length || !$(ids.score)) return;
   const last = ss[ss.length - 1];
   const sn = ss.filter(s => s.sc.overall != null), ov = sn.map(s => s.sc.overall);   // null overall is not 0: left out of min/max and the chart
-  $('#capScore').textContent = T('home.capScore', { v: sh(last.sc.overall), lo: sh(Math.min.apply(null, ov)), hi: sh(Math.max.apply(null, ov)) });
-  chart('#chScore', lineSpec(sn, s => s.sc.overall, { aria: T('home.cScore'), col: T('history.colScore'), yMax: 100 }));
+  $(ids.capScore).textContent = T('home.capScore', { v: sh(last.sc.overall), lo: sh(Math.min.apply(null, ov)), hi: sh(Math.max.apply(null, ov)) });
+  chart(ids.score, lineSpec(sn, s => s.sc.overall, { aria: T('home.cScore'), col: T('history.colScore'), yMax: 100 }));
   const dc = dayCounts();
-  $('#capActivity').textContent = T('home.capActivity', { days: dc.practised, n: 14, streak: dc.streak === 0 ? T('home.streakNone') : dc.streak === 1 ? T('home.streakDay') : T('home.streakDays', { n: dc.streak }) });
-  chart('#chActivity', {
+  $(ids.capActivity).textContent = T('home.capActivity', { days: dc.practised, n: 14, streak: dc.streak === 0 ? T('home.streakNone') : dc.streak === 1 ? T('home.streakDay') : T('home.streakDays', { n: dc.streak }) });
+  chart(ids.activity, {
     kind: 'bar', aria: T('home.cActivity'), yMin: 0, include: [0.5], fmtY: v => v.toFixed(1),
     pts: dc.days.map(x => ({ y: x.min, tip: fmtDay(x.d) + ' · ' + x.min.toFixed(1) + ' min' })),
     xTick: (p, i) => fmtDay(dc.days[i].d),
     table: { head: [T('history.colDate'), T('chart.minutes')], rows: dc.days.map(x => [fmtDay(x.d), x.min.toFixed(1)]) }
   });
+}
+export function renderHistoryCharts() {
+  const ss = scored();
+  if (!ss.length) return;
+  const last = ss[ss.length - 1];
+  // While the Weekly Card shows Score over time and Practice minutes, the dialog keeps only the other three
+  const onHome = weeklyShowsCharts();
+  $('#chScore').closest('.chartbox').hidden = onHome;
+  $('#chActivity').closest('.chartbox').hidden = onHome;
+  if (!onHome) drawProgressCharts({ score: '#chScore', capScore: '#capScore', activity: '#chActivity', capActivity: '#capActivity' });
   $('#capWpm').textContent = T('home.capWpm', { v: fx(last.sc.wpm, 0) });
   chart('#chWpm', lineSpec(ss, s => s.sc.wpm, { aria: T('home.cWpm'), col: T('report.unitWpm'), band: { lo: ADR.wpmLo, hi: ADR.wpmHi, label: ADR.wpmLo + '–' + ADR.wpmHi }, fmtTip: v => Math.round(v) + ' ' + T('report.unitWpm') }));
   $('#capPitch').textContent = T('home.capPitch', { v: fx(last.sc.Rst, 1) });

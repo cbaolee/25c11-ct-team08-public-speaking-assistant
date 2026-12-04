@@ -656,6 +656,22 @@ body:has(#screenScriptStudio.active) main { padding-top: 0; padding-bottom: 0; }
 .wk-plan li { padding: 4px 10px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); font: 600 13px var(--sans); }
 .wk-plan li.wk-past { opacity: .5; text-decoration: line-through; }
 .wk-added { color: var(--ok); }
+/* Score Bars in the Weekly Card: bar = this report, dark tick = last report */
+.wk-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.wk-bars li { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr) 5.5em; align-items: center; gap: 10px; font-size: 14px; }
+.wk-bar-t { position: relative; height: 10px; border-radius: 999px; background: var(--line); }
+.wk-bar-f { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--accent); }
+.wk-bar-p { position: absolute; top: -3px; width: 3px; height: 16px; margin-left: -1.5px; border-radius: 2px; background: var(--ink); }
+.wk-bar-v { font-weight: 600; text-align: right; white-space: nowrap; }
+.wk-bar-d { margin-left: 6px; font-size: 12px; font-weight: 600; }
+.wk-bar-d.up { color: var(--ok); } .wk-bar-d.down { color: var(--warn); }
+.wk-bars-key { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.wk-key-f { width: 14px; height: 8px; border-radius: 999px; background: var(--accent); }
+.wk-key-p { width: 3px; height: 12px; margin-left: 10px; border-radius: 2px; background: var(--ink); }
+@media (max-width: 480px) { .wk-bars li { grid-template-columns: minmax(0, 1fr) 5em; } .wk-bar-t { grid-column: 1 / -1; grid-row: 2; } }
+/* Empty Weekly Card: Score over time and Practice minutes until the first report */
+.wk-empty-charts { margin-top: 14px; }
+.wk-empty-charts .chartbox { box-shadow: none; }
 /* History Charts Dialog: the five Home charts, opened by View charts next to History */
 .hist-title { gap: 14px; align-items: baseline; }
 .box.charts-box { max-width: min(1100px, 96vw); max-height: calc(100dvh - 32px); overflow: auto; }
