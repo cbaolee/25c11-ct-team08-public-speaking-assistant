@@ -577,7 +577,10 @@ class ScriptGenerationPipeline:
                 status_code=422,
             )
         if any(i.startswith("word_count_out_of_range") for i in issues):
-            if "word_count_adjusted" not in result.flags:
+            if result.source == "llm":
+                if "word_count_out_of_range" not in result.flags:
+                    result.flags.append("word_count_out_of_range")
+            elif "word_count_adjusted" not in result.flags:
                 result.flags.append("word_count_adjusted")
         if eff_duration == 20:
             if "audio_limit_warning" not in result.flags:

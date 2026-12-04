@@ -249,7 +249,9 @@ function renameInBackground(item, title) {
     if (cancelled || conflict) return;
     if (ok) { const row = (S.savedScripts || []).find(x => x.id === item.id); if (row && j) row.version = j.version; return; }
     applyEdit(Object.assign({}, local, { title: before.title }), false);   // undo
-    if (!openDuplicateNotice(j)) toast((j && j.message) || T('sync.undone'), true);
+    // Only the title was sent, so it is what got refused (the server's title_flagged misses a Llama Guard only refusal).
+    if (j && j.error_code === 'content_rejected') showRejection({ ...j, title_flagged: true }, '');
+    else if (!openDuplicateNotice(j)) toast((j && j.message) || T('sync.undone'), true);
   });
   return Promise.resolve(local);
 }
