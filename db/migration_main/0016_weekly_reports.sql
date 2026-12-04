@@ -3,7 +3,7 @@
 --      Safe to run again: the table and index are skipped when they exist and the function is
 --      replaced. A later column or check change needs a new migration with alter table.
 -- Where: core project only (psc-main). Never on a shard project.
--- Applied: not yet run
+-- Applied: psc-main 2026-12-04
 -- Effect: creates public.weekly_reports (one row per user and week, RLS on, no policy) and
 --         public.weekly_report_candidates(), which only the service key can run. No existing
 --         row changes.

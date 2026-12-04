@@ -2,7 +2,7 @@
 -- Run: required, after 0016 and after the app endpoint is deployed. Safe to run again.
 --      Needs the pg_cron and pg_net extensions and the Vault secrets of 0013.
 -- Where: core project only (psc-main). Never on a shard project.
--- Applied: not yet run
+-- Applied: 2026-12-04 (psc-main)
 -- Effect: creates or replaces the weekly_reports cron job, which calls the app every ten
 --         minutes on Monday and Tuesday (UTC). Each call builds the reports of at most
 --         batch_size users ([weekly_report] in app_constants.toml) whose last full local week
