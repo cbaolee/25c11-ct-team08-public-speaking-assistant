@@ -96,6 +96,33 @@ def test_email_has_the_report_link_and_escapes_text(smtp):
     assert "$" not in text and "$" not in page  # every placeholder was filled
 
 
+def test_email_has_the_same_parts_as_the_weekly_card(smtp):
+    report = {
+        **REPORT,
+        "stats": {
+            **REPORT["stats"],
+            "scores": {"overall": 76.2, "accuracy": 80.0, "semantic": 55.5},
+            "change": {"overall": -3.5, "accuracy": 4.0, "semantic": None},
+        },
+        "plan": {"items": [{"date": "2026-12-01", "time": "19:00", "duration_min": 10}]},
+    }
+    mailer.send_weekly_report("user@example.com", report, "Vi")
+    (message,) = smtp.sent
+    text = message.get_body(("plain",)).get_content()
+    page = message.get_body(("html",)).get_content()
+    assert "Scores by part:\n- Accuracy: 80 (+4)\n- Meaning match: 55.5\n" in text
+    assert "Fluency and pacing:" not in text  # a part without a score is left out
+    assert "Plan for this week:\n- Tue 1 Dec at 19:00, 10 min\n" in text
+    assert 'width="80%"' in page and "Tue 1 Dec at 19:00, 10 min" in page
+    assert "$" not in text and "$" not in page
+
+
+def test_email_without_scores_or_plan_skips_those_parts(smtp):
+    mailer.send_weekly_report("user@example.com", REPORT, "Vi")
+    text = smtp.sent[0].get_body(("plain",)).get_content()
+    assert "Scores by part" not in text and "Plan for this week" not in text
+
+
 def test_smtp_errors_become_mail_errors(smtp, monkeypatch):
     def broken(*args, **kwargs):
         raise OSError("refused")

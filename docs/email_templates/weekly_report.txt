@@ -6,5 +6,5 @@ $period
 
 Average score: $score
 Went well: $went_well
-$needs_work_line$practice_lines$button
+$needs_work_line$bar_lines$practice_lines$plan_lines$button
 You get one report email a week. Turn it off in Settings > Weekly report email.

@@ -150,6 +150,92 @@ def _number(value: float) -> str:
     return f"{value:.1f}".rstrip("0").rstrip(".")
 
 
+_PARTS = (
+    ("accuracy", "Accuracy"),
+    ("fluency", "Fluency and pacing"),
+    ("pronunciation", "Clarity and intonation"),
+    ("semantic", "Meaning match"),
+)
+_LABEL = f"margin:0 0 8px;{_FONT}font-size:13px;line-height:1.5;font-weight:600;color:#5B6475;"
+_CELL = f"{_FONT}font-size:13px;line-height:1.4;color:#1B2433;"
+_FILL = "font-size:0;line-height:0;"
+
+
+def weekly_score_rows(stats: dict) -> list[tuple[str, float, float | None]]:
+    """(label, this report's average, change since the last report) of each scored part."""
+    scores, change = stats.get("scores") or {}, stats.get("change") or {}
+    return [
+        (label, scores[key], change.get(key))
+        for key, label in _PARTS
+        if scores.get(key) is not None
+    ]
+
+
+def weekly_plan_lines(plan: dict | None) -> list[str]:
+    """The suggested sessions as short lines, for example 'Tue 8 Dec at 19:00, 10 min'."""
+    lines = []
+    for item in (plan or {}).get("items") or []:
+        day = date.fromisoformat(item["date"])
+        when = f"{_DAYS[day.weekday()]} {day.day} {_MONTHS[day.month - 1]}"
+        lines.append(f"{when} at {item['time']}, {item['duration_min']} min")
+    return lines
+
+
+def _signed(change: float | None) -> str:
+    if change is None or abs(change) < 0.5:
+        return ""
+    return f" ({'+' if change > 0 else '-'}{_number(abs(change))})"
+
+
+def _bars_html(rows: list[tuple[str, float, float | None]]) -> str:
+    """Score Bars as plain tables: mail apps drop SVG and scripts but keep table widths."""
+    if not rows:
+        return ""
+    out = [
+        f'            <p style="{_LABEL}">Scores by part</p>\n',
+        '            <table role="presentation" width="100%" cellpadding="0" cellspacing="0"'
+        ' border="0" style="margin:0 0 24px;">\n',
+    ]
+    for label, value, change in rows:
+        width = max(1, min(100, round(value)))
+        rest = ""
+        if width < 100:
+            track = f"background-color:#E3E7EE;{_FILL}"
+            rest = f'<td width="{100 - width}%" style="{track}">&nbsp;</td>'
+        out.append(
+            "              <tr>\n"
+            f'                <td width="150" style="padding:5px 10px 5px 0;{_CELL}">'
+            f"{html.escape(label)}</td>\n"
+            '                <td style="padding:5px 0;"><table role="presentation" width="100%"'
+            ' cellpadding="0" cellspacing="0" border="0"><tr>'
+            f'<td width="{width}%" height="10" style="background-color:#1D4ED8;{_FILL}">&nbsp;</td>'
+            f"{rest}</tr></table></td>\n"
+            f'                <td width="80" align="right" style="padding:5px 0 5px 10px;{_CELL}'
+            f'font-weight:600;white-space:nowrap;">{_number(value)}{html.escape(_signed(change))}'
+            "</td>\n"
+            "              </tr>\n"
+        )
+    out.append("            </table>\n")
+    return "".join(out)
+
+
+def _list_block(title: str, lines: list[str]) -> str:
+    if not lines:
+        return ""
+    items = "".join(f'<li style="margin:0 0 6px;">{html.escape(line)}</li>' for line in lines)
+    return (
+        f'            <p style="{_LABEL}">{html.escape(title)}</p>\n'
+        f'            <ul style="margin:0 0 24px;padding-left:20px;{_FONT}font-size:15px;'
+        f'line-height:1.55;color:#1B2433;">{items}</ul>\n'
+    )
+
+
+def _text_block(title: str, lines: list[str]) -> str:
+    if not lines:
+        return ""
+    return f"\n{title}:\n" + "".join(f"- {line}\n" for line in lines)
+
+
 def weekly_report_values(report: dict, display_name: str | None) -> dict[str, str]:
     """The plain-text values of the Weekly Report Email (report: job.report_json())."""
     stats, text = report["stats"], report["narrative"] or {}
@@ -185,6 +271,8 @@ def send_weekly_report(to: str, report: dict, display_name: str | None) -> None:
             raise MailError("smtp not configured")
         values = weekly_report_values(report, display_name)
         practice = [item["text"] for item in (report["narrative"] or {}).get("practice_next", [])]
+        rows = weekly_score_rows(report["stats"])
+        plan_lines = weekly_plan_lines(report.get("plan"))
         url = ""
         if settings.app_url:
             url = f"{settings.app_url.rstrip('/')}/?weekly={quote(report['week_start'])}"
@@ -193,11 +281,14 @@ def send_weekly_report(to: str, report: dict, display_name: str | None) -> None:
             "needs_work_line": f"Needs work: {values['needs_work']}\n"
             if values["needs_work"]
             else "",
-            "practice_lines": "".join(f"- {line}\n" for line in practice),
+            "bar_lines": _text_block(
+                "Scores by part",
+                [f"{label}: {_number(value)}{_signed(change)}" for label, value, change in rows],
+            ),
+            "practice_lines": _text_block("Practice next", practice),
+            "plan_lines": _text_block("Plan for this week", plan_lines),
             "button": f"Open report: {url}\n" if url else "",
         }
-        if practice:
-            text_values["practice_lines"] = "\nPractice next:\n" + text_values["practice_lines"]
         escaped = {key: html.escape(value) for key, value in values.items()}
         escaped["needs_work_row"] = (
             "              <tr>\n"
@@ -209,16 +300,9 @@ def send_weekly_report(to: str, report: dict, display_name: str | None) -> None:
             if values["needs_work"]
             else ""
         )
-        escaped["practice_block"] = (
-            f'            <p style="margin:0 0 8px;{_FONT}font-size:13px;line-height:1.5;'
-            'font-weight:600;color:#5B6475;">Practice next</p>\n'
-            f'            <ul style="margin:0 0 24px;padding-left:20px;{_FONT}font-size:15px;'
-            'line-height:1.55;color:#1B2433;">'
-            + "".join(f'<li style="margin:0 0 6px;">{html.escape(line)}</li>' for line in practice)
-            + "</ul>\n"
-            if practice
-            else ""
-        )
+        escaped["bars_block"] = _bars_html(rows)
+        escaped["practice_block"] = _list_block("Practice next", practice)
+        escaped["plan_block"] = _list_block("Plan for this week", plan_lines)
         escaped["button"] = _button(url, "Open report") if url else ""
         msg = EmailMessage()
         msg["From"], msg["To"] = settings.smtp_from, to
