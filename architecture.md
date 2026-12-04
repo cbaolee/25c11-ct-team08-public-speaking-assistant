@@ -668,8 +668,10 @@ flowchart TD
 
 | Part | Rule |
 | --- | --- |
-| Weekly Card | Home › Your progress, from `GET /api/weekly-reports/latest` (Local Cache part `weekly`); practice buttons run the Nav Chip actions of `help_actions.js`; **Add to Schedule** posts the plan's sessions still ahead to `POST /api/schedule/events` in the plan's time zone; **Past reports** pages `GET /api/weekly-reports?before=` |
-| History Charts Dialog | **View charts** next to History opens the five Home charts; they are drawn when it opens |
+| Weekly Card | Home › Your progress, from `GET /api/weekly-reports/latest` (Local Cache part `weekly`); practice buttons run the Nav Chip actions of `help_actions.js`; **Add to Schedule** posts the plan's sessions still ahead to `POST /api/schedule/events` in the plan's time zone; **Past reports** pages `GET /api/weekly-reports?before=`; **Score Bars** show the 4 parts (bar = this report, tick = last report); without a report the card draws Score over time and Practice minutes (`drawProgressCharts` in `home.js`) |
+| Weekly Report Email | Same parts as the Weekly Card (summary, period, average, Score Bars as HTML tables, Went well, Needs work, Practice next, plan); `docs/email_templates/weekly_report.*` |
+| History Charts Dialog | **View charts** next to History opens the Home charts; they are drawn when it opens. While the Weekly Card shows Score over time and Practice minutes, the dialog shows only the other three |
+| Ask Assistant Link | In the Report Modal (signed in only, not from the Help Panel): the note and the question depend on where the Report Flag was pressed (`ASK_TOPICS` in `feedback_form.js`, texts `feedback.ask.<key>`); it closes the modal and opens the Help Panel with that question typed in, not sent |
 | Time zone | The browser sends `preferences.timezone` after log in when it differs from the stored one |
 | Text check | Exactly the keys and practice ids, no number outside the data, no banned word, `max_output_chars`; otherwise the rule-based text (`source = 'rule'`) |
 | Email | Only from the run that stored the row, only when `email_weekly_report` is true; `emailed_at` set after sending; a failed send is not retried |
