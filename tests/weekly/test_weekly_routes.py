@@ -76,8 +76,9 @@ def test_run_builds_one_report_per_week(repos):
 
     first = _run(client)
     assert first.status_code == 200
-    assert first.json() == {"created": 1, "empty": 0, "failed": 0}
-    assert _run(client).json() == {"created": 0, "empty": 0, "failed": 0}  # no second row
+    assert first.json() == {"created": 1, "empty": 0, "emailed": 0, "failed": 0}
+    # no second row, no second email
+    assert _run(client).json() == {"created": 0, "empty": 0, "emailed": 0, "failed": 0}
 
     body = client.get("/api/weekly-reports/latest").json()["report"]
     assert body["week_start"] == "2026-11-23" and body["week_end"] == "2026-11-29"
@@ -102,8 +103,8 @@ def test_few_sessions_use_the_recent_ones(repos):
 def test_no_session_stores_an_empty_week_that_is_never_shown(repos):
     _profile(repos)
     client = TestClient(app)
-    assert _run(client).json() == {"created": 0, "empty": 1, "failed": 0}
-    assert _run(client).json() == {"created": 0, "empty": 0, "failed": 0}
+    assert _run(client).json() == {"created": 0, "empty": 1, "emailed": 0, "failed": 0}
+    assert _run(client).json() == {"created": 0, "empty": 0, "emailed": 0, "failed": 0}
     assert client.get("/api/weekly-reports/latest").json() == {"report": None}
     assert client.get(f"/api/weekly-reports/{LAST_MONDAY}").status_code == 404
 
@@ -183,7 +184,7 @@ def test_storage_errors(repos, monkeypatch):
         raise StorageError("down")
 
     monkeypatch.setattr(repos.sessions, "list_scored_before", broken)
-    assert _run(TestClient(app)).json() == {"created": 0, "empty": 0, "failed": 1}
+    assert _run(TestClient(app)).json() == {"created": 0, "empty": 0, "emailed": 0, "failed": 1}
     monkeypatch.setattr(repos.weekly, "get_latest", broken)
     response = TestClient(app).get("/api/weekly-reports/latest")
     assert response.status_code == 503

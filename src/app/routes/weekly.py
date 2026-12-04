@@ -2,7 +2,9 @@
 
 POST /internal/weekly-reports/run: the pg_cron job (0017), protected by X-Cron-Secret (the same
     secret as the Schedule reminder job). Each run handles at most batch_size users whose last
-    full local week has no report yet.
+    full local week has no report yet, and sends the Weekly Report Email to those who turned it
+    on (preferences.email_weekly_report). The email goes only with the run that stored the row,
+    so it is never sent twice.
 GET /api/weekly-reports/latest, GET /api/weekly-reports?before=, GET /api/weekly-reports/{week}:
     the user's own reports for the Weekly Card and Past reports.
 """
@@ -16,11 +18,13 @@ from fastapi import APIRouter, Depends, Header, Query
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
+from src.app.auth import AuthProvider, AuthUnavailableError, get_auth
 from src.app.config import settings
 from src.app.constants import CONSTANTS
 from src.app.db.factory import Repos, get_repos
-from src.app.db.models import StorageError
+from src.app.db.models import StorageError, WeeklyReportRow
 from src.app.deps import CurrentUser, get_current_user
+from src.app.schedule import mailer
 from src.app.weekly import job
 
 logger = logging.getLogger(__name__)
@@ -103,9 +107,38 @@ def _check_secret(x_cron_secret: str | None) -> JSONResponse | None:
     return None
 
 
+def send_email(repos: Repos, auth: AuthProvider, row: WeeklyReportRow, now: datetime) -> bool:
+    """Send the Weekly Report Email when the user turned it on. True when it was sent."""
+    try:
+        profile = repos.profiles.get_profile(row.user_id)
+    except StorageError:
+        logger.warning("Weekly report email skipped: profile unavailable")
+        return False
+    if profile is None or profile.preferences.get("email_weekly_report") is not True:
+        return False
+    try:
+        email = auth.email_for_user(row.user_id)
+    except AuthUnavailableError:
+        email = None
+    if email is None:
+        logger.warning("Weekly report email skipped: no address")
+        return False
+    try:
+        mailer.send_weekly_report(email, job.report_json(row), profile.display_name)
+    except mailer.MailError:
+        logger.warning("Weekly report email could not be sent")
+        return False
+    try:
+        repos.weekly.set_emailed(row.user_id, row.week_start, now)
+    except StorageError:
+        logger.warning("Weekly report email was sent but emailed_at could not be saved")
+    return True
+
+
 @cron_router.post("/run")
 async def run_weekly_reports(
     repos: Annotated[Repos, Depends(get_repos)],
+    auth: Annotated[AuthProvider, Depends(get_auth)],
     x_cron_secret: Annotated[str | None, Header(alias="X-Cron-Secret")] = None,
 ):
     refused = _check_secret(x_cron_secret)
@@ -121,7 +154,7 @@ async def run_weekly_reports(
         logger.warning("Weekly report candidates could not be loaded")
         return _error(503, "storage_unavailable", "The weekly report job could not load users.")
 
-    created = empty = failed = 0
+    created = empty = failed = emailed = 0
     for candidate in candidates:
         try:
             result = await run_in_threadpool(job.build_report, repos, candidate, now, settings)
@@ -139,6 +172,13 @@ async def run_weekly_reports(
             empty += 1
             continue
         created += 1
+        emailed += await run_in_threadpool(send_email, repos, auth, result.row, now)
 
-    logger.info("Weekly report run: created=%d empty=%d failed=%d", created, empty, failed)
-    return {"created": created, "empty": empty, "failed": failed}
+    logger.info(
+        "Weekly report run: created=%d empty=%d emailed=%d failed=%d",
+        created,
+        empty,
+        emailed,
+        failed,
+    )
+    return {"created": created, "empty": empty, "emailed": emailed, "failed": failed}

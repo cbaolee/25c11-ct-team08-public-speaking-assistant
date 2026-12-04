@@ -79,6 +79,7 @@ class UserPreferences(BaseModel):
     follow_wpm_max_choose: StrictInt | None = None  # the user's slider maximum
     follow_auto_speed: StrictBool | None = None  # taps on the sentence being read set the speed
     email_reminders: StrictBool | None = None  # Schedule reminder emails; missing = on
+    email_weekly_report: StrictBool | None = None  # Weekly Report Email; missing = off
     # IANA name of the browser's time zone: the Weekly Report's week (missing: the default)
     timezone: StrictStr | None = Field(default=None, min_length=1, max_length=64)
 
