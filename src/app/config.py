@@ -203,6 +203,9 @@ class Settings(BaseSettings):
     groq_compaction_model: str = Field(
         default_factory=_from_toml_optional("script", "groq_compaction_model", "openai/gpt-oss-20b")
     )
+    help_model: str = Field(
+        default_factory=_from_toml_optional("help", "help_model", "openai/gpt-oss-20b")
+    )
     app_env: str = "dev"
     schedule_cron_secret: str = ""
     feedback_discord_webhook_url: str = ""
@@ -276,6 +279,13 @@ class Settings(BaseSettings):
         if isinstance(value, str) and value.strip():
             return value.strip()
         return str(CONSTANTS.get("script", {}).get("groq_compaction_model", "openai/gpt-oss-20b"))
+
+    @field_validator("help_model", mode="before")
+    @classmethod
+    def _default_help_model(cls, value: object) -> str:
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        return str(CONSTANTS.get("help", {}).get("help_model", "openai/gpt-oss-20b"))
 
     @field_validator("supabase_shards", mode="before")
     @classmethod

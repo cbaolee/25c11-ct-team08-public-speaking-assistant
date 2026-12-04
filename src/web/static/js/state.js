@@ -5,6 +5,7 @@ export const CONFIG = {
   PART_GOOD_MIN: 85,                   // a part score from here counts as good (Overview, key numbers, coach note)
   RETENTION: { insufficientDays: 7 }, // fallback mirrors app_constants.toml [retention] insufficient_days and SQL pg_cron
   COACH: { maxFocus: 3 },             // fallback mirrors app_constants.toml [coach] max_focus_items
+  HELP: { perDay: 30, perMinute: 5, maxChars: 500, historyTurns: 6, historyMaxChars: 800 }, // fallback mirrors app_constants.toml [help]
   FEEDBACK: { minChars: 1, maxChars: 1000, sendsPerHour: 5, cooldownS: 30, timeoutMs: 15000 }, // fallback mirrors app_constants.toml [feedback]
   APP: { version: 'unknown', env: 'dev' }, // pyproject.toml version and APP_ENV, sent with feedback reports
   RETRY: { minRatio: 0.30, wordMax: 6, sentenceMax: 30, clipPad: 0.15 }, // fallback mirrors app_constants.toml [retry]

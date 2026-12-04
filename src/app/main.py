@@ -408,6 +408,11 @@ async def web_config() -> dict[str, Any]:
             for key in ("message_min_chars", "message_max_chars", "sends_per_hour",
                         "send_cooldown_s", "send_timeout_ms")
         },
+        "help": {
+            key: CONSTANTS["help"][key]
+            for key in ("messages_per_day", "messages_per_minute", "message_max_chars",
+                        "history_turns", "history_message_max_chars")
+        },
         "app_version": APP_VERSION,
         "app_env": settings.app_env,
     }
