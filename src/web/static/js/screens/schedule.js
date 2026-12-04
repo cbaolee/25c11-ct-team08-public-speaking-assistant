@@ -630,17 +630,28 @@ const todayButton = (text, cls, action) => {
   if (action) el.addEventListener('click', action);
   return el;
 };
+/* Skeleton of the Today Panel while the Schedule loads: the real heading, a grey streak chip and
+   grey card blocks in the place of the Practice Cards, so Home does not show an empty box. */
+function todaySkeleton(panel) {
+  if (panel.getAttribute('aria-busy') === 'true') return;   // already drawn: keep the shimmer running
+  panel.setAttribute('aria-busy', 'true');
+  const head = node('div', null, 'sch-today-head');
+  const heading = node('h2', T('schedule.todayPanel.heading')); heading.id = 'schTodayH';
+  head.append(heading, node('span', null, 'skel skel-inline'));
+  const body = node('div', null, 'sch-today-body sch-today-skel');
+  for (let i = 0; i < 3; i++) body.append(node('div', null, 'skel sch-card-skel'));
+  panel.replaceChildren(head, body);
+}
 export function renderTodayPanel() {
   pruneCache();
   const now = Date.now(), today = parseDay(dayKey(now));
   const from = dayKey(addDays(startOfWeek(now), -56)), to = dayKey(addDays(today, 2)), key = `${stamp()}|${from}|${to}`, panel = $('schTodayPanel');
   if (todayRequested !== key) {
     todayRequested = key; const token = ++todayCounter, user = S.user?.id;
-    ensureRange(from, to).then(result => { if (token !== todayCounter || user !== S.user?.id || key !== `${stamp()}|${from}|${to}`) return; if (result.code === 'stale') { todayRequested = null; return; } todayResolved = key; if (result.ok) { $('schError').hidden = true; } else if (!todayErrors.has(key)) { todayErrors.add(key); toast(T(result.code === 'network' ? 'schedule.errNetwork' : 'schedule.errServer'), true); } renderTodayPanel(); if (!result.ok) todayRequested = null; /* the next render (60 s tick or Home) retries, no loop */ });
+    ensureRange(from, to).then(result => { if (token !== todayCounter || user !== S.user?.id || key !== `${stamp()}|${from}|${to}`) return; if (result.code === 'stale') { todayRequested = null; renderTodayPanel(); return; }   /* the Schedule was invalidated while loading: ask again now, not at the next 60 s tick */ todayResolved = key; if (result.ok) { $('schError').hidden = true; } else if (!todayErrors.has(key)) { todayErrors.add(key); toast(T(result.code === 'network' ? 'schedule.errNetwork' : 'schedule.errServer'), true); } renderTodayPanel(); if (!result.ok) todayRequested = null; /* the next render (60 s tick or Home) retries, no loop */ });
   }
   const loading = todayResolved !== key;
-  panel.classList.toggle('sch-loading', loading);
-  if (loading) { panel.setAttribute('aria-busy', 'true'); panel.replaceChildren(); return; }
+  if (loading) { todaySkeleton(panel); return; }
   panel.removeAttribute('aria-busy');
   const occurrences = occurrencesBetween(addDays(startOfWeek(now), -56), addDays(today, 2));
   const summary = todaySummary(occurrences, now);
