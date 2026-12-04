@@ -15,6 +15,7 @@ from src.app.db.memory import (
     MemoryScriptRepo,
     MemorySessionRepo,
     MemoryState,
+    MemoryWeeklyReportRepo,
 )
 from src.app.db.models import StorageError
 from src.app.db.repositories import (
@@ -27,6 +28,7 @@ from src.app.db.repositories import (
     ScheduleRepo,
     ScriptRepo,
     SessionRepo,
+    WeeklyReportRepo,
 )
 from src.app.db.sharding import CORE_SHARD, ShardedAudioStore, ShardedSessionRepo, ShardRouter
 from src.app.db.supabase_repo import (
@@ -39,6 +41,7 @@ from src.app.db.supabase_repo import (
     SupabaseScheduleRepo,
     SupabaseScriptRepo,
     SupabaseSessionRepo,
+    SupabaseWeeklyReportRepo,
 )
 
 
@@ -69,6 +72,7 @@ class Repos:
     rate_limits: RateLimitRepo
     schedule: ScheduleRepo  # core only, never sharded (ADR-016)
     idempotency: IdempotencyRepo  # core only (0015)
+    weekly: WeeklyReportRepo  # core only (0016, ADR-023)
 
 
 def build_memory_repos(extra_shards: int = 0) -> Repos:
@@ -93,6 +97,7 @@ def build_memory_repos(extra_shards: int = 0) -> Repos:
         rate_limits=MemoryRateLimitRepo(core),
         schedule=MemoryScheduleRepo(core),
         idempotency=MemoryIdempotencyRepo(core),
+        weekly=MemoryWeeklyReportRepo(core),
     )
 
 
@@ -134,6 +139,7 @@ def build_supabase_repos() -> Repos:
         rate_limits=SupabaseRateLimitRepo(client),
         schedule=SupabaseScheduleRepo(client),
         idempotency=SupabaseIdempotencyRepo(client),
+        weekly=SupabaseWeeklyReportRepo(client),
     )
 
 

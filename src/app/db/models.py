@@ -333,6 +333,49 @@ class ScheduleReminderRow(BaseModel):
     sent_at: datetime | None = None
 
 
+# ---------- Weekly Report (ADR-023, db/migration_main/0016_weekly_reports.sql) ----------
+
+WeeklyBasis = Literal["last_week", "recent_sessions", "none"]
+WeeklySource = Literal["cerebras", "rule", "none"]
+
+
+class WeeklyCandidate(BaseModel):
+    """A user whose last full week has no report yet (weekly_report_candidates())."""
+
+    user_id: UUID
+    timezone: str
+    week_start: date  # Monday of the reported week, local date in timezone
+
+
+class NewWeeklyReport(BaseModel):
+    """One report as the table stores it. basis "none": a week with no session at all."""
+
+    week_start: date
+    timezone: str = Field(min_length=1, max_length=64)
+    basis: WeeklyBasis
+    session_ids: list[UUID] = Field(default_factory=list)
+    stats: dict[str, Any] = Field(default_factory=dict)
+    narrative: dict[str, Any] | None = None
+    plan: dict[str, Any] | None = None
+    source: WeeklySource
+
+    @model_validator(mode="after")
+    def _same_checks_as_the_table(self) -> "NewWeeklyReport":
+        if self.week_start.isoweekday() != 1:
+            raise ValueError("week_start is a Monday")
+        is_empty = self.basis == "none"
+        if is_empty != (self.source == "none") or is_empty != (not self.session_ids):
+            raise ValueError("only a week without sessions has basis and source none")
+        return self
+
+
+class WeeklyReportRow(NewWeeklyReport):
+    id: UUID
+    user_id: UUID
+    created_at: datetime
+    emailed_at: datetime | None = None
+
+
 IdempotencyStatus = Literal["pending", "done"]
 
 

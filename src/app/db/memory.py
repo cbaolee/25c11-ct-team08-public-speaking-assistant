@@ -2,11 +2,12 @@ import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from threading import RLock
 from typing import Any
 from urllib.parse import quote
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from src.app.config import max_list_page_size
 from src.app.db.models import (
@@ -17,6 +18,7 @@ from src.app.db.models import (
     NewScheduleEvent,
     NewScript,
     NewSession,
+    NewWeeklyReport,
     ProfilePatch,
     ProfileRow,
     ProfileUpsert,
@@ -34,6 +36,8 @@ from src.app.db.models import (
     SessionRow,
     SessionSummary,
     StorageError,
+    WeeklyCandidate,
+    WeeklyReportRow,
     build_avatar_path,
     build_object_path,
     decode_cursor,
@@ -63,6 +67,9 @@ class MemoryState:
     # (user_id, key) -> record, like public.idempotency_keys (0015)
     idempotency_keys: dict[tuple[UUID, str], IdempotencyRecord] = field(default_factory=dict)
     idempotency_lock: RLock = field(default_factory=RLock)
+    # (user_id, week_start) -> row, like public.weekly_reports (0016)
+    weekly_reports: dict[tuple[UUID, date], WeeklyReportRow] = field(default_factory=dict)
+    weekly_lock: RLock = field(default_factory=RLock)
 
 
 def _now() -> datetime:
@@ -522,6 +529,94 @@ class MemoryIdempotencyRepo:
             row = self._state.idempotency_keys.get((user_id, key))
             if row is not None and row.status == "pending":
                 del self._state.idempotency_keys[(user_id, key)]
+
+
+def _zone_or(name: object, default_timezone: str) -> str:
+    """The IANA name when it is a known zone, else default_timezone (like pg_timezone_names)."""
+    if isinstance(name, str) and name:
+        try:
+            ZoneInfo(name)
+            return name
+        except (ZoneInfoNotFoundError, ValueError):
+            pass
+    return default_timezone
+
+
+class MemoryWeeklyReportRepo:
+    """public.weekly_reports and weekly_report_candidates() of 0016 kept in RAM."""
+
+    def __init__(self, state: MemoryState, now: Callable[[], datetime] = _now) -> None:
+        self._state = state
+        self._now = now
+
+    def list_candidates(self, default_timezone: str, limit: int) -> list[WeeklyCandidate]:
+        now = self._now()
+        with self._state.weekly_lock:
+            stored = set(self._state.weekly_reports)
+        found = []
+        profiles = sorted(self._state.profiles.values(), key=lambda p: (p.created_at, str(p.id)))
+        for profile in profiles:
+            tz = _zone_or(profile.preferences.get("timezone"), default_timezone)
+            today = now.astimezone(ZoneInfo(tz)).date()
+            week_start = today - timedelta(days=today.isoweekday() - 1 + 7)
+            if (profile.id, week_start) not in stored:
+                found.append(
+                    WeeklyCandidate(user_id=profile.id, timezone=tz, week_start=week_start)
+                )
+        return found[: max(limit, 0)]
+
+    def insert_report(self, user_id: UUID, data: NewWeeklyReport) -> WeeklyReportRow | None:
+        with self._state.weekly_lock:
+            key = (user_id, data.week_start)
+            if key in self._state.weekly_reports:
+                return None
+            row = WeeklyReportRow(
+                **data.model_dump(), id=uuid4(), user_id=user_id, created_at=self._now()
+            )
+            self._state.weekly_reports[key] = row
+            return row.model_copy(deep=True)
+
+    def _shown(self, user_id: UUID) -> list[WeeklyReportRow]:
+        with self._state.weekly_lock:
+            rows = [
+                r
+                for (owner, _), r in self._state.weekly_reports.items()
+                if owner == user_id and r.basis != "none"
+            ]
+        return sorted(rows, key=lambda r: r.week_start, reverse=True)
+
+    def get_latest(self, user_id: UUID) -> WeeklyReportRow | None:
+        rows = self._shown(user_id)
+        return rows[0].model_copy(deep=True) if rows else None
+
+    def get_report(self, user_id: UUID, week_start: date) -> WeeklyReportRow | None:
+        row = next((r for r in self._shown(user_id) if r.week_start == week_start), None)
+        return row.model_copy(deep=True) if row else None
+
+    def list_reports(self, user_id: UUID, before: date | None, limit: int) -> list[WeeklyReportRow]:
+        _validate_limit(limit)
+        rows = [r for r in self._shown(user_id) if before is None or r.week_start < before]
+        return [r.model_copy(deep=True) for r in rows[:limit]]
+
+    def set_emailed(self, user_id: UUID, week_start: date, emailed_at: datetime) -> None:
+        with self._state.weekly_lock:
+            row = self._state.weekly_reports.get((user_id, week_start))
+            if row is not None:
+                row.emailed_at = emailed_at
+
+    def delete_before(self, user_id: UUID, keep_from: date) -> int:
+        with self._state.weekly_lock:
+            keys = [k for k in self._state.weekly_reports if k[0] == user_id and k[1] < keep_from]
+            for key in keys:
+                del self._state.weekly_reports[key]
+        return len(keys)
+
+    def delete_user_reports(self, user_id: UUID) -> int:
+        with self._state.weekly_lock:
+            keys = [k for k in self._state.weekly_reports if k[0] == user_id]
+            for key in keys:
+                del self._state.weekly_reports[key]
+        return len(keys)
 
 
 class MemoryScheduleRepo:
