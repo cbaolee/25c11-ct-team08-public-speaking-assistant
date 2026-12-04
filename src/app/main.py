@@ -86,6 +86,7 @@ from src.app.deps import (
     get_current_user,
     require_recording_consent,
 )
+from src.app.help.kb import warm_help_index
 from src.app.key_pool import KeyPool
 from src.app.rate_limit import SlidingWindowLimiter
 from src.app.routes import auth as auth_routes
@@ -183,6 +184,7 @@ def _warmup_script_pipeline() -> None:
             warm_category_prototypes(retriever)
     except Exception:
         logger.debug("Background script pipeline warm-up skipped.", exc_info=True)
+    warm_help_index()   # after MiniLM is loaded above, so both share the one model
 
 
 def set_threadpool_tokens(tokens: int) -> None:
