@@ -134,7 +134,8 @@ function placePanel() {
   p.style.left = x + 'px'; p.style.top = y + 'px';
 }
 
-export function openHelp() {
+/* opts.prefill: a question typed into the box (not sent), e.g. from the Report Modal */
+export function openHelp(opts) {
   forCurrentUser();
   const p = panel();
   p.hidden = false;
@@ -144,7 +145,10 @@ export function openHelp() {
   paintFeed(); paintQuota(); paintComposer();
   if (chat.quotaLeft == null) loadQuota();
   requestAnimationFrame(() => p.classList.add('open'));
-  $('#helpInput').focus({ preventScroll: true });
+  const input = $('#helpInput'), prefill = opts && opts.prefill;
+  if (prefill && !chat.busy) { input.value = prefill.slice(0, CONFIG.HELP.maxChars); input.dispatchEvent(new Event('input')); paintComposer(); }
+  input.focus({ preventScroll: true });
+  if (prefill) input.setSelectionRange(input.value.length, input.value.length);
 }
 export function closeHelp(focusBubble = true) {
   const p = panel();

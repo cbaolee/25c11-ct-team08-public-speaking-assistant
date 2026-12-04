@@ -2,10 +2,37 @@
    Sending never covers the screen: only the Send button is locked with a spinner, the result is a Toast. */
 import { buildReport, canSend, cleanMessage, pickAttempt, sendReport } from '../feedback.js';
 import { newReportKey } from '../feedback_delivery.js';
+import { openHelp } from '../help_panel.js';
 import { T } from '../i18n.js';
 import { CONFIG, S } from '../state.js';
 import { closeModal, openModal, toast } from '../ui.js';
 import { $ } from '../utils.js';
+
+/* Ask Assistant Link: the question depends on where the Report Flag was pressed ("Sent with" text).
+   First match wins; the keys are feedback.ask.<key>.note / .q in i18n.js. Help Panel: no link (already in the chat). */
+const ASK_TOPICS = [
+  [/^Help Panel/, null],
+  [/^Script Studio › Saved Menu|^Script Reader/, 'scripts'],
+  [/^Script Studio/, 'script'],
+  [/^Practice › Text Picker/, 'pick'],
+  [/^Practice › Voice Input/, 'record'],
+  [/^Practice/, 'practice'],
+  [/^Report › Component Detail/, 'score'],
+  [/^Report/, 'report'],
+  [/^Schedule › Day Drawer/, 'checkin'],
+  [/^Schedule › /, 'plan'],
+  [/^Schedule/, 'schedule'],
+  [/^Home › History/, 'history'],
+  [/^Home › Today/, 'checkin'],
+  [/^Home › Latest/, 'report'],
+  [/^Home › /, 'charts'],
+  [/^Profile/, 'profile'],
+  [/^Settings/, 'settings'],
+];
+export function askTopic(where) {
+  const hit = ASK_TOPICS.find(([re]) => re.test(where || ''));
+  return hit ? hit[1] : 'app';
+}
 
 function contextLine(where) {
   return where + ' · v' + CONFIG.APP.version;
@@ -60,10 +87,19 @@ export function openReport(where, attachable) {
   const what = modalAttach.sessionId ? T('feedback.attachSession') : modalAttach.scriptTitle ? T('feedback.attachScript', { title: modalAttach.scriptTitle }) : '';
   box.hidden = !what; chk.checked = false;
   $('#fbModalAttachLabel').textContent = what;
+  const topic = askTopic(where);
+  $('#fbAsk').hidden = !S.user || !topic;   // the Help Assistant is for signed-in users only
+  if (topic) $('#fbAskNote').textContent = T('feedback.ask.' + topic + '.note');
   openModal('fbModal', { focus: '#fbModalMsg' });
 }
 
 export function initFeedbackForms() {
+  // Ask the assistant: close the Report Modal, open the Help Panel (same chat as before) with a question typed in
+  $('#fbAskBtn').addEventListener('click', () => {
+    const topic = askTopic(modalWhere);
+    closeModal('fbModal');
+    openHelp({ prefill: T('feedback.ask.' + (topic || 'app') + '.q') });
+  });
   setupFeedbackForm($('#guideFbForm'), () => 'guide', null, null, () => T('top.guide'));
   setupFeedbackForm($('#fbModalForm'), () => 'report_modal',
     () => ($('#fbModalAttachChk').checked ? modalAttach : {}),
