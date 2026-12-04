@@ -335,6 +335,46 @@ out_of_scope_reply = "Sorry, I don't know. I can only help with using this app."
 quota_reply = "You've used today's assistant messages. They reset at midnight."
 unavailable_reply = "The assistant is busy right now, so here is the saved answer."
 
+[weekly_report]
+# Weekly Report (POST /internal/weekly-reports/run, ADR-023). Provisional values, not measured.
+# Cerebras model of the report text (.env: WEEKLY_MODEL). Empty: the Coach Note model (CEREBRAS_MODEL).
+weekly_model = ""
+# Last week counts as enough practice from this many scored sessions; fewer: the recent sessions
+min_sessions_last_week = 3
+# Most recent sessions used when last week had too few
+max_recent_sessions = 7
+# Most sessions read for one report (a very busy week is cut to the newest ones)
+max_sessions_read = 60
+# Words missed most often, listed in the report
+top_mistake_words = 5
+# Practice tips in a report, each with one button
+max_practice_next = 3
+# Sessions suggested for the coming week: last week's count + 1, kept in this range
+plan_min_sessions = 2
+plan_max_sessions = 5
+# Start hour of a suggested session when the user has no usual practice time
+plan_default_hour = 19
+# A component score from this value counts as good (same line as [web] part_good_min)
+part_good_min = 85
+# Average words per minute outside this range is "too slow" or "too fast" (Fluency target)
+wpm_low = 130
+wpm_high = 160
+# Users handled by one run of the cron job; the job runs every 10 minutes on Monday and Tuesday
+batch_size = 5
+# Reports kept per user; older weeks are deleted when a new one is saved
+keep_weeks = 12
+# Reports per page of GET /api/weekly-reports (Past reports)
+page_size = 6
+# Time zone of a user whose browser has not sent one yet (profiles.preferences.timezone)
+default_timezone = "Asia/Ho_Chi_Minh"
+# One LLM call: HTTP timeout in seconds, output budget in tokens (with reasoning), longest text
+llm_timeout_s = 20
+max_completion_tokens = 1024
+reasoning_effort = "low"
+max_output_chars = 900
+# Words the report text must not contain (whole words, any case); such a text gets the rule-based one
+banned_words = ["certified", "certificate", "guarantee", "fluent", "native", "groq", "cerebras", "openai", "llm", "model", "prompt"]
+
 [feedback]
 # Reports go from the browser to POST /api/feedback; the server posts them to the team's
 # Discord webhook (ADR-022). Limits are checked by hit_rate_limit and on the client for a quick answer.

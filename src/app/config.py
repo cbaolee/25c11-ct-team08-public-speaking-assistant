@@ -206,6 +206,10 @@ class Settings(BaseSettings):
     help_model: str = Field(
         default_factory=_from_toml_optional("help", "help_model", "openai/gpt-oss-20b")
     )
+    # Empty: the Coach Note model (CEREBRAS_MODEL), see weekly_model_list()
+    weekly_model: str = Field(
+        default_factory=_from_toml_optional("weekly_report", "weekly_model", "")
+    )
     app_env: str = "dev"
     schedule_cron_secret: str = ""
     feedback_discord_webhook_url: str = ""
@@ -286,6 +290,19 @@ class Settings(BaseSettings):
         if isinstance(value, str) and value.strip():
             return value.strip()
         return str(CONSTANTS.get("help", {}).get("help_model", "openai/gpt-oss-20b"))
+
+    @field_validator("weekly_model", mode="before")
+    @classmethod
+    def _default_weekly_model(cls, value: object) -> str:
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        return str(CONSTANTS.get("weekly_report", {}).get("weekly_model", "")).strip()
+
+    def weekly_model_list(self) -> list[str]:
+        """Cerebras models for the Weekly Report, in order, without repeats or empty names."""
+        first = self.weekly_model or self.cerebras_model
+        models = [m.strip() for m in (first, self.cerebras_fallback_model_1) if m and m.strip()]
+        return list(dict.fromkeys(models))
 
     @field_validator("supabase_shards", mode="before")
     @classmethod

@@ -417,6 +417,11 @@ async def web_config() -> dict[str, Any]:
             for key in ("messages_per_day", "messages_per_minute", "message_max_chars",
                         "history_turns", "history_message_max_chars")
         },
+        "weekly_report": {
+            key: CONSTANTS["weekly_report"][key]
+            for key in ("min_sessions_last_week", "max_recent_sessions", "max_practice_next",
+                        "plan_max_sessions", "keep_weeks", "page_size")
+        },
         "app_version": APP_VERSION,
         "app_env": settings.app_env,
     }
