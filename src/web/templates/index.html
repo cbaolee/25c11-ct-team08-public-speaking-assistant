@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="/static/css/auth_otp.css">
 <link rel="stylesheet" href="/static/css/schedule.css">
 <link rel="stylesheet" href="/static/css/guide.css">
+<link rel="stylesheet" href="/static/css/help.css">
 <link rel="stylesheet" href="/static/css/mobile.css">
 <script src="/static/js/theme.js"></script>
 </head>
@@ -221,18 +222,11 @@
     <h2 class="home-sec" data-t="home.progressTitle"></h2>
     <div class="home-progress">
       <div class="panel" id="latestPanel"></div>
-      <div class="chartbox"><h3 data-t="home.cScore"></h3><p class="cap" id="capScore"></p><div class="chart" id="chScore"></div></div>
-      <div class="chartbox"><h3 data-t="home.cActivity"></h3><p class="cap" id="capActivity"></p><div class="chart" id="chActivity"></div></div>
-    </div>
-    <h2 class="home-sec"><span data-t="home.detailsTitle"></span><button class="details-fold" type="button" id="detailsFold" aria-expanded="false" aria-controls="homeDetails" data-t-aria="home.detailsShow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></h2>
-    <div class="chart-grid" id="homeDetails">
-      <div class="chartbox"><h3 data-t="home.cWpm"></h3><p class="cap" id="capWpm"></p><div class="chart" id="chWpm"></div></div>
-      <div class="chartbox"><h3 data-t="home.cPitch"></h3><p class="cap" id="capPitch"></p><div class="chart" id="chPitch"></div></div>
-      <div class="chartbox"><h3 data-t="home.cClarity"></h3><p class="cap" id="capClarity"></p><div class="chart" id="chClarity"></div></div>
+      <section class="panel weekly-card" id="weeklyCard" aria-labelledby="weeklyH"></section>
     </div>
     <section class="panel hist" id="histSection" aria-labelledby="histH">
       <div class="row between">
-        <h2 id="histH" data-t="history.title"></h2>
+        <div class="row hist-title"><h2 id="histH" data-t="history.title"></h2><button class="linkbtn" type="button" id="viewChartsBtn" aria-haspopup="dialog" aria-controls="historyCharts" data-t="home.viewCharts"></button></div>
         <div class="row fb-actions"><button class="btn btn-danger-ghost btn-sm" type="button" id="delAll" data-t="history.deleteAll"></button><button class="fb-btn" type="button" id="histFbBtn" aria-label="Report a problem with History" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button></div>
       </div>
       <p class="note" data-t="history.sub"></p>
@@ -600,6 +594,7 @@
       <li><button type="button" data-settings="delete"><span data-t="settings.delete"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>
     </ul>
     <div class="switch settings-pref"><input type="checkbox" id="emailReminders" aria-describedby="emailRemindersNote"><div><label for="emailReminders" data-t="settings.emailReminders"></label><div class="note" id="emailRemindersNote" data-t="settings.emailRemindersHelp"></div></div></div>
+    <div class="switch settings-pref"><input type="checkbox" id="emailWeekly" aria-describedby="emailWeeklyNote"><div><label for="emailWeekly" data-t="settings.emailWeekly"></label><div class="note" id="emailWeeklyNote" data-t="settings.emailWeeklyHelp"></div></div></div>
     <div class="actions"><button class="btn" type="button" data-close data-t="common.close"></button></div>
   </section>
   <div class="settings-pane settings-detail" id="settingsDetail" inert>
@@ -707,6 +702,7 @@
 <div class="mbg" id="fbModal" role="dialog" aria-modal="true" aria-labelledby="fbModalH"><div class="box">
   <h2 id="fbModalH" data-t="feedback.title"></h2>
   <p class="note" data-t="feedback.modalNote"></p>
+  <p class="fb-ask" id="fbAsk"><span id="fbAskNote"></span> <button class="linkbtn" type="button" id="fbAskBtn" data-t="feedback.askBtn"></button></p>
   <form class="fb-form" id="fbModalForm" novalidate>
     <label for="fbModalMsg" data-t="feedback.label"></label>
     <textarea id="fbModalMsg" data-t-ph="feedback.modalPlaceholder" placeholder="What happened? What did you expect to happen?"></textarea>
@@ -818,6 +814,25 @@
   <div class="dpage-body" id="detailBody"></div>
 </div>
 
+<div class="mbg" id="historyCharts" role="dialog" aria-modal="true" aria-labelledby="historyChartsTitle"><div class="box charts-box">
+  <h2 id="historyChartsTitle" data-t="home.chartsTitle"></h2>
+  <div class="chart-grid" id="historyChartsGrid">
+    <div class="chartbox"><h3 data-t="home.cScore"></h3><p class="cap" id="capScore"></p><div class="chart" id="chScore"></div></div>
+    <div class="chartbox"><h3 data-t="home.cActivity"></h3><p class="cap" id="capActivity"></p><div class="chart" id="chActivity"></div></div>
+    <div class="chartbox"><h3 data-t="home.cWpm"></h3><p class="cap" id="capWpm"></p><div class="chart" id="chWpm"></div></div>
+    <div class="chartbox"><h3 data-t="home.cPitch"></h3><p class="cap" id="capPitch"></p><div class="chart" id="chPitch"></div></div>
+    <div class="chartbox"><h3 data-t="home.cClarity"></h3><p class="cap" id="capClarity"></p><div class="chart" id="chClarity"></div></div>
+  </div>
+  <div class="actions"><button class="btn btn-primary" type="button" data-close data-t="common.close"></button></div>
+</div></div>
+
+<div class="mbg" id="pastReports" role="dialog" aria-modal="true" aria-labelledby="pastReportsTitle"><div class="box wide">
+  <h2 id="pastReportsTitle" data-t="weekly.pastTitle"></h2>
+  <div id="pastReportsList" class="wk-past-list"></div>
+  <div class="row"><button class="linkbtn" type="button" id="pastReportsMore" data-t="weekly.more" hidden></button></div>
+  <div class="actions"><button class="btn btn-primary" type="button" data-close data-t="common.close"></button></div>
+</div></div>
+
 <div class="mbg" id="componentDetail" role="dialog" aria-modal="true" aria-labelledby="mpartTitle"><div class="box wide">
   <h2 id="mpartTitle" data-t="part.title"></h2>
   <div class="seg mpart-tabs" role="tablist" id="mpartTabs" data-t-aria="part.tabsLabel">
@@ -865,6 +880,22 @@
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="writeQueueNote" class="write-queue-note" role="status" aria-live="polite" hidden></div>
+<!-- Help Assistant (help_bubble.js, help_panel.js): shown only after log in -->
+<button class="help-bubble" id="helpBubble" type="button" aria-controls="helpPanel" aria-expanded="false" data-t-aria="help.open" data-t-title="help.open" hidden><svg viewBox="0 0 256 256" aria-hidden="true"><rect x="45" y="93" width="26" height="70" rx="13"/><rect x="85" y="58" width="26" height="140" rx="13"/><rect x="145" y="73" width="26" height="110" rx="13"/><rect x="185" y="103" width="26" height="50" rx="13"/></svg></button>
+<section class="help-panel" id="helpPanel" role="dialog" aria-modal="false" aria-labelledby="helpTitle" hidden>
+  <header class="help-head">
+    <span class="help-logo" aria-hidden="true"><svg viewBox="0 0 256 256" aria-hidden="true"><rect x="45" y="93" width="26" height="70" rx="13"/><rect x="85" y="58" width="26" height="140" rx="13"/><rect x="145" y="73" width="26" height="110" rx="13"/><rect x="185" y="103" width="26" height="50" rx="13"/></svg></span>
+    <h2 id="helpTitle" data-t="help.title"></h2>
+    <button class="btn btn-ghost btn-sm" type="button" id="helpNew" data-t="help.newChat"></button>
+    <button class="help-x" type="button" id="helpClose" data-t-aria="common.close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </header>
+  <div class="help-feed" id="helpFeed" aria-live="polite"></div>
+  <form class="help-composer" id="helpComposer">
+    <textarea id="helpInput" rows="1" data-t-aria="help.inputLabel" data-t-ph="help.placeholder"></textarea>
+    <button class="help-send" type="submit" id="helpSend" data-t-aria="help.send" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2-7z"/></svg></button>
+  </form>
+  <p class="help-foot"><span class="help-quota" id="helpQuota"></span><span class="help-count" id="helpCount"></span></p>
+</section>
 <script src="/static/js/evaluate_client.js"></script>
 <script src="/static/js/script_check.js"></script>
 <script src="/static/js/otp_utils.js"></script>

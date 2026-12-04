@@ -9,6 +9,7 @@ from src.app.db.models import (
     NewScheduleEvent,
     NewScript,
     NewSession,
+    NewWeeklyReport,
     ProfilePatch,
     ProfileRow,
     ProfileUpsert,
@@ -22,7 +23,10 @@ from src.app.db.models import (
     ScriptRow,
     ScriptSummary,
     SessionRow,
+    SessionStatsRow,
     SessionSummary,
+    WeeklyCandidate,
+    WeeklyReportRow,
 )
 
 
@@ -83,6 +87,12 @@ class SessionRepo(Protocol):
 
     def list_score_history(self, user_id: UUID, limit: int) -> list[ScorePoint]: ...
 
+    # Scored sessions (status "ok") created before `before`, newest first, at most limit
+    # (Weekly Report). Compacted sessions are included: they keep components and mistakes.
+    def list_scored_before(
+        self, user_id: UUID, before: datetime, limit: int
+    ) -> list[SessionStatsRow]: ...
+
     def list_full_beyond(self, user_id: UUID, keep: int) -> list[SessionRow]: ...
 
     def list_compact_beyond(self, user_id: UUID, keep: int) -> list[SessionRow]: ...
@@ -121,6 +131,10 @@ class RateLimitRepo(Protocol):
     # Seconds until the current window of (bucket, key) ends, from 1 to window_s; window_s when
     # nothing is known about the window. Read only: it never counts a hit.
     def retry_after_s(self, bucket: str, key: str, window_s: int) -> int: ...
+
+    # Hits counted in the current window of (bucket, key); 0 when there is none or it has ended.
+    # Read only: it never counts a hit.
+    def hits_in_window(self, bucket: str, key: str, window_s: int) -> int: ...
 
 
 # public.idempotency_keys on the core project (0015). A write sent again with the same key gets
@@ -207,6 +221,34 @@ class ScheduleRepo(Protocol):
 
     # Every event of the user (check-ins and reminders go with them), for deleting an account.
     def delete_user_schedule(self, user_id: UUID) -> int: ...
+
+
+# public.weekly_reports on the core project (ADR-023, 0016). The rules (which sessions, the numbers,
+# the text) live in src/app/weekly/; the repo only stores and reads. Rows with basis "none" are
+# kept for the job only: the reads below never return them.
+class WeeklyReportRepo(Protocol):
+    # Users whose last full local week has no row yet, oldest account first (the cron job).
+    def list_candidates(self, default_timezone: str, limit: int) -> list[WeeklyCandidate]: ...
+
+    # Insert one row; None when (user_id, week_start) is already stored (nothing changes).
+    def insert_report(self, user_id: UUID, data: NewWeeklyReport) -> WeeklyReportRow | None: ...
+
+    def get_latest(self, user_id: UUID) -> WeeklyReportRow | None: ...
+
+    def get_report(self, user_id: UUID, week_start: date) -> WeeklyReportRow | None: ...
+
+    # Newest first, week_start < before (all weeks when before is None), at most limit.
+    def list_reports(
+        self, user_id: UUID, before: date | None, limit: int
+    ) -> list[WeeklyReportRow]: ...
+
+    def set_emailed(self, user_id: UUID, week_start: date, emailed_at: datetime) -> None: ...
+
+    # Every row with week_start < keep_from (also basis "none"). Returns how many were deleted.
+    def delete_before(self, user_id: UUID, keep_from: date) -> int: ...
+
+    # Every row of the user, for deleting an account.
+    def delete_user_reports(self, user_id: UUID) -> int: ...
 
 
 class AudioStore(Protocol):

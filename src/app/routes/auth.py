@@ -673,6 +673,12 @@ async def delete_account(
     except StorageError:
         logger.warning("Delete account: account deleted, schedule cleanup failed")
     try:
+        # Supabase: auth.users deletion cascades through weekly_reports (0016); memory repos
+        # need this explicit cleanup.
+        await run_in_threadpool(repos.weekly.delete_user_reports, user.id)
+    except StorageError:
+        logger.warning("Delete account: account deleted, weekly report cleanup failed")
+    try:
         # Supabase: the cascade already removed the rows, so this is a no-op. In-memory
         # accounts and repositories are not linked, so the rows are removed here.
         await run_in_threadpool(repos.profiles.delete_profile, user.id)

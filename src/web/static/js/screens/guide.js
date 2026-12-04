@@ -7,6 +7,7 @@ import { T } from '../i18n.js';
 import { RENDER, S } from '../state.js';
 import { initFeedbackForms, openReport as openFeedbackModal, showGuideContext } from '../modals/feedback_form.js';
 import { endLeaving, go } from '../nav.js';
+import { weeklyCardHtml } from './weekly_card.js';
 import { $, $$ } from '../utils.js';
 
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -36,7 +37,7 @@ function capture() {
    plays in a loop: { at: selector in the copy, tap: bool, run(root): change shown after the tap, wait } */
 const W = 1040;   // width the copies are laid out at, then scaled to the stage
 /* narrower layout width for small parts, so they are not drawn tiny */
-const WIDTHS = { 'Your next step': 1040, 'Today\'s practice': 860, 'See a chart as a table': 680, 'Chat with the assistant': 780, 'Topic and length': 860, 'Use your own material': 860,
+const WIDTHS = { 'Your next step': 1040, 'Today\'s practice': 860, 'Your weekly report': 1000, 'All your charts': 680, 'Chat with the assistant': 780, 'Topic and length': 860, 'Use your own material': 860,
   'Saved scripts': 600, 'Read with the highlight': 820, 'Record your voice': 640, 'Or upload a file': 640, 'Scoring takes a few seconds': 640, 'See every word': 760,
   'Plan a session': 600, 'Your week': 1000, 'One day at a time': 640, 'Check in and practice': 860, 'Open your account': 560, 'Settings': 560, 'Report a problem': 1000,
   'Your script is ready': 780, 'Read and edit': 900, 'Not quite right? Regenerate': 860, 'Pick a reading speed': 640, 'Practice one word': 520,
@@ -44,6 +45,21 @@ const WIDTHS = { 'Your next step': 1040, 'Today\'s practice': 860, 'See a chart 
 const wrap = (cls, ...kids) => { const d = document.createElement('div'); d.className = cls; kids.filter(Boolean).forEach(k => d.append(k)); return d; };
 const screen = (id, ...kids) => { const d = wrap('screen active', ...kids); d.id = id; return d; };
 const pick = (root, sel) => root.querySelector(sel);
+/* Sample Weekly Report for the Home slide, drawn by the real Weekly Card code (weekly_card.js) */
+const SAMPLE_WEEKLY = {
+  week_start: '2026-11-23', week_end: '2026-11-29', basis: 'last_week',
+  stats: { sessions: 4, scores: { overall: 78.4 }, change: { overall: 3.2 },
+    practice_next: [{ id: 'missed_words', action: 'open_latest_report' }, { id: 'slow_down', action: 'open_practice' }] },
+  narrative: {
+    summary: 'You practiced 4 times last week, 26 minutes in total, and your average score went up.',
+    went_well: 'Accuracy improved the most, up 5 points to 91.',
+    needs_work: 'Fluency and pacing needs the most work at 66.',
+    practice_next: [{ id: 'missed_words', text: 'Practise habitat, species and migration in Word Coach.' },
+      { id: 'slow_down', text: 'Slow down a little: you read at 168 words per minute, above the 130 to 160 target.' }]
+  },
+  plan: { timezone: 'UTC', items: ['2030-01-07', '2030-01-09', '2030-01-11'].map(date => ({ date, time: '20:00', duration_min: 10, category: 'any' })) }
+};
+const weeklySample = () => html('<section class="panel weekly-card" id="weeklyCard">' + weeklyCardHtml(SAMPLE_WEEKLY, { static: true }) + '</section>');
 /* Home Hero: a picture of the real one (its page-wide glow cannot be copied), with a clear spot over each
    button for the finger. The picture and the spots come from scripts/capture_guide_snapshots.mjs. */
 function heroPicture() {
@@ -106,10 +122,10 @@ const FEATURES = [
     { title: 'Today\'s practice', text: 'Sessions planned in Schedule for today show here, with a countdown.',
       build: r => r.append(screen('screenHome', SNAP.today)),
       steps: [{ at: '.sch-today', wait: 1800 }, { at: '.sch-today .btn, .sch-today button', tap: true, wait: 1500 }] },
-    { title: 'Progress over time', text: 'Your latest score, the change since your last sessions, and your score on every day.',
-      build: r => r.append(screen('screenHome', wrap('home-data', wrap('home-progress g-two', SNAP.latest, SNAP.scoreBox)))),
-      steps: [{ at: '.bigscore', wait: 1300 }, { at: '.pill', wait: 1300 }, { at: '.chartbox svg', wait: 1600 }] },
-    { title: 'See a chart as a table', text: 'Every chart can open as a plain table with the exact numbers.',
+    { title: 'Your weekly report', text: 'Every Monday a short report of last week: what went well, what to practise next and a plan you can add to Schedule.',
+      build: r => r.append(screen('screenHome', wrap('home-data', wrap('home-progress', SNAP.latest, weeklySample())))),
+      steps: [{ at: '.bigscore', wait: 1100 }, { at: '.wk-score', wait: 1300 }, { at: '.wk-next .btn', tap: true, wait: 1300 }, { at: '.wk-add', tap: true, wait: 1500 }] },
+    { title: 'All your charts', text: 'View charts, next to History, opens every chart. Each one can also show its numbers as a plain table.',
       build: r => r.append(screen('screenHome', wrap('home-data', wrap('chart-grid g-one', SNAP.wpmBox)))),
       reset: r => { const d = pick(r, 'details'); if (d) d.open = false; },
       steps: [{ at: 'details summary', tap: true, run: r => { pick(r, 'details').open = true; }, wait: 2200 }, { at: 'details summary', tap: true, run: r => { pick(r, 'details').open = false; }, wait: 900 }] },

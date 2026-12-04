@@ -1,4 +1,6 @@
 import { stashCheckinLink } from './schedule/schedule_link.js';
+import { stashWeeklyLink } from './weekly_link.js';
+import { setupWeekly } from './screens/weekly_card.js';
 import './state.js';
 import './i18n.js';
 import './data.js';
@@ -49,6 +51,7 @@ import { watchLineNumbers } from './line_numbers.js';
 import { closeUserMenu, onUserButtonClick, setupUserMenuHover } from './top_bar.js';
 import { setupNavDrawer } from './nav_drawer.js';
 import { setupMobileUi } from './mobile_ui.js';
+import { setupHelpPanel } from './help_panel.js';
 import { FOCUSABLE, closeModal, focusHeading, openModal, setupPwEyes, setupSelects, toast, usable, withBusy } from './ui.js';
 import { $, $$, clearErr, esc, showErr } from './utils.js';
 
@@ -65,6 +68,10 @@ export function loadConfig() {
     CONFIG.COACH = { maxFocus: (c.coach || {}).max_focus_items ?? CONFIG.COACH.maxFocus };
     const fb = c.feedback || {};
     CONFIG.FEEDBACK = { minChars: fb.message_min_chars ?? CONFIG.FEEDBACK.minChars, maxChars: fb.message_max_chars ?? CONFIG.FEEDBACK.maxChars, sendsPerHour: fb.sends_per_hour ?? CONFIG.FEEDBACK.sendsPerHour, cooldownS: fb.send_cooldown_s ?? CONFIG.FEEDBACK.cooldownS, timeoutMs: fb.send_timeout_ms ?? CONFIG.FEEDBACK.timeoutMs };
+    const hp = c.help || {};
+    CONFIG.HELP = { perDay: hp.messages_per_day ?? CONFIG.HELP.perDay, perMinute: hp.messages_per_minute ?? CONFIG.HELP.perMinute, maxChars: hp.message_max_chars ?? CONFIG.HELP.maxChars, historyTurns: hp.history_turns ?? CONFIG.HELP.historyTurns, historyMaxChars: hp.history_message_max_chars ?? CONFIG.HELP.historyMaxChars };
+    const wk = c.weekly_report || {};
+    CONFIG.WEEKLY = { minLastWeek: wk.min_sessions_last_week ?? CONFIG.WEEKLY.minLastWeek, maxRecent: wk.max_recent_sessions ?? CONFIG.WEEKLY.maxRecent, maxPracticeNext: wk.max_practice_next ?? CONFIG.WEEKLY.maxPracticeNext, planMax: wk.plan_max_sessions ?? CONFIG.WEEKLY.planMax, keepWeeks: wk.keep_weeks ?? CONFIG.WEEKLY.keepWeeks, pageSize: wk.page_size ?? CONFIG.WEEKLY.pageSize };
     CONFIG.APP = { version: c.app_version ?? CONFIG.APP.version, env: c.app_env ?? CONFIG.APP.env };
     const retry = c.retry || {};
     CONFIG.RETRY = { minRatio: retry.sentence_min_error_ratio ?? CONFIG.RETRY.minRatio, wordMax: retry.word_max_seconds ?? CONFIG.RETRY.wordMax, sentenceMax: retry.sentence_max_seconds ?? CONFIG.RETRY.sentenceMax, clipPad: retry.clip_pad_s ?? CONFIG.RETRY.clipPad };
@@ -205,6 +212,7 @@ export function init() {
   setupUserMenuHover();
   setupNavDrawer();
   setupMobileUi();
+  setupHelpPanel();
   $('#userBtn').onclick = onUserButtonClick;
   $('#userMenu').addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
@@ -361,6 +369,7 @@ export function init() {
   };
   $('#mcDeny').onclick = () => { S.afterConsent = null; closeModal('consentModal'); toast(T('consent.toastDenied')); };
   setupSettings();
+  setupWeekly();
 
   window.addEventListener('resize', () => { syncHeader(); syncStage(); moveNavPill(false); moveSegPills(false); moveSegPills(false, $('#lAuth')); });
   window.addEventListener('scroll', () => { syncHero(); kickFollow(); }, { passive: true });
@@ -371,6 +380,7 @@ export function init() {
   dropOldStoredTokens();
   showAppLoader(true);
   try { stashCheckinLink(window.location, window.history, window.sessionStorage); } catch (_) {}
+  try { stashWeeklyLink(window.location, window.history, window.sessionStorage); } catch (_) {}
   refreshAuth().then(ok => { if (ok) startSession(false); else showAppLoader(false); }, () => showAppLoader(false));
 }
 if (!globalThis.__PSA_SKIP_BOOT__) loadConfig().then(init);

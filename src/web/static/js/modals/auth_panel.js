@@ -1,4 +1,6 @@
 import { takeCheckinLink } from '../schedule/schedule_link.js';
+import { takeWeeklyLink } from '../weekly_link.js';
+import { applyWeekly, loadWeekly, openWeeklyLink, syncTimezone } from '../screens/weekly_card.js';
 import { openScheduleLink } from '../screens/schedule.js';
 import { AUTH_ERR, EMAIL_RE, MIN_PASSWORD, api, readJson, storeAuth } from '../api.js';
 import { T } from '../i18n.js';
@@ -127,6 +129,7 @@ export function applyProfile(p) {
   if (S.user && S.user.id === p.id) Object.assign(S.user, user); else S.user = user;
   S.profile = { displayName: p.display_name || null, gender: p.gender || null, age: p.age != null ? p.age : null, accent: p.target_accent };
   S.profile.emailReminders = p.preferences?.email_reminders !== false;
+  S.profile.emailWeekly = p.preferences?.email_weekly_report === true;
   S.profile.version = Number.isInteger(p.version) ? p.version : 1;   // sent back in If-Match (profile_modal.js)
   S.consent = !!p.consent_recording;
   S.avatar = p.avatar_url || null;
@@ -183,14 +186,15 @@ function startFromServer(fresh) {
     }
     applyProfile(j);
     localCache.savePart(S.user.id, 'profile', j);
-    S.sessions = []; S.baseline = null; S.baselineLoaded = false; S.savedScripts = null;
+    syncTimezone(j);
+    S.sessions = []; S.baseline = null; S.baselineLoaded = false; S.savedScripts = null; S.weekly = null;
     S.screen = null;   // no screen is drawn by the first history page; enterApp draws Home once it is in
     const user = S.user;
     // Wait for pending outbox writes (capped) so deletes/patches settle before initial GETs overwrite them.
     const baselineDone = loadBaseline(false);
     return capped(resumeWrites(), 3000).then(() => {
       if (S.user !== user) { showAppLoader(false); return; }
-      loadSavedScripts();
+      loadSavedScripts(); loadWeekly();
       return Promise.all([capped(loadHistory(), 10000), fontsReady()]).then(() => {
         if (S.user !== user) { showAppLoader(false); return; }
         showApp(fresh, user, baselineDone);
@@ -206,12 +210,14 @@ function startFromCache(c) {
   if ('baseline' in c) applyBaseline(c.baseline);
   S.savedScripts = null;
   if (c.scripts) applySavedScripts(c.scripts);
+  S.weekly = null;
+  if ('weekly' in c) applyWeekly(c.weekly);
   S.screen = null;
   const user = S.user;
   const baselineDone = loadBaseline(false);
   capped(resumeWrites(), 3000).then(() => {
     if (S.user !== user) return;
-    loadSavedScripts(); loadHistory(); refreshProfile(user);
+    loadSavedScripts(); loadHistory(); refreshProfile(user); loadWeekly();
   });
   return fontsReady().then(() => {
     if (S.user !== user) { showAppLoader(false); return; }
@@ -224,6 +230,7 @@ function refreshProfile(user) {
     if (!ok || S.user !== user || !j || j.id !== user.id) return;   // 401 already logged out
     applyProfile(j);
     localCache.savePart(j.id, 'profile', j);
+    syncTimezone(j);
     renderAccount(); syncHeader();
     if (S.screen && RENDER[S.screen]) RENDER[S.screen]();
   }).catch(() => {});
@@ -244,8 +251,8 @@ function showApp(fresh, user, baselineDone) {
     if (S.screen === 'home') heroLightsOn();
     if (fresh) toast(T('auth.okLogin'));
     const followLink = () => {
-      let link; try { link = takeCheckinLink(window.sessionStorage); } catch (_) {}
-      if (link) openScheduleLink(link); else offerPendingRecording();
+      let link, weekly; try { link = takeCheckinLink(window.sessionStorage); weekly = takeWeeklyLink(window.sessionStorage); } catch (_) {}
+      if (link) openScheduleLink(link); else if (weekly) openWeeklyLink(weekly.week); else offerPendingRecording();
     };
     // The gate needs to know whether a baseline exists, so a check-in link waits for that too.
     baselineDone.then(needGate => {

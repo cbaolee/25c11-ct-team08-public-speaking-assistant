@@ -1,6 +1,6 @@
 # Email templates
 
-The two emails Supabase Auth sends for this app, and the Schedule reminder that the app sends itself. The two Auth emails show a 6-digit code that the user types into the app; neither has a link. Supabase can only use them when the project has its own SMTP server (see [architecture.md, 11.3 Email](../../architecture.md#113-email)).
+The two emails Supabase Auth sends for this app, and the two emails the app sends itself (the Schedule reminder and the Weekly Report Email). The two Auth emails show a 6-digit code that the user types into the app; neither has a link. Supabase can only use them when the project has its own SMTP server (see [architecture.md, 11.3 Email](../../architecture.md#113-email)).
 
 | File | Supabase template | Subject |
 | --- | --- | --- |
@@ -52,3 +52,9 @@ The emails follow the app's look (tokens in `src/web/static/css/base.css`):
 | `Practice today (all day)` | all-day session, any length |
 
 Times are in the event's own time zone. Placeholders: `$greeting`, `$heading`, `$preheader`, `$when`, `$length`, `$category`, `$script`, `$note_row` (HTML) / `$note_line` (text), `$button`. The mailer escapes the display name, note and script title before they go into the HTML part. The **Open practice** button links to `{APP_URL}/?checkin=<event id>@<YYYY-MM-DD>`, which opens that day in Schedule after log in; without `APP_URL` there is no button. Same design rules as above; the session details sit in the soft blue panel.
+
+## Weekly Report Email (sent by the app)
+
+`weekly_report.html` and `weekly_report.txt` are also filled by `src/app/schedule/mailer.py` (`send_weekly_report`) and sent through the same SMTP settings. The cron job of the Weekly Report sends it once, when the report of a week is stored, and only to users who turned on **Weekly report email** in Settings (`preferences.email_weekly_report`, off by default).
+
+Subject: `Your weekly practice report`. Placeholders: `$greeting`, `$heading`, `$preheader`, `$period`, `$score`, `$went_well`, `$needs_work_row` (HTML) / `$needs_work_line` (text), `$practice_block` (HTML) / `$practice_lines` (text), `$button`. Every text is escaped before it goes into the HTML part. The **Open report** button links to `{APP_URL}/?weekly=<week start>`, which opens that report on Home after log in; without `APP_URL` there is no button.

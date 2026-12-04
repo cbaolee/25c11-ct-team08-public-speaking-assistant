@@ -7,43 +7,15 @@ import { $, $$, esc } from './utils.js';
 
 /* ---------- phone-only behaviour (720px and below) ----------
    Everything here checks isPhone() first, so wider screens keep their own layout and behaviour.
-   1. Home: the Pace, pitch and clarity charts fold away behind a chevron (Details Fold), folded at first.
-   2. Report: View details opens the Detail Page (slides in from the right) instead of Component Detail.
-   3. Script Studio: tapping empty space in the Chat Feed makes the Composer small again; Category and
+   1. Report: View details opens the Detail Page (slides in from the right) instead of Component Detail.
+   2. Script Studio: tapping empty space in the Chat Feed makes the Composer small again; Category and
       Duration lists are as wide as their longest choice.
-   4. Text boxes stay visible above the on-screen keyboard (--kb is the keyboard height). */
+   3. Text boxes stay visible above the on-screen keyboard (--kb is the keyboard height). */
 export const PHONE_QUERY = '(max-width: 720px)';
 export const isPhone = () => matchMedia(PHONE_QUERY).matches;
 const calmMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* ---- 1. Details Fold on Home ---- */
-function setDetailsOpen(open) {
-  const grid = $('#homeDetails'), btn = $('#detailsFold');
-  if (!grid || !btn) return;
-  btn.setAttribute('aria-expanded', String(open));
-  btn.setAttribute('aria-label', T(open ? 'home.detailsHide' : 'home.detailsShow'));
-  if (!isPhone()) { grid.classList.remove('folded'); grid.style.maxHeight = ''; return; }
-  // The charts keep their width while folded (max-height, not display: none), so they are drawn at the right size
-  if (open) {
-    grid.classList.remove('folded');
-    grid.style.maxHeight = grid.scrollHeight + 'px';
-    clearTimeout(grid._foldT);
-    grid._foldT = setTimeout(() => { grid.style.maxHeight = 'none'; }, calmMotion() ? 0 : 420);
-  } else {
-    grid.style.maxHeight = grid.scrollHeight + 'px'; void grid.offsetHeight;
-    grid.classList.add('folded');
-    grid.style.maxHeight = '0px';
-  }
-}
-function setupDetailsFold() {
-  const btn = $('#detailsFold');
-  if (!btn) return;
-  btn.addEventListener('click', () => setDetailsOpen(btn.getAttribute('aria-expanded') !== 'true'));
-  setDetailsOpen(false);
-  matchMedia(PHONE_QUERY).addEventListener('change', () => setDetailsOpen(false));
-}
-
-/* ---- 2. Detail Page on the Report ---- */
+/* ---- 1. Detail Page on the Report ---- */
 const DETAIL_SLIDE_MS = 320;
 function detailSections(s) {
   const sc = s.sc;
@@ -138,7 +110,7 @@ function setupDetailPage() {
     .observe($('#screenReport'), { attributes: true, attributeFilter: ['class'] });
 }
 
-/* ---- 3. Script Studio ---- */
+/* ---- 2. Script Studio ---- */
 function fitStudioSelects() {
   if (!isPhone()) { $$('#screenScriptStudio .composer .csel-btn').forEach(b => { b.style.width = ''; }); return; }
   ['#composerTopic', '#composerDuration'].forEach(sel => {
@@ -169,7 +141,7 @@ function setupStudio() {
   if (document.fonts) document.fonts.ready.then(fitStudioSelects);
 }
 
-/* ---- 4. On-screen keyboard ---- */
+/* ---- 3. On-screen keyboard ---- */
 const TYPED = 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]), textarea, [contenteditable="true"]';
 function keepFieldVisible() {
   const el = document.activeElement;
@@ -194,7 +166,7 @@ function setupKeyboard() {
   sync();
 }
 
-/* ---- 5. Practice › Mine: the fold arrow sits in the "x / 10 saved" row; picking or editing a script folds the list ---- */
+/* ---- 4. Practice › Mine: the fold arrow sits in the "x / 10 saved" row; picking or editing a script folds the list ---- */
 function placeMineFold() {
   const fold = $('#mineFold'), left = $('#pStep1Go .use-left'), side = $('.mine-side');
   if (!fold || !left || !side) return;
@@ -213,7 +185,7 @@ function setupMineFold() {
   });
 }
 
-/* ---- 6. Floating controls (Rec Float, Eval Dock): drag with a finger, let go and they move to the nearest screen edge ---- */
+/* ---- 5. Floating controls (Rec Float, Eval Dock): drag with a finger, let go and they move to the nearest screen edge ---- */
 const EDGE_GAP = 10, DRAG_START_PX = 6, TUCK_PX = 14;   // TUCK_PX: a finger this close to a side edge tucks the Eval Dock away
 function clampToScreen(el, x, y) {
   const top = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hh')) || 61) + EDGE_GAP;
@@ -340,7 +312,6 @@ function setupEvalDock() {
 }
 
 export function setupMobileUi() {
-  setupDetailsFold();
   setupDetailPage();
   setupStudio();
   setupKeyboard();

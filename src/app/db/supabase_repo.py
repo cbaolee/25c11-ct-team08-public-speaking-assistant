@@ -18,6 +18,7 @@ from supabase import Client
 from src.app.config import max_list_page_size
 from src.app.db.models import (
     SESSION_METRIC_PATHS,
+    SESSION_STATS_COLUMNS,
     BaselineRow,
     ConflictError,
     IdempotencyRecord,
@@ -25,6 +26,7 @@ from src.app.db.models import (
     NewScheduleEvent,
     NewScript,
     NewSession,
+    NewWeeklyReport,
     ProfilePatch,
     ProfileRow,
     ProfileUpsert,
@@ -40,8 +42,11 @@ from src.app.db.models import (
     ScriptRow,
     ScriptSummary,
     SessionRow,
+    SessionStatsRow,
     SessionSummary,
     StorageError,
+    WeeklyCandidate,
+    WeeklyReportRow,
     build_avatar_path,
     build_object_path,
     decode_cursor,
@@ -357,6 +362,22 @@ class SupabaseSessionRepo:
             for row in rows
         ]
 
+    def list_scored_before(
+        self, user_id: UUID, before: datetime, limit: int
+    ) -> list[SessionStatsRow]:
+        _validate_limit(limit)
+        resp = _execute(
+            self._table()
+            .select(SESSION_STATS_COLUMNS)
+            .eq("user_id", str(user_id))
+            .eq("status", "ok")
+            .lt("created_at", before.isoformat())
+            .order("created_at", desc=True)
+            .order("id", desc=True)
+            .limit(limit)
+        )
+        return [SessionStatsRow.model_validate(row) for row in resp.data]
+
     def list_full_beyond(self, user_id: UUID, keep: int) -> list[SessionRow]:
         if keep < 0:
             raise ValueError("keep must be non-negative")
@@ -457,6 +478,20 @@ class SupabaseRateLimitRepo:
         left_s = math.ceil(window_s - elapsed_s) + 1
         return min(max(left_s, 1), window_s)
 
+    def hits_in_window(self, bucket: str, key: str, window_s: int) -> int:
+        query = self._client.table("auth_rate_limits").select("window_start,hits")
+        row = _first(_execute(query.eq("bucket", bucket).eq("key", key).limit(1)).data)
+        try:
+            start = datetime.fromisoformat(row["window_start"])
+            hits = int(row["hits"])
+        except (KeyError, TypeError, ValueError):  # no row, no field or not a number
+            return 0
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=UTC)
+        if (self._now() - start).total_seconds() >= window_s:
+            return 0
+        return max(hits, 0)
+
 
 SCHEDULE_PAGE = 1000  # PostgREST returns at most this many rows per call by default
 SCHEDULE_REMINDER_COLUMNS = (
@@ -502,6 +537,71 @@ class SupabaseIdempotencyRepo:
             .eq("key", key)
             .eq("status", "pending")
         )
+
+
+class SupabaseWeeklyReportRepo:
+    """public.weekly_reports on the core project (db/migration_main/0016_weekly_reports.sql)."""
+
+    def __init__(self, client: Client) -> None:
+        self._client = client
+
+    def _table(self):
+        return self._client.table("weekly_reports")
+
+    def _shown(self, user_id: UUID):
+        return self._table().select("*").eq("user_id", str(user_id)).neq("basis", "none")
+
+    def list_candidates(self, default_timezone: str, limit: int) -> list[WeeklyCandidate]:
+        params = {"p_default_tz": default_timezone, "p_limit": limit}
+        data = _execute(self._client.rpc("weekly_report_candidates", params)).data or []
+        return [WeeklyCandidate.model_validate(row) for row in data]
+
+    def insert_report(self, user_id: UUID, data: NewWeeklyReport) -> WeeklyReportRow | None:
+        values = {**data.model_dump(mode="json"), "user_id": str(user_id)}
+        query = self._table().upsert(
+            values, on_conflict="user_id,week_start", ignore_duplicates=True
+        )
+        row = _first(_execute(query).data)
+        return WeeklyReportRow.model_validate(row) if row else None
+
+    def get_latest(self, user_id: UUID) -> WeeklyReportRow | None:
+        query = self._shown(user_id).order("week_start", desc=True).limit(1)
+        row = _first(_execute(query).data)
+        return WeeklyReportRow.model_validate(row) if row else None
+
+    def get_report(self, user_id: UUID, week_start: date) -> WeeklyReportRow | None:
+        query = self._shown(user_id).eq("week_start", week_start.isoformat()).limit(1)
+        row = _first(_execute(query).data)
+        return WeeklyReportRow.model_validate(row) if row else None
+
+    def list_reports(self, user_id: UUID, before: date | None, limit: int) -> list[WeeklyReportRow]:
+        _validate_limit(limit)
+        query = self._shown(user_id)
+        if before is not None:
+            query = query.lt("week_start", before.isoformat())
+        query = query.order("week_start", desc=True).limit(limit)
+        return [WeeklyReportRow.model_validate(row) for row in _execute(query).data]
+
+    def set_emailed(self, user_id: UUID, week_start: date, emailed_at: datetime) -> None:
+        _execute(
+            self._table()
+            .update({"emailed_at": emailed_at.isoformat()})
+            .eq("user_id", str(user_id))
+            .eq("week_start", week_start.isoformat())
+        )
+
+    def delete_before(self, user_id: UUID, keep_from: date) -> int:
+        resp = _execute(
+            self._table()
+            .delete()
+            .eq("user_id", str(user_id))
+            .lt("week_start", keep_from.isoformat())
+        )
+        return len(resp.data or [])
+
+    def delete_user_reports(self, user_id: UUID) -> int:
+        resp = _execute(self._table().delete().eq("user_id", str(user_id)))
+        return len(resp.data or [])
 
 
 class SupabaseScheduleRepo:

@@ -51,7 +51,7 @@ export const TEXT = {
     ctaFirst: 'Start your first practice', ctaFocus: 'Practice', ctaScript: 'Create a script',
     more: 'Your progress and history', moreNew: 'Your progress will appear below',
     later: 'Your charts and practice history will appear here after your first practice.',
-    progressTitle: 'Your progress', detailsTitle: 'Pace, pitch and clarity', detailsShow: 'Show the charts', detailsHide: 'Hide the charts',
+    progressTitle: 'Your progress', viewCharts: 'View charts', chartsTitle: 'Your charts',
     cScore: 'Score over time', cActivity: 'Practice minutes (last 14 days)', cWpm: 'Speaking pace (WPM)', cPitch: 'Pitch range (semitones)', cClarity: 'Clarity score',
     capScore: 'Latest {v}. Range {lo} to {hi}.', capActivity: 'Practiced on {days} of the last {n} days. Current streak: {streak}.',
     capWpm: 'Latest {v} WPM. Target 130 to 160.', capPitch: 'Latest {v} st. Below 4 st sounds monotone.', capClarity: 'Latest {v}. Based on what the recogniser heard, not a pronunciation grade.',
@@ -61,6 +61,20 @@ export const TEXT = {
     openReport: 'Open latest report',
     emptyT: 'No practice sessions yet', emptyD: 'Your score, pace and pitch charts will appear here after your first practice.',
     streakNone: 'none', streakDays: '{n} days', streakDay: '1 day'
+  },
+
+  weekly: {
+    title: 'Weekly report', past: 'Past reports', pastTitle: 'Past weekly reports', pastNone: 'No earlier reports yet.', more: 'Show older reports',
+    periodWeek: '{from} – {to} · last week', periodRecent: 'Based on your last {n} sessions, up to {to}', periodRecentOne: 'Based on your last session, up to {to}',
+    average: 'average score', change: '{d} since the last report', flat: 'Same as the last report',
+    barsTitle: 'Scores by part', barsNow: 'This report', barsPrev: 'Last report', barsPrevAria: 'last report {v}',
+    wentWell: 'Went well:', needsWork: 'Needs work:', practiceNext: 'Practice next',
+    planTitle: 'Plan for this week', planLine: '{n} sessions at {time}, {len} min each', planNone: 'No free day left this week: your Schedule is full.',
+    planOver: 'These days have passed.', add: 'Add to Schedule', added: 'Added to your Schedule.',
+    addedOne: '1 session added to your Schedule.', addedMany: '{n} sessions added to your Schedule.',
+    addErr: 'Some sessions could not be added. Try again.', addLimit: 'Your Schedule is full, so some sessions were not added.',
+    empty: 'Your first weekly report comes on Monday, after a week with practice.',
+    loadErr: 'The weekly report could not be loaded.', linkGone: 'That weekly report is no longer available.'
   },
 
   script: {
@@ -382,7 +396,8 @@ export const TEXT = {
     micGone: 'The chosen microphone was not found. Using the default microphone.',
     test: 'Test microphone', testing: 'Say a few words...', testOk: 'The microphone is working.', ok: 'Audio settings saved.'
   },
-  settings: { emailReminders: 'Email reminders', emailRemindersHelp: 'One email 30 minutes before each scheduled session (08:00 for all-day sessions).', saveError: 'Could not save this setting. Try again.', title: 'Settings', back: 'Back', permissions: 'Permissions', audio: 'Audio', speed: 'Reading speed', password: 'Change password', delete: 'Delete account' },
+  settings: { emailReminders: 'Email reminders', emailRemindersHelp: 'One email 30 minutes before each scheduled session (08:00 for all-day sessions).',
+    emailWeekly: 'Weekly report email', emailWeeklyHelp: 'Your weekly report by email every Monday. Off unless you turn it on.', saveError: 'Could not save this setting. Try again.', title: 'Settings', back: 'Back', permissions: 'Permissions', audio: 'Audio', speed: 'Reading speed', password: 'Change password', delete: 'Delete account' },
   del: {
     title: 'Delete account', sub: 'This permanently deletes your account with all your recordings, your baseline, your scripts and your practice history. It cannot be undone.',
     password: 'Enter your current password to confirm', agree: 'Agree',
@@ -492,6 +507,24 @@ export const TEXT = {
   feedback: {
     title: 'Report a problem', modalNote: 'Tell us what went wrong. The team gets your message right away.',
     label: 'Your message', guidePlaceholder: 'What happened, or what would make the app better?', modalPlaceholder: 'What happened? What did you expect to happen?',
+    askBtn: 'Ask the assistant',
+    ask: {
+      app: { note: 'Not sure how to use something?', q: 'What can I do with this app?' },
+      script: { note: "Don't know how to make a script?", q: 'How do I make a script?' },
+      scripts: { note: 'Not sure how to open, edit or save your scripts?', q: 'How do I edit or save my scripts?' },
+      pick: { note: 'Not sure which text to practice with?', q: 'How do I choose a text to practice?' },
+      record: { note: "Don't know how to record or upload your voice?", q: 'How do I record my speech?' },
+      practice: { note: "Don't know how to practice?", q: 'How do I practice?' },
+      report: { note: 'Not sure how to read your report?', q: 'How do I read my report?' },
+      score: { note: 'Not sure how this score is counted?', q: 'How is my score calculated?' },
+      checkin: { note: "Don't know how to check in to a session?", q: 'How do I check in to a planned session?' },
+      plan: { note: "Don't know how to plan a practice session?", q: 'How do I plan a practice session?' },
+      schedule: { note: "Don't know how to use Schedule?", q: 'How do I plan a practice session?' },
+      history: { note: 'Not sure how to use your practice history?', q: 'How do I see my past sessions?' },
+      charts: { note: 'Not sure what these charts show?', q: 'What do the charts on Home show?' },
+      profile: { note: "Don't know how to change your profile or baseline?", q: 'How do I edit my profile?' },
+      settings: { note: "Don't know how to change a setting?", q: 'What can I change in Settings?' }
+    },
     sentWith: 'Sent with:', count: '{n} / {max}', send: 'Send', sendGuide: 'Send to the team', tryAgain: 'Try again',
     attachSession: 'Attach the ID of this practice session', attachScript: 'Attach the script name "{title}"',
     empty: 'Write a short message first.', tooLong: 'Your message is too long. Keep it under {max} characters.',
@@ -499,7 +532,23 @@ export const TEXT = {
     timeout: 'Sending took too long. Your message is still here.', failed: 'Could not send. Your message is still here.',
     sent: 'Thank you! The team has your message.', flag: 'Report a problem', flagWith: 'Report a problem with {name}', flagWindow: 'Report a problem with this window'
   },
-  chart: { table: 'View as table', time: 'Time', value: 'Value', type: 'Type', minutes: 'Minutes' }
+  chart: { table: 'View as table', time: 'Time', value: 'Value', type: 'Type', minutes: 'Minutes' },
+  help: {
+    open: 'Ask for help', title: 'Help', newChat: 'New chat', send: 'Send', inputLabel: 'Your question', placeholder: 'Ask how to use the app…',
+    hello: 'Hi! Ask me how to use this app, what your scores mean, or how your practice is going.',
+    starter1: 'How do I make a script?', starter2: 'How did I do last time?', starter3: 'How is my score calculated?',
+    quota: '{n} / {max} messages left today', count: '{n} / {max}', thinking: 'The assistant is writing',
+    tooFast: 'You are sending messages too fast. Try again in {n} s.', tooLong: 'Keep your question to {max} characters.',
+    error: 'Could not reach the assistant. Check your connection and try again.',
+    act: {
+      home: 'Open Home', history: 'Open History', latestReport: 'Open my latest report', weeklyReport: 'Open my weekly report', historyCharts: 'Open my charts', scriptStudio: 'Open Script Studio', practice: 'Open Practice',
+      schedule: 'Open Schedule', newEvent: 'Plan a session', profile: 'Open Profile', settings: 'Open Settings',
+      setPermissions: 'Open Permissions', setAudio: 'Open Audio settings', setSpeed: 'Open Reading speed', setPassword: 'Open Change password',
+      setDelete: 'Open Delete account', feedback: 'Report a problem', guideHome: 'Guide: Home', guideScript: 'Guide: Script',
+      guidePractice: 'Guide: Practice', guideSchedule: 'Guide: Schedule', guideProfile: 'Guide: Profile & Settings',
+      guideEvaluate: 'Guide: How we evaluate', guideFeedback: 'Guide: Feedback'
+    }
+  }
 };
 TEXT.schedule = {
   linkGone: 'This scheduled session is no longer available.',
