@@ -78,6 +78,7 @@ section_timeout_s = float(_script["section_timeout_s"])
 generation_job_deadline_s = float(_script["generation_job_deadline_s"])
 section_max_tokens_multiplier = float(_script["section_max_tokens_multiplier"])
 section_max_tokens_buffer = int(_script["section_max_tokens_buffer"])
+script_target_wpm = int(_script["script_target_wpm"])
 chat_turn_step_durations = {k: float(v) for k, v in _script["chat_turn_step_durations"].items()}
 generate_stage_durations = {k: float(v) for k, v in _script["generate_stage_durations"].items()}
 max_upload_bytes = _storage["max_upload_bytes"]

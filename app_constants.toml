@@ -53,6 +53,8 @@ stt_read_timeout_s = 120
 # The character cap stops a few huge "words".
 max_script_words = 4000
 max_script_chars = 40_000
+# Target speaking pace for multi-section free-topic script generation (words per minute)
+script_target_wpm = 140
 # Uploaded PDF limits: smallest and largest file in bytes (1 KB, 25 MB), most pages
 min_pdf_size_bytes = 1024
 max_pdf_size_bytes = 26_214_400

@@ -35,7 +35,7 @@ def _build_generator(
     return gen, completions
 
 
-@pytest.mark.parametrize("duration_min,expected_sections", [(5, 2), (10, 3), (15, 4), (20, 4)])
+@pytest.mark.parametrize("duration_min,expected_sections", [(5, 2), (10, 4), (15, 5), (20, 7)])
 def test_generate_free_topic_script_all_durations(
     duration_min: int, expected_sections: int
 ) -> None:
@@ -257,3 +257,91 @@ def test_generate_section_passes_max_tokens_timeout_and_enforces_deadline(
     assert exc_info.value.error_code == "generation_unavailable"
     assert exc_info.value.status_code == 503
     assert len(expired_calls.calls) == 0
+
+
+def test_generate_free_topic_script_deficit_carryover_continuity_and_topup() -> None:
+    # Section 1 returns 220 words (deficit 130 -> carried to Section 2), Section 2 returns 220w
+    # (total 440 < 580 -> triggers 1 top-up inserted before the closing paragraph).
+    sec1 = "In 2024, 42 cities added urban tree canopies. " + " ".join(["tree"] * 212)
+    sec2_closing = "FINAL_CLOSING_MARKER " + " ".join(["action"] * 219)
+    topup = "TOPUP_EXAMPLE_MARKER " + " ".join(["example"] * 179)
+    responses = [sec1, sec2_closing, topup]
+    idx = {"n": 0}
+
+    def _handler(**_: Any) -> Any:
+        text = responses[idx["n"]]
+        idx["n"] += 1
+        return _make_response({"paragraphs": [{"text": text, "source_chunk_ids": []}]})
+
+    gen, completions = _build_generator(_handler)
+    res = gen.generate_free_topic_script(topic="Urban Cooling", duration_min=5)
+
+    assert len(completions.calls) == 3  # 2 planned sections + 1 top-up
+    sys_s1 = completions.calls[0]["messages"][0]["content"]
+    assert "Average 12-17 words per sentence" in sys_s1
+    assert "Never use generic AI openings" in sys_s1
+
+    # Section 2 prompt includes deficit-boosted target (>350) + real continuity from section 1
+    sys_s2 = completions.calls[1]["messages"][0]["content"]
+    usr_s2 = completions.calls[1]["messages"][1]["content"]
+    assert "total at least 480 words" in sys_s2  # 350 + min(130, 140) = 480
+    assert "42 cities added urban tree canopies" in usr_s2
+
+    # Top-up was inserted BEFORE the final closing paragraph
+    assert res.script.index("TOPUP_EXAMPLE_MARKER") < res.script.index("FINAL_CLOSING_MARKER")
+    assert "word_count_adjusted" in res.flags
+    assert "word_count_out_of_range" not in res.flags
+
+
+def test_generate_free_topic_script_retries_banned_opening_once() -> None:
+    bad_open = "Imagine a world where transit runs smoothly. " + " ".join(["transit"] * 342)
+    good_open = "One in three commuters loses an hour daily. " + " ".join(["transit"] * 342)
+    sec2 = "Here is what works on busy lines. " + " ".join(["proof"] * 342)
+    queue = [bad_open, good_open, sec2]
+    idx = {"n": 0}
+
+    def _handler(**_: Any) -> Any:
+        text = queue[idx["n"]]
+        idx["n"] += 1
+        return _make_response({"paragraphs": [{"text": text, "source_chunk_ids": []}]})
+
+    gen, completions = _build_generator(_handler)
+    res = gen.generate_free_topic_script(topic="Public Transit", duration_min=5)
+    assert len(completions.calls) == 3  # section 1 retried once + section 2
+    assert res.script.startswith("One in three commuters")
+
+
+def test_generate_free_topic_script_scopes_chat_takeaways_and_preserves_example_leads() -> None:
+    p1 = "Take the town of Greensburg, Indiana. " + " ".join(["solar"] * 170)
+    p2 = "Batteries keep neighborhood lights running overnight. " + " ".join(["grid"] * 170)
+    sec2 = "Here is how other towns scale the model. " + " ".join(["scale"] * 340)
+    calls = [
+        _make_response(
+            {
+                "paragraphs": [
+                    {"text": p1, "source_chunk_ids": []},
+                    {"text": p2, "source_chunk_ids": []},
+                ]
+            }
+        ),
+        _make_response({"paragraphs": [{"text": sec2, "source_chunk_ids": []}]}),
+    ]
+    idx = {"n": 0}
+
+    def _handler(**_: Any) -> Any:
+        out = calls[idx["n"]]
+        idx["n"] += 1
+        return out
+
+    gen, completions = _build_generator(_handler)
+    gen.generate_free_topic_script(
+        topic="Solar Microgrids",
+        duration_min=5,
+        chat_context="Include one concrete example and end with one clear takeaway.",
+    )
+    sys_s1 = completions.calls[0]["messages"][0]["content"]
+    sys_s2 = completions.calls[1]["messages"][0]["content"]
+    usr_s2 = completions.calls[1]["messages"][1]["content"]
+    assert "do NOT write a closing summary, 'takeaway'" in sys_s1
+    assert "This is the FINAL section" in sys_s2
+    assert "Take the town of Greensburg, Indiana." in usr_s2
