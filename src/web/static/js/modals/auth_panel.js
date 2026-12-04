@@ -127,6 +127,7 @@ export function applyProfile(p) {
   if (S.user && S.user.id === p.id) Object.assign(S.user, user); else S.user = user;
   S.profile = { displayName: p.display_name || null, gender: p.gender || null, age: p.age != null ? p.age : null, accent: p.target_accent };
   S.profile.emailReminders = p.preferences?.email_reminders !== false;
+  S.profile.emailWeekly = p.preferences?.email_weekly_report === true;
   S.profile.version = Number.isInteger(p.version) ? p.version : 1;   // sent back in If-Match (profile_modal.js)
   S.consent = !!p.consent_recording;
   S.avatar = p.avatar_url || null;
