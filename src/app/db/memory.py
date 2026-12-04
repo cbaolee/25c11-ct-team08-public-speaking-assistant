@@ -457,6 +457,13 @@ class MemoryRateLimitRepo:
             left_s = math.ceil(window_s - (self._clock() - row[0]))
             return min(max(left_s, 1), window_s)
 
+    def hits_in_window(self, bucket: str, key: str, window_s: int) -> int:
+        with self._state.rate_limits_lock:
+            row = self._state.rate_limits.get((bucket, key))
+            if row is None or self._clock() - row[0] >= window_s:
+                return 0
+            return row[1]
+
     def reset(self) -> None:
         with self._state.rate_limits_lock:
             self._state.rate_limits.clear()

@@ -457,6 +457,20 @@ class SupabaseRateLimitRepo:
         left_s = math.ceil(window_s - elapsed_s) + 1
         return min(max(left_s, 1), window_s)
 
+    def hits_in_window(self, bucket: str, key: str, window_s: int) -> int:
+        query = self._client.table("auth_rate_limits").select("window_start,hits")
+        row = _first(_execute(query.eq("bucket", bucket).eq("key", key).limit(1)).data)
+        try:
+            start = datetime.fromisoformat(row["window_start"])
+            hits = int(row["hits"])
+        except (KeyError, TypeError, ValueError):  # no row, no field or not a number
+            return 0
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=UTC)
+        if (self._now() - start).total_seconds() >= window_s:
+            return 0
+        return max(hits, 0)
+
 
 SCHEDULE_PAGE = 1000  # PostgREST returns at most this many rows per call by default
 SCHEDULE_REMINDER_COLUMNS = (

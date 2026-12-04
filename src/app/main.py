@@ -86,6 +86,7 @@ from src.app.deps import (
     get_current_user,
     require_recording_consent,
 )
+from src.app.help import route as help_routes
 from src.app.help.kb import warm_help_index
 from src.app.key_pool import KeyPool
 from src.app.rate_limit import SlidingWindowLimiter
@@ -261,6 +262,7 @@ app.mount("/static", RevalidatedStaticFiles(directory=WEB_DIR / "static"), name=
 templates = Jinja2Templates(directory=WEB_DIR / "templates")
 app.include_router(auth_routes.router)
 app.include_router(feedback_routes.router)
+app.include_router(help_routes.router)
 app.include_router(profile_routes.router)
 app.include_router(schedule_routes.router)
 app.include_router(schedule_routes.cron_router)

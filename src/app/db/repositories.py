@@ -122,6 +122,10 @@ class RateLimitRepo(Protocol):
     # nothing is known about the window. Read only: it never counts a hit.
     def retry_after_s(self, bucket: str, key: str, window_s: int) -> int: ...
 
+    # Hits counted in the current window of (bucket, key); 0 when there is none or it has ended.
+    # Read only: it never counts a hit.
+    def hits_in_window(self, bucket: str, key: str, window_s: int) -> int: ...
+
 
 # public.idempotency_keys on the core project (0015). A write sent again with the same key gets
 # the first answer back instead of running twice.
