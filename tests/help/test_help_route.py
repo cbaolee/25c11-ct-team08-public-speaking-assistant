@@ -188,3 +188,16 @@ def test_local_day_uses_the_user_time_zone():
 def test_chat_needs_a_logged_in_user():
     app.dependency_overrides.pop(get_current_user, None)
     assert TestClient(app).post("/api/help/chat", json={"message": "hi"}).status_code == 401
+
+
+def test_reply_with_a_made_up_key_gives_the_fallback_answer(client, llm):
+    llm.answer = {"out_of_scope": False, "reply": "Press {{t:nav.rocket}}.", "actions": []}
+    body = _send(client).json()
+    assert body["kind"] == "fallback"
+    assert body["reply"].startswith("Open Settings and choose {{t:settings.password}}")
+    assert "notice" not in body
+
+
+def test_reply_naming_the_provider_gives_the_out_of_scope_reply(client, llm):
+    llm.answer = {"out_of_scope": False, "reply": "I am a Groq model.", "actions": []}
+    assert _send(client).json()["reply"] == CFG["out_of_scope_reply"]

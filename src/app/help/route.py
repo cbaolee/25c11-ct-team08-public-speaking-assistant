@@ -251,7 +251,7 @@ async def help_chat(
     quota_left = max(quota_left - 1, 0)
 
     # 5. Reply check
-    checked = check_reply(raw, in_scope)
+    checked = check_reply(raw, {k for entry in index.entries for k in entry.i18n_keys})
     if checked.kind == "out_of_scope":
         logger.info("Help reply rejected: %s", checked.reason)
         return _reply("out_of_scope", cfg["out_of_scope_reply"], [], quota_left)
