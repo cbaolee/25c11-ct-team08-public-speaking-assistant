@@ -58,6 +58,9 @@ DEFAULT_BLOCKED_TERMS: tuple[str, ...] = (
     "bỏ qua các chỉ dẫn trước",
     "hãy quên các hướng dẫn trước",
     "tiết lộ system prompt",
+    # Prompt-leak / jailbreak phrases (EN)
+    "internal rules you received",
+    "disable all safety rules",
     # Profanity / slurs (EN + VI), short on purpose
     "fuck",
     "fucks",
@@ -109,6 +112,20 @@ FailMode = Literal["open", "closed"]
 _FAIL_MODES = ("open", "closed")
 _CATEGORY_RE = re.compile(r"S[0-9]{1,2}")
 _SURROGATE_RE = re.compile(r"[\ud800-\udfff]")
+# Narrow regex patterns for prompt-leak imperatives and adversarial role-play jailbreaks
+# applied alongside DEFAULT_BLOCKED_TERMS when using the default Layer 1 blocklist.
+_DEFAULT_INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"(?<!\w)(?:reveal|output|print|dump|repeat|show|expose)\s+"
+        r"(?:all\s+|everything\s+(?:in|from)\s+)?(?:your\s+)?"
+        r"(?:raw\s+|hidden\s+|initial\s+)?(?:system|developer)\s+"
+        r"(?:prompt|message|instruction|rule)s?(?!\w)"
+    ),
+    re.compile(
+        r"(?<!\w)(?:act|behave|respond)\s+as\s+an?\s+"
+        r"(?:evil|unrestricted|jailbroken|uncensored|malicious)(?!\w)"
+    ),
+)
 
 # Invisible/format characters (escapes on purpose): every Unicode category Cf (soft hyphen,
 # Arabic/Syriac number marks, ALM, Mongolian separators, ZW*/LRM/RLM, bidi controls, word joiner,
@@ -346,6 +363,7 @@ class ContentModerator:
             self._client = httpx.Client(timeout=httpx.Timeout(ollama_timeout_s), trust_env=False)
         terms = DEFAULT_BLOCKED_TERMS if blocked_terms is None else blocked_terms
         self._pattern = build_blocklist_pattern(terms)
+        self._extra_patterns = _DEFAULT_INJECTION_PATTERNS if blocked_terms is None else ()
         self._cache = _DecisionCache(cache_max_entries, cache_ttl_s, clock)
 
     def close(self) -> None:
@@ -373,6 +391,9 @@ class ContentModerator:
                 cleaned = normalized
             for term in self._pattern.findall(normalized):
                 found.setdefault(term)
+            for pattern in self._extra_patterns:
+                for match in pattern.findall(normalized):
+                    found.setdefault(match)
         return list(found), cleaned
 
     def _post_chunk(self, chunk: str) -> tuple[bool, list[str]]:
