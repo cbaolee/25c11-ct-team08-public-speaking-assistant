@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="/static/css/auth_otp.css">
 <link rel="stylesheet" href="/static/css/schedule.css">
 <link rel="stylesheet" href="/static/css/guide.css">
+<link rel="stylesheet" href="/static/css/help.css">
 <link rel="stylesheet" href="/static/css/mobile.css">
 <script src="/static/js/theme.js"></script>
 </head>
@@ -863,6 +864,8 @@
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="writeQueueNote" class="write-queue-note" role="status" aria-live="polite" hidden></div>
+<!-- Help Bubble (help_bubble.js): shown only after log in -->
+<button class="help-bubble" id="helpBubble" type="button" data-t-aria="help.open" data-t-title="help.open" hidden><svg viewBox="0 0 256 256" aria-hidden="true"><rect x="45" y="93" width="26" height="70" rx="13"/><rect x="85" y="58" width="26" height="140" rx="13"/><rect x="145" y="73" width="26" height="110" rx="13"/><rect x="185" y="103" width="26" height="50" rx="13"/></svg></button>
 <script src="/static/js/evaluate_client.js"></script>
 <script src="/static/js/script_check.js"></script>
 <script src="/static/js/otp_utils.js"></script>

@@ -499,7 +499,8 @@ export const TEXT = {
     timeout: 'Sending took too long. Your message is still here.', failed: 'Could not send. Your message is still here.',
     sent: 'Thank you! The team has your message.', flag: 'Report a problem', flagWith: 'Report a problem with {name}', flagWindow: 'Report a problem with this window'
   },
-  chart: { table: 'View as table', time: 'Time', value: 'Value', type: 'Type', minutes: 'Minutes' }
+  chart: { table: 'View as table', time: 'Time', value: 'Value', type: 'Type', minutes: 'Minutes' },
+  help: { open: 'Ask for help' }
 };
 TEXT.schedule = {
   linkGone: 'This scheduled session is no longer available.',

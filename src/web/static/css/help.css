@@ -1,0 +1,20 @@
+/* =====================================================================
+   Help Bubble (help_bubble.js)
+   ===================================================================== */
+
+/* ---- Help Bubble: round logo button, dragged to any screen edge ---- */
+.help-bubble { position: fixed; z-index: 65; left: 0; top: 0; display: grid; place-items: center; width: 52px; height: 52px; padding: 0;
+  border: 2px solid color-mix(in oklab, var(--accent) 70%, #fff); border-radius: 50%; background: var(--accent); color: #fff;
+  box-shadow: var(--shadow-pop); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
+  transition: transform .15s ease, box-shadow .15s ease; }
+.help-bubble[hidden] { display: none; }
+.help-bubble svg { width: 30px; height: 30px; fill: currentColor; pointer-events: none; }
+.help-bubble:hover { transform: scale(1.06); }
+.help-bubble:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.help-bubble[aria-expanded="true"] { box-shadow: 0 0 0 4px var(--accent-soft), var(--shadow-pop); }
+.help-bubble.dragging { cursor: grabbing; transform: scale(1.1); transition: none; }
+.help-bubble.snap { transition: left .28s ease, top .28s ease, transform .15s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  .help-bubble, .help-bubble.snap { transition: none; }
+}
