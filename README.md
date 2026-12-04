@@ -34,7 +34,8 @@ An AI coach for English learners: turn your own material into a presentation scr
 | **Report** | Scores for accuracy, fluency, pronunciation and meaning, every marked word, pace and pause charts, and a short coach note. |
 | **Word Coach** | Retry the words you missed, one at a time. |
 | **Baseline** | Read 30 seconds once. Your pauses, pitch and loudness become the personal reference for every report. |
-| **History** | Review past sessions. The newest 10 keep their audio and charts. |
+| **History** | Review past sessions. The newest 10 keep their audio and charts. View charts opens your score, minutes, pace, pitch and clarity over time. |
+| **Weekly Report** | Every Monday a short report of last week on Home: average score and change, what went well, what needs work, what to practise next, and a plan you can add to Schedule. Optional weekly email. |
 | **Saved Scripts** | Keep up to 10 named scripts and edit them. |
 | **Schedule** | Plan practice sessions on a month or week calendar, one-off or repeating. Check in when a session opens, get one reminder email before it, and see today's sessions and your weekly streak on Home. |
 | **Account & Profile** | Sign up with email code, reset a forgotten password, set display name, accent, avatar, microphone and reading speed. |

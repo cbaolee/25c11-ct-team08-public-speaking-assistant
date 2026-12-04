@@ -7,7 +7,7 @@ questions:
   - Can I see the chart numbers as a table?
   - What is the pace pitch and clarity chart?
 actions: [open_history_charts, open_guide:home]
-screens: [Home, Tooltip]
+screens: [Home, History Charts Dialog, Tooltip]
 ---
 
 The charts open from {{t:home.viewCharts}}, next to the {{t:history.title}} title on Home. The window shows five charts: {{t:home.cScore}} (the overall score of each session), {{t:home.cActivity}} (minutes you practiced each day), {{t:home.cWpm}}, {{t:home.cPitch}} and {{t:home.cClarity}}.
