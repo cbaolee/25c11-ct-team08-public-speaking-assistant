@@ -20,4 +20,4 @@ This app is a coach for speaking English in front of people. You read a script a
 - {{t:nav.schedule}}: plan practice sessions and get a reminder.
 - Weekly report on Home: what went well last week, what needs work and a plan for the next week.
 
-New here? Start with {{t:top.guide}} for a short tour, or go straight to {{t:nav.practice}} and read a sample text.
+New here? Start with {{t:top.guide}} for a short tour, or go straight to {{t:nav.practice}} and read your own text.

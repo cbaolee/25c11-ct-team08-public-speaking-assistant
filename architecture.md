@@ -137,8 +137,9 @@ src/web/
     ├── local_cache.js        IndexedDB cache per user: Home data, report details, outbox, recordings
     ├── outbox.js, sync.js    Background writes: idempotency key, retries, If-Match, 409 choice (ADR-020)
     ├── nav.js, top_bar.js    Screen switching, header
-    ├── nav_drawer.js         Phones: the main nav as a drawer opened by the menu button
-    ├── mobile_ui.js          Phones (720px and below): Details Fold, Detail Page, Composer, Mine Fold, Rec Float, Eval Dock, keyboard
+    ├── nav_drawer.js         Phones: the main nav as a drawer opened by the menu button, with the Nav Tree
+    ├── back_nav.js           Close Icons in every window; phones: the Back button steps back, Exit Hint on Home
+    ├── mobile_ui.js          Phones (720px and below): Detail Page, Composer, Mine List drawer, Rec Float, Eval Dock, Copy Message, keyboard
     ├── ui.js, utils.js, i18n.js   Shared UI helpers, UI text
     ├── recorder.js, hero_mic.js, mic_device.js   Recording, microphone choice
     ├── charts.js             Report charts
