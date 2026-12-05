@@ -39,7 +39,7 @@ import { openSettings, setupSettings } from './modals/settings_modal.js';
 import { go, moveNavPill, moveSegPills, paintAvatar, renderAccount, showView, syncHeader, syncScrollThumb } from './nav.js';
 import { deleteSession, openReport } from './screens/history.js';
 import { kickFollow, setStageAuth, syncHero, syncStage } from './screens/landing.js';
-import { cancelEval, dropRecording, togglePause, onSheetClick, cancelMineEdit, goStep, loadFollowWpm, onAudioFile, onFollowWpm, paintFollowWpm, pickSample, renderPractice, runEval, saveMineEdit, saveOwn, setupMineTitle, toggleMineList, selectPickerTab, toggleEvalDock, toggleRecording, updateOwnCount, useScript, userCancelEval } from './screens/practice.js';
+import { cancelEval, dropRecording, togglePause, onSheetClick, toggleMineEdit, goStep, loadFollowWpm, onAudioFile, onFollowWpm, paintFollowWpm, pickSample, renderPractice, runEval, saveMineEdit, saveOwn, setupMineTitle, toggleMineList, selectPickerTab, toggleEvalDock, toggleRecording, updateOwnCount, useScript, userCancelEval } from './screens/practice.js';
 import { closeStudioSavedMenu, confirmScriptName, onSavedListClick, paintNameCount, toggleStudioSavedMenu } from './screens/saved_scripts.js';
 import { closeMenu, onMenuClick, onReaderClosed, saveEdit, setupReaderTitle, toggleEdit, toggleMenu } from './screens/script_reader.js';
 import { listenBaseline, onBaselineAudioError, openBaselineRecorder, toggleBaseline } from './screens/profile.js';
@@ -51,6 +51,7 @@ import { watchLineNumbers } from './line_numbers.js';
 import { closeUserMenu, onUserButtonClick, setupUserMenuHover } from './top_bar.js';
 import { setupNavDrawer } from './nav_drawer.js';
 import { setupMobileUi } from './mobile_ui.js';
+import { setupBackNav } from './back_nav.js';
 import { setupHelpPanel } from './help_panel.js';
 import { FOCUSABLE, closeModal, focusHeading, openModal, setupPwEyes, setupSelects, toast, usable, withBusy } from './ui.js';
 import { $, $$, clearErr, esc, showErr } from './utils.js';
@@ -193,7 +194,7 @@ export function init() {
     }
     const tab = e.target.closest && e.target.closest('.seg [role=tab]');
     if (tab && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
-      const tabs = $$('[role=tab]', tab.parentElement), i = tabs.indexOf(tab), nx = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      const tabs = $$('[role=tab]:not([hidden])', tab.parentElement), i = tabs.indexOf(tab), nx = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
       nx.focus(); nx.click();
     }
   });
@@ -212,6 +213,7 @@ export function init() {
   setupUserMenuHover();
   setupNavDrawer();
   setupMobileUi();
+  setupBackNav();
   setupHelpPanel();
   $('#userBtn').onclick = onUserButtonClick;
   $('#userMenu').addEventListener('click', e => {
@@ -260,7 +262,7 @@ export function init() {
   loadFollowWpm(); paintFollowWpm(); $('#followWpm').addEventListener('input', onFollowWpm);
   $('#mineList').addEventListener('click', e => onSavedListClick(e, 'practice'));
   $('#mineEditSave').onclick = saveMineEdit;
-  $('#mineEditCancel').onclick = cancelMineEdit;
+  $('#mineEditCancel').onclick = toggleMineEdit;
   setupMineTitle();
   $('#mineFold').onclick = toggleMineList;
   ['#sheet', '#minePreview', '#mrBody'].forEach(id => watchLineNumbers($(id)));   // line numbers on every script text

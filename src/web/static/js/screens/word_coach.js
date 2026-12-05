@@ -22,8 +22,14 @@ export function closeWordCoach(focus = true) {
   lock(false); stopClip(); if (window.speechSynthesis) { if (voiceListener) window.speechSynthesis.removeEventListener('voiceschanged', voiceListener); window.speechSynthesis.cancel(); } voiceListener = null;
   p.hidden = true; if (focus && anchor && anchor.isConnected) anchor.focus({ preventScroll: true }); anchor = null; session = null;
 }
+/* Phones: the coach is a sheet at the bottom; it sits just above the pinned Player so that stays usable */
+function placeSheet(p) {
+  const player = document.getElementById('player'), r = player && player.offsetParent ? player.getBoundingClientRect() : null;
+  p.style.bottom = r && r.top < innerHeight && r.bottom > 0 ? Math.max(0, innerHeight - r.top + 8) + 'px' : '';
+}
 function place() {
-  const p = panel(); if (!anchor || p.hidden || innerWidth <= 640) return;
+  const p = panel(); if (!anchor || p.hidden) return;
+  if (innerWidth <= 640) { placeSheet(p); return; }
   const r = anchor.getBoundingClientRect(), box = p.getBoundingClientRect(), gap = 8;
   p.style.left = Math.max(gap, Math.min(r.left, innerWidth - box.width - gap)) + 'px';
   p.style.top = Math.max(gap, Math.min(r.bottom + gap + box.height <= innerHeight ? r.bottom + gap : r.top - box.height - gap, innerHeight - box.height - gap)) + 'px';
@@ -49,10 +55,10 @@ function open(words, kind, target, clicked, word) {
   [hear, self, retry].forEach(b => { b.type = 'button'; actions.append(b); }); p.append(actions);
   const timer = el('span', 'wc-timer'); p.append(timer);
   const result = el('div', 'wc-result'); result.setAttribute('aria-live', 'polite'); p.append(result);
-  const voiceNote = el('p', 'wc-note', T('wc.sampleVoice')), noVoice = el('p', 'wc-note', T('wc.noVoice')); p.append(voiceNote, noVoice, el('p', 'wc-note', T('wc.practiceOnly')));
+  const voiceNote = el('p', 'wc-note', T('wc.sampleVoice')); p.append(voiceNote, el('p', 'wc-note', T('wc.practiceOnly')));
   const lvl = el('div', 'wc-level'); for (let i = 0; i < 5; i++) lvl.append(el('i')); p.append(lvl);
   let voice = null; const synth = window.speechSynthesis;
-  const updateVoices = () => { if (token !== generation) return; const voices = synth ? synth.getVoices() : [], lang = ACCENT_LANG[S.currentSession.accent || S.profile?.accent] || 'en-US'; voice = voices.find(v => v.lang.toLowerCase() === lang.toLowerCase()) || voices.find(v => v.lang.toLowerCase().startsWith('en')); hear.hidden = !voice; voiceNote.hidden = !voice; noVoice.hidden = !!voice; };
+  const updateVoices = () => { if (token !== generation) return; const voices = synth ? synth.getVoices() : [], lang = ACCENT_LANG[S.currentSession.accent || S.profile?.accent] || 'en-US'; voice = voices.find(v => v.lang.toLowerCase() === lang.toLowerCase()) || voices.find(v => v.lang.toLowerCase().startsWith('en')); hear.hidden = !voice; voiceNote.hidden = !voice; };
   updateVoices(); if (synth) { voiceListener = updateVoices; synth.addEventListener('voiceschanged', voiceListener); }
   hear.onclick = () => { if (!voice) return; stopClip(); synth.cancel(); const u = new SpeechSynthesisUtterance(target); u.voice = voice; u.lang = voice.lang; synth.speak(u); };
   const range = bounds(words, word); self.hidden = !session.audioUrl || session.compact || !range || !hasAudio();

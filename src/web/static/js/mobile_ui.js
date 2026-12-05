@@ -3,6 +3,7 @@ import { hideTip } from './charts.js';
 import { sh } from './data.js';
 import { BAND_PILL, PART_BODY, PART_CHARTS, PART_KEYS, bandOf, keyNumbersHtml, seekWord } from './screens/report.js';
 import { S } from './state.js';
+import { edgeSlide, toast } from './ui.js';
 import { $, $$, esc } from './utils.js';
 
 /* ---------- phone-only behaviour (720px and below) ----------
@@ -29,24 +30,6 @@ function detailSections(s) {
   });
   return list;
 }
-function markTocItem() {
-  const page = $('#detailPage'), secs = $$('#detailBody .dpage-sec');
-  if (page.hidden || !secs.length) return;
-  const line = $('.dpage-bar', page).getBoundingClientRect().bottom + 24;
-  let cur = secs[0];
-  secs.forEach(sec => { if (sec.getBoundingClientRect().top <= line) cur = sec; });
-  if (page.scrollTop + page.clientHeight >= page.scrollHeight - 2) cur = secs[secs.length - 1];   // bottom reached: the last part
-  $$('#detailToc button').forEach(b => {
-    const on = b.getAttribute('data-sec') === cur.id;
-    if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
-  });
-}
-function setTocOpen(open) {
-  const toc = $('#detailToc');
-  toc.hidden = !open;
-  $('#detailTocButton').setAttribute('aria-expanded', String(open));
-  if (open) markTocItem();
-}
 export function openDetailPage() {
   const s = S.currentSession;
   if (!s || s.sc.status !== 'ok') return;
@@ -54,8 +37,6 @@ export function openDetailPage() {
   $('#mpartBody').innerHTML = '';   // the chart ids live in one place at a time
   const page = $('#detailPage'), secs = detailSections(s);
   $('#detailBody').innerHTML = secs.map(x => '<section class="dpage-sec" id="' + x.id + '" aria-labelledby="' + x.id + 'H"><h2 id="' + x.id + 'H">' + esc(x.title) + '</h2>' + x.html + '</section>').join('');
-  $('#detailToc').innerHTML = secs.map(x => '<button type="button" data-sec="' + x.id + '">' + esc(x.title) + '</button>').join('');
-  setTocOpen(false);
   page._opener = document.activeElement;
   page.hidden = false; page.scrollTop = 0;
   document.body.classList.add('dpage-open');
@@ -68,7 +49,6 @@ export function closeDetailPage(restoreFocus = true) {
   const page = $('#detailPage');
   if (page.hidden) return;
   hideTip();
-  setTocOpen(false);
   page.classList.remove('show');
   document.body.classList.remove('dpage-open');
   clearTimeout(page._closeT);
@@ -85,15 +65,7 @@ function setupDetailPage() {
     openDetailPage();
   }, true);
   $('#detailBack').addEventListener('click', () => closeDetailPage());
-  $('#detailTocButton').addEventListener('click', e => { e.stopPropagation(); setTocOpen($('#detailToc').hidden); });
-  $('#detailToc').addEventListener('click', e => {
-    const b = e.target.closest('[data-sec]'); if (!b) return;
-    const sec = $('#' + b.getAttribute('data-sec')), bar = $('.dpage-bar', page);
-    setTocOpen(false);
-    page.scrollTo({ top: sec.offsetTop - bar.offsetHeight - 8, behavior: calmMotion() ? 'auto' : 'smooth' });
-  });
-  page.addEventListener('click', e => { if (!$('#detailToc').hidden && !e.target.closest('#detailToc')) setTocOpen(false); });
-  page.addEventListener('scroll', () => { hideTip(); if (!$('#detailToc').hidden) markTocItem(); }, { passive: true });
+  page.addEventListener('scroll', hideTip, { passive: true });
   // a word in "Words to review": back to the Report, at that word
   $('#detailBody').addEventListener('click', e => {
     const c = e.target.closest('[data-wi]'); if (!c || !S.currentSession) return;
@@ -146,6 +118,7 @@ const TYPED = 'input:not([type=checkbox]):not([type=radio]):not([type=range]):no
 function keepFieldVisible() {
   const el = document.activeElement;
   if (!isPhone() || !el || !el.matches || !el.matches(TYPED)) return;
+  if (el.closest('#helpPanel')) return;   // the Help Panel lifts itself above the keyboard: the page under it stays put
   const vv = window.visualViewport, r = el.getBoundingClientRect();
   const top = vv ? vv.offsetTop : 0, bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
   if (r.top >= top + 8 && r.bottom <= bottom - 8) return;   // already in sight
@@ -166,23 +139,55 @@ function setupKeyboard() {
   sync();
 }
 
-/* ---- 4. Practice › Mine: the fold arrow sits in the "x / 10 saved" row; picking or editing a script folds the list ---- */
-function placeMineFold() {
-  const fold = $('#mineFold'), left = $('#pStep1Go .use-left'), side = $('.mine-side');
-  if (!fold || !left || !side) return;
-  if (isPhone()) { if (fold.parentElement !== left) left.prepend(fold); }
-  else if (fold.parentElement !== side) side.prepend(fold);
+/* ---- 4. Practice › Mine: the Mine List is a drawer under the Use Row, opened by the Mine List icon. On phones the
+   drawer and its scrim move into the Use Row (in a clip box hanging under it), so they stay stuck to the row as it
+   scrolls and slide out from the edge of the panel. It is open each time Mine comes into view; picking or editing
+   a script, the scrim or Back closes it. ---- */
+export function isMineDrawerOpen() { return $('#pickerMinePane').classList.contains('drawer-open'); }
+let mineClip = null;   // made in setupMineDrawer
+/* The clip box reaches from the Use Row down to the bottom of the screen */
+function placeMineDrawer() {
+  const row = $('#pStep1Go');
+  if (row && mineClip) mineClip.style.setProperty('--mine-h', Math.max(120, Math.round(window.innerHeight - row.getBoundingClientRect().bottom - 8)) + 'px');
 }
-function setupMineFold() {
-  placeMineFold();
-  matchMedia(PHONE_QUERY).addEventListener('change', placeMineFold);
-  const list = $('#mineList');
-  if (!list) return;
-  list.addEventListener('click', e => {
-    if (!isPhone() || !e.target.closest('[data-act="open"], [data-act="edit"]')) return;
-    if (!$('#pickerMinePane').classList.contains('list-folded')) $('#mineFold').click();
-    setTimeout(() => $('.mine-view').scrollIntoView({ block: 'start', behavior: calmMotion() ? 'auto' : 'smooth' }), calmMotion() ? 0 : 600);
-  });
+function moveMineDrawer() {
+  const pane = $('#pickerMinePane'), row = $('#pStep1Go');
+  if (isPhone()) { if (mineClip.parentNode !== row) { row.append(mineClip); mineClip.append($('#mineScrim'), $('#mineSide')); } }
+  else if (mineClip.parentNode) { pane.prepend($('#mineSide')); pane.prepend($('#mineScrim')); mineClip.remove(); }
+}
+export function setMineDrawer(open) {
+  const pane = $('#pickerMinePane');
+  if (!pane) return;
+  open = open && isPhone();
+  if (open) placeMineDrawer();
+  pane.classList.toggle('drawer-open', open);
+  if (mineClip) mineClip.classList.toggle('drawer-open', open);
+  $('#mineScrim').hidden = !open;
+  $('#mineDrawerBtn').setAttribute('aria-expanded', String(open));
+}
+function setupMineDrawer() {
+  const pane = $('#pickerMinePane');
+  if (!pane) return;
+  mineClip = document.createElement('div'); mineClip.className = 'mine-clip';
+  moveMineDrawer();
+  window.addEventListener('resize', () => { if (isMineDrawerOpen()) placeMineDrawer(); });
+  $('#mineDrawerBtn').addEventListener('click', () => setMineDrawer(!isMineDrawerOpen()));
+  $('#mineScrim').addEventListener('click', () => setMineDrawer(false));
+  window.addEventListener('scroll', () => { if (isMineDrawerOpen()) placeMineDrawer(); }, { passive: true });
+  $('#mineList').addEventListener('click', e => { if (e.target.closest('[data-act="open"], [data-act="edit"]')) setMineDrawer(false); });
+  // Practice opened on Mine: the list is open
+  let wasShown = false;
+  const check = () => {
+    const shown = !pane.hidden && $('#screenPractice').classList.contains('active') && !$('#pStep1').hidden;
+    if (!shown) { if (isMineDrawerOpen()) setMineDrawer(false); }
+    else if (!wasShown && isPhone()) setMineDrawer(true);   // each time Mine comes into view
+    wasShown = shown;
+  };
+  const watch = new MutationObserver(check);
+  watch.observe(pane, { attributes: true, attributeFilter: ['hidden'] });
+  watch.observe($('#pStep1'), { attributes: true, attributeFilter: ['hidden'] });
+  watch.observe($('#screenPractice'), { attributes: true, attributeFilter: ['class'] });
+  matchMedia(PHONE_QUERY).addEventListener('change', e => { if (!e.matches) setMineDrawer(false); moveMineDrawer(); });
 }
 
 /* ---- 5. Floating controls (Rec Float, Eval Dock): drag with a finger, let go and they move to the nearest screen edge ---- */
@@ -249,10 +254,15 @@ function syncRecFloat() {
   const f = $('#recFloat'), pause = $('#recPause');
   if (!f || !pause) return;
   const on = isPhone() && !pause.hidden && $('#screenPractice').classList.contains('active');
-  if (on && f.hidden) {
+  if (on && (f.hidden || f._leaving)) {
+    f._leaving = false; f.getAnimations().forEach(a => a.cancel());
     f.hidden = false;
     placeFloating(f, 'psa.recFloat.v1', [el => window.innerWidth - el.offsetWidth, el => window.innerHeight * 0.55]);
-  } else if (!on) f.hidden = true;
+    edgeSlide(f, false);   // slides in from the edge it sits at
+  } else if (!on && !f.hidden && !f._leaving) {
+    f._leaving = true;
+    edgeSlide(f, true, () => { if (f._leaving) { f.hidden = true; f._leaving = false; } });
+  }
   $('#recFloatTime').textContent = $('#recTimer').textContent;
   const paused = /resume/i.test(pause.textContent);
   f.classList.toggle('paused', paused);
@@ -311,11 +321,55 @@ function setupEvalDock() {
   }).observe(dock, { attributes: true, attributeFilter: ['class'] });
 }
 
+/* ---- 6. Copy Message: a long press on a message (Help Feed, Chat Feed) offers Copy message ---- */
+const HOLD_MS = 500, HOLD_SLOP_PX = 10;
+const MESSAGE = '#helpFeed .help-msg:not(.typing), #chatFeed .bubble';
+function messageText(msg) {
+  const c = msg.cloneNode(true);
+  $$('.who, .acts, button, .fb-btn, .msg-av, svg', c).forEach(x => x.remove());
+  return c.innerText.replace(/\n{3,}/g, '\n\n').trim();
+}
+function closeCopyMenu() { const m = $('#copyMsgMenu'); if (m) m.remove(); }
+function openCopyMenu(msg, x, y) {
+  closeCopyMenu();
+  const text = messageText(msg);
+  if (!text) return;
+  const m = document.createElement('div');
+  m.id = 'copyMsgMenu'; m.className = 'copy-msg-menu'; m.setAttribute('role', 'menu');
+  m.innerHTML = '<button type="button" role="menuitem">' + esc(T('common.copyMessage')) + '</button>';
+  document.body.appendChild(m);
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.min(Math.max(8, x - w / 2), innerWidth - w - 8) + 'px';
+  m.style.top = Math.max(8, y - h - 14) + 'px';
+  $('button', m).addEventListener('click', () => {
+    closeCopyMenu();
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(T('common.copied')), () => toast(T('script.copyFail'), true));
+    else toast(T('script.copyFail'), true);
+  });
+  $('button', m).focus({ preventScroll: true });
+}
+function setupCopyMessage() {
+  let hold = null;
+  const cancel = () => { if (hold) { clearTimeout(hold.t); hold = null; } };
+  document.addEventListener('pointerdown', e => {
+    if (!e.target.closest('#copyMsgMenu')) closeCopyMenu();
+    const msg = isPhone() && e.pointerType !== 'mouse' && e.target.closest(MESSAGE);
+    if (!msg || e.target.closest('button, a, input, textarea')) return;
+    cancel();
+    hold = { x: e.clientX, y: e.clientY, t: setTimeout(() => { hold = null; if (navigator.vibrate) navigator.vibrate(15); openCopyMenu(msg, e.clientX, e.clientY); }, HOLD_MS) };
+  }, true);
+  document.addEventListener('pointermove', e => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > HOLD_SLOP_PX) cancel(); }, true);
+  ['pointerup', 'pointercancel', 'scroll'].forEach(ev => document.addEventListener(ev, cancel, true));
+  // the phone's own long-press menu is not shown on messages
+  document.addEventListener('contextmenu', e => { if (isPhone() && e.target.closest(MESSAGE)) e.preventDefault(); });
+}
+
 export function setupMobileUi() {
+  setupCopyMessage();
   setupDetailPage();
   setupStudio();
   setupKeyboard();
-  setupMineFold();
+  setupMineDrawer();
   setupRecFloat();
   setupEvalDock();
 }

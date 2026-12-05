@@ -47,6 +47,7 @@ header.top.hero .brand .lk-dark { display: block; }
 /* Five nav buttons: narrower buttons first, then icons only, so the top bar stays on one line */
 .nav button { padding: 0 16px; }
 .userbtn .uname { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.userbtn .uname-short { display: none; }
 @media (max-width: 1100px) and (min-width: 721px) { .nav button { padding: 0 10px; } }
 @media (max-width: 1040px) and (min-width: 721px) {
   .nav button { padding: 0 14px; }

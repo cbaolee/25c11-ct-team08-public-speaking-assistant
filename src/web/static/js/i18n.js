@@ -7,10 +7,10 @@ import { $$ } from './utils.js';
 export const TEXT = {
   app: { loading: 'Loading your practice…', name: 'Public Speaking Assistant', tagline: 'Read your script aloud. See exactly where to improve.' },
   busy: { saving: 'Saving…', writesWaiting: 'Saving… {n} more waiting', sending: 'Sending the code…', deleting: 'Deleting…', loading: 'Loading…', signingIn: 'Logging in…', signingUp: 'Creating your account…', verifying: 'Checking the code…' },
-  common: { skip: 'Skip to content', back: 'Back', cancel: 'Cancel', save: 'Save', done: 'Done', close: 'Close', play: 'Play', pause: 'Pause', delete: 'Delete', na: 'N/A' },
+  common: { skip: 'Skip to content', copyMessage: 'Copy message', copied: 'Copied', back: 'Back', cancel: 'Cancel', save: 'Save', done: 'Done', close: 'Close', play: 'Play', pause: 'Pause', delete: 'Delete', na: 'N/A' },
   /* Same slugs and labels as CATEGORY_SLUG_MAP (src/text_processing/contracts.py) and data/templates/<slug>/ */
   topics: { cinematography: 'Cinematography', gender_studies: 'Gender Studies', information_technology: 'Information Technology', learning_experiences: 'Learning Experiences', sports: 'Sports', wildlife: 'Wildlife' },
-  nav: { label: 'Main', open: 'Menu', home: 'Home', script: 'Script', practice: 'Practice', schedule: 'Schedule' },
+  nav: { label: 'Main', open: 'Menu', exitHint: 'Press Back again to exit', home: 'Home', script: 'Script', practice: 'Practice', schedule: 'Schedule' },
   top: { login: 'Log in', signup: 'Sign up', profile: 'Profile', guide: 'Guide', settings: 'Settings', logout: 'Log out' },
 
   landing: {
@@ -233,9 +233,10 @@ export const TEXT = {
 
   /* Saved Scripts: the user's own list on Practice (My script) and in Script Studio (Show my scripts) */
   saved: {
+    showList: 'Show my scripts',
     title: 'My scripts', count: '{n} / {max}', countLong: '{n} / {max} scripts saved', words: '{n} words', showMine: 'Show my scripts',
     empty: 'No saved scripts yet. Save a script in Script, or write your own and save it.',
-    pickOne: 'No script chosen yet. Choose a script on the left to see its text here.', notSaved: 'Not saved',
+    pickOne: 'No script chosen yet. Choose one of your scripts to see its text here.', notSaved: 'Not saved',
     saveScript: 'Save script', saveTitle: 'Save script', nameLabel: 'Script name', errNameEmpty: 'Enter a name for the script.',
     saved: 'Saved as "{title}".',
     nameCount: '{n} / {max} characters', foldList: 'Hide the script list', unfoldList: 'Show the script list',
@@ -421,7 +422,7 @@ export const TEXT = {
     strongest: 'Strongest', improve: 'Improve', focus: 'Focus next', allGood: 'All four parts are in good shape.',
     gPace: 'Pace', gHes: 'Hesitations / min', gFiller: 'Filler words', gWrong: 'Wrong / skipped', gPitch: 'Pitch range', gWords: '{n} of {total}',
     keyNumbers: 'Key numbers', onTarget: 'On target', workOn: 'Work on it',
-    coachWho: 'Assistant', coachTag: 'Preview',
+    coachWho: 'Assistant',
     aiLabelNoScore: 'AI feedback on this recording',
     ruleLabelNoScore: 'Tips for your next recording',
     insLowSummary: 'Most of this recording was silence, so it could not be checked.',
@@ -534,7 +535,7 @@ export const TEXT = {
   },
   chart: { table: 'View as table', time: 'Time', value: 'Value', type: 'Type', minutes: 'Minutes' },
   help: {
-    open: 'Ask for help', title: 'Help', newChat: 'New chat', send: 'Send', inputLabel: 'Your question', placeholder: 'Ask how to use the app…',
+    open: 'Open the Assistant', title: 'Assistant', newChat: 'New chat', send: 'Send', inputLabel: 'Your question', placeholder: 'Ask how to use the app…',
     hello: 'Hi! Ask me how to use this app, what your scores mean, or how your practice is going.',
     starter1: 'How do I make a script?', starter2: 'How did I do last time?', starter3: 'How is my score calculated?',
     quota: '{n} / {max} messages left today', count: '{n} / {max}', thinking: 'The assistant is writing',
@@ -653,7 +654,7 @@ TEXT.schedule.motivation = {
   pickUp: 'Missed one? Pick up today. Consistency beats perfection.',
   plan: 'Plan your next practice to start a streak.'
 };
-TEXT.wc = { title: 'Practice', heardAs: 'Heard as: {x}', hearIt: 'Hear it', hearYourself: 'Hear yourself', tryAgain: 'Try again', stop: 'Stop', checking: 'Checking...', recognised: 'Recognised as {x}', close: 'Close, listen again', heard: 'Heard {y}', notHeard: "We couldn't hear that, try again", sampleVoice: 'Sample voice from your browser', practiceOnly: 'Practice only: your score does not change', noVoice: 'No English voice is available', practiceSentence: 'Practice this sentence', stillWrong: 'Still to practice: {x}', errMic: 'Microphone unavailable. Check your permissions and device.', errRate: 'Too many attempts. Please try again later.', errStt: 'Speech recognition is unavailable. Try again later.', errNet: 'Could not check the recording. Try again.', closeLabel: 'Close practice', timer: '{elapsed} / {max}' };
+TEXT.wc = { title: 'Practice', heardAs: 'Heard as: {x}', hearIt: 'Hear it', hearYourself: 'Hear yourself', tryAgain: 'Record again', stop: 'Stop', checking: 'Checking...', recognised: 'Recognised as {x}', close: 'Close, listen again', heard: 'Heard {y}', notHeard: "We couldn't hear that, try again", sampleVoice: 'Sample voice from your browser', practiceOnly: 'Practice only: your score does not change', practiceSentence: 'Practice this sentence', stillWrong: 'Still to practice: {x}', errMic: 'Microphone unavailable. Check your permissions and device.', errRate: 'Too many attempts. Please try again later.', errStt: 'Speech recognition is unavailable. Try again later.', errNet: 'Could not check the recording. Try again.', closeLabel: 'Close practice', timer: '{elapsed} / {max}' };
 TEXT.report.playFrom = 'Play from {t}';
 export const TOPICS = TEXT.topics;
 

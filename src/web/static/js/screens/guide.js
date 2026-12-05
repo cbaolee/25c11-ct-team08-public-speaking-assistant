@@ -36,6 +36,7 @@ function capture() {
 /* Each slide: title, one line, build(root) puts app parts in the shadow root, and steps the finger
    plays in a loop: { at: selector in the copy, tap: bool, run(root): change shown after the tap, wait } */
 const W = 1040;   // width the copies are laid out at, then scaled to the stage
+const PHONE_W = 375;   // the same on a phone: a phone screen's width
 /* narrower layout width for small parts, so they are not drawn tiny */
 const WIDTHS = { 'Your next step': 1040, 'Today\'s practice': 860, 'Your weekly report': 1000, 'All your charts': 680, 'Chat with the assistant': 780, 'Topic and length': 860, 'Use your own material': 860,
   'Saved scripts': 600, 'Read with the highlight': 820, 'Record your voice': 640, 'Or upload a file': 640, 'Scoring takes a few seconds': 640, 'See every word': 760,
@@ -324,7 +325,8 @@ function buildFeature(f, host) {
     track.append(el);
     const fit = pick(el, '.g-fit'), sh = fit.attachShadow({ mode: 'open' });
     sh.adoptedStyleSheets = [appSheet()];
-    const root = document.createElement('div'); root.className = 'g-root'; root.style.width = (sl.w || WIDTHS[sl.title] || W) + 'px'; sh.append(root);
+    // phones: the copy is laid out at a phone's width, so it shows the phone layout the user really sees
+    const root = document.createElement('div'); root.className = 'g-root'; root.style.width = (matchMedia('(max-width: 720px)').matches ? PHONE_W : sl.w || WIDTHS[sl.title] || W) + 'px'; sh.append(root);
     try { sl.build(root); } catch (e) { console.warn('guide slide', f.id, i, e); }
     $$('[tabindex], button, a, input, select, textarea', root).forEach(x => x.setAttribute('tabindex', '-1'));
     root.inert = true;

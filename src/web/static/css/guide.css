@@ -54,7 +54,7 @@
 .g-pager .g-dots { margin-top: 0; }
 .g-arrow { position: absolute; top: 50%; width: 36px; height: 36px; margin-top: -18px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); display: grid; place-items: center; cursor: pointer; transition: opacity .25s, background .2s, color .2s, transform .2s; }
 .g-pager .g-arrow svg { display: block; flex: none; width: 16px; min-width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }   /* same chevron as the Composer's selects (.csel-btn svg) */
-.g-arrow.prev { right: calc(50% + var(--g-pager-gap) / 2); } .g-arrow.next { left: calc(50% + var(--g-pager-gap) / 2); }
+.g-arrow.prev { right: calc(50% + var(--g-pager-gap) / 2); } .g-arrow.next { grid-template-columns: none; gap: 0; margin: -18px 0 0; left: calc(50% + var(--g-pager-gap) / 2); }   /* .next alone is Home's next-step grid (screens.css) */
 @media (max-width: 420px) { .g-pager { --g-pager-gap: calc(100% - 96px); } }
 .g-arrow:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; transform: scale(1.06); }
 .g-arrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

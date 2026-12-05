@@ -509,7 +509,11 @@ function fillScriptBubble(ai, sc) {
   const wc = wordsOf(sc.text);
   /* The name shown in the Script Bubble is the Script Title now, so the Topic label sits in the note (skipped when it equals the name, e.g. old chats) */
   const topic = sc.topic ? topicLabel(sc.topic) : '';
-  $('.fc-main .note', ai).textContent = (topic && topic !== sc.cardName ? topic + ' · ' : '') + sc.duration_min + ' ' + T('script.min') + ' · ' + wc + ' ' + T('script.words') + (sc.warnings.length ? ' · ' + T('script.hasNotes') : '');
+  // phones show the word count only: Category and duration sit in .fc-extra
+  const note = $('.fc-main .note', ai), extra = document.createElement('span');
+  extra.className = 'fc-extra';
+  extra.textContent = (topic && topic !== sc.cardName ? topic + ' · ' : '') + sc.duration_min + ' ' + T('script.min') + ' · ';
+  note.replaceChildren(extra, document.createTextNode(wc + ' ' + T('script.words') + (sc.warnings.length ? ' · ' + T('script.hasNotes') : '')));
   $('[data-a=view]', ai).setAttribute('aria-label', T('script.viewAria', { title: sc.cardName }));
   $('[data-a=practice]', ai).textContent = T('script.practice');
   $('[data-a=save]', ai).textContent = T('saved.saveScript');

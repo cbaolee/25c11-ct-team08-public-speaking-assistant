@@ -4,7 +4,7 @@ import { T } from '../i18n.js';
 import { localCache } from '../local_cache.js';
 import { syncWrite } from '../sync.js';
 import { go } from '../nav.js';
-import { revokeAudio } from '../screens/report.js';
+import { prefetchCoachNote, revokeAudio } from '../screens/report.js';
 import { CONFIG, RENDER, S } from '../state.js';
 import { busy, toast } from '../ui.js';
 import { $, esc, fmtDay, fmtDayLong, fmtTime, scored } from '../utils.js';
@@ -160,11 +160,12 @@ export function renderHistory() {
   }).join('');
 }
 let opening = false;   // a second click while one report is loading is ignored
+export const isOpeningReport = () => opening;   // the phone's Back counts the report as open already (back_nav.js)
 export function openReport(id) {
   const s = S.sessions.find(x => x.id === id); if (!s || opening) return;
   opening = true;
   const done = busy(T('history.opening'), 150);   // dim + loading bars while the full report downloads
-  loadSessionDetail(s)
+  loadSessionDetail(s).then(() => prefetchCoachNote(s))
     .then(() => { done(); S.currentSession = s; go('report'); }, () => { done(); toast(T('history.openErr'), true); })
     .finally(() => { opening = false; });
 }
