@@ -309,6 +309,8 @@ table.t tr:last-child td { border-bottom: 0; }
 .cn-label { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .cn-list { margin: 6px 0; padding-left: 18px; line-height: 1.55; }
 .cn-next { margin-top: 6px; }
+/* Phone: the coach note text uses the full width, under the picture (only "Assistant" and the label sit next to it) */
+@media (max-width: 720px) { #repCoachNote > :not(.cn-label) { margin-left: -54px; } }
 .ov-cards { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
 .ov-card { display: flex; gap: 12px; align-items: flex-start; padding: 14px 14px; border-radius: 14px; background: #fff; color: var(--ink); }
 .ov-card.focus { grid-column: 1 / -1; }
@@ -635,53 +637,88 @@ body:has(#screenScriptStudio.active) main { padding-top: 0; padding-bottom: 0; }
 .home-data .chart-grid + .hist { margin-top: 24px; }
 .home-progress { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 2.2fr); gap: 16px; margin-bottom: 32px; }
 @media (max-width: 1000px) { .home-progress { grid-template-columns: minmax(0, 1fr); } }
-/* Weekly Card (weekly_card.js): the report of last week next to the Latest Panel */
-.weekly-card h3 { margin: 0; }
-.wk-head { gap: 12px; }
+/* Report Card (report_card.js): the Weekly, Monthly or Overview Report next to the Latest Panel */
+.report-card h3 { margin: 0; }
+.wk-head { gap: 12px; flex-wrap: wrap; }
 .wk-period { margin: 4px 0 10px; }
 .wk-score { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 12px; }
 .wk-score .num { font: 600 40px/1 var(--serif); color: var(--ink); }
 .wk-score .pill { align-self: center; }
 .wk-summary { margin: 12px 0 0; }
+.wk-summary .rc-num { background: var(--accent-soft); color: inherit; font-weight: 600; padding: 0 3px; border-radius: 4px; }
 .wk-line { display: flex; gap: 8px; margin: 8px 0 0; }
-.wk-line > span:first-child { flex: none; width: 1.2em; font-weight: 700; text-align: center; }
-.wk-good > span:first-child { color: var(--ok); }
-.wk-work > span:first-child { color: var(--warn); }
-.wk-sub { font: 600 14px var(--sans); color: var(--muted); margin: 18px 0 8px; text-transform: none; }
-.wk-next { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.wk-next li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
-.wk-next li .btn { flex: none; }
+.wk-line > span:first-child { flex: none; width: 1.2em; text-align: center; }
+.wk-good > span:first-child { color: var(--warn-mark); }
+.wk-sub { font: 700 17px var(--sans); color: var(--ink); margin: 20px 0 10px; text-transform: none; }
 .wk-plan { list-style: none; margin: 8px 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .wk-plan li { padding: 4px 10px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); font: 600 13px var(--sans); }
 .wk-plan li.wk-past { opacity: .5; text-decoration: line-through; }
 .wk-added { color: var(--ok); }
-/* Score Bars in the Weekly Card: bar = this report, dark tick = last report */
-.wk-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.wk-bars li { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr) 5.5em; align-items: center; gap: 10px; font-size: 14px; }
-.wk-bar-t { position: relative; height: 10px; border-radius: 999px; background: var(--line); }
-.wk-bar-f { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--accent); }
-.wk-bar-p { position: absolute; top: -3px; width: 3px; height: 16px; margin-left: -1.5px; border-radius: 2px; background: var(--ink); }
-.wk-bar-v { font-weight: 600; text-align: right; white-space: nowrap; }
-.wk-bar-d { margin-left: 6px; font-size: 12px; font-weight: 600; }
-.wk-bar-d.up { color: var(--ok); } .wk-bar-d.down { color: var(--warn); }
-.wk-bars-key { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
-.wk-key-f { width: 14px; height: 8px; border-radius: 999px; background: var(--accent); }
-.wk-key-p { width: 3px; height: 12px; margin-left: 10px; border-radius: 2px; background: var(--ink); }
-@media (max-width: 480px) { .wk-bars li { grid-template-columns: minmax(0, 1fr) 5em; } .wk-bar-t { grid-column: 1 / -1; grid-row: 2; } }
-/* Empty Weekly Card: Score over time and Practice minutes until the first report */
-.wk-empty-charts { margin-top: 14px; }
-.wk-empty-charts .chartbox { box-shadow: none; }
-/* History Charts Dialog: the five Home charts, opened by View charts next to History */
-.hist-title { gap: 14px; align-items: baseline; }
-.box.charts-box { max-width: min(1100px, 96vw); max-height: calc(100dvh - 32px); overflow: auto; }
-.charts-box .chart-grid { margin: 14px 0 4px; }
-body.app-view #historyCharts .chartbox { box-shadow: none; }
-.wk-past-list { display: grid; gap: 8px; margin: 12px 0; }
-.wk-past-item { border: 1px solid var(--line); border-radius: 10px; padding: 0 14px; }
-.wk-past-item > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; cursor: pointer; font-weight: 600; }
-.wk-past-item > summary .num { font: 600 20px var(--serif); }
-.wk-past-body { padding: 0 0 14px; }
-@media (max-width: 560px) { .wk-next li { flex-direction: column; align-items: flex-start; } }
+/* Trend Chart (left) and Score Bars (right) */
+.rc-charts { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.rc-trend-svg { display: block; width: 100%; height: auto; }
+.rc-trend-svg .rc-grid { stroke: var(--line); stroke-width: 1; }
+.rc-trend-svg .rc-tick { fill: var(--muted); font: 10px var(--sans); }
+.rc-trend-svg .rc-axis-t { fill: var(--muted); font: 600 10px var(--sans); }
+.rc-trend-svg .rc-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.rc-trend-svg .rc-dot { fill: var(--accent); stroke: var(--surface, #fff); stroke-width: 2; }
+.rc-trend-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rc-trend-h .wk-sub { margin-bottom: 10px; }
+.rc-axis-pick { width: auto; min-height: 0; padding: 3px 26px 3px 8px; font: 600 13px var(--sans); border: 1px solid var(--line); border-radius: 8px; background-color: var(--surface); color: var(--ink); margin-top: 10px; }
+.rc-cols { display: flex; justify-content: space-around; align-items: flex-end; gap: 10px; height: 150px; }
+.rc-col { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; flex: 1; max-width: 48px; }
+.rc-col-v { font-weight: 600; font-size: 14px; }
+.rc-col-t { position: relative; flex: 1; width: 100%; max-width: 28px; border-radius: 8px 8px 4px 4px; background: var(--line); overflow: hidden; }
+.rc-col-f { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 8px 8px 4px 4px; background: var(--accent); }
+.rc-col-l { font-weight: 700; }
+.rc-key { margin-top: 8px; font-size: 12px; }
+/* Practice next (left) and Recommended plan (right) */
+.rc-foot { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; align-items: start; }
+.rc-charts > :only-child { grid-column: 1 / -1; max-width: 420px; }
+@media (max-width: 760px) { .rc-charts { grid-template-columns: minmax(0, 1fr); } }
+/* The Trend Chart switch is for PC only: on a phone the chart shows the overall score */
+@media (max-width: 760px), (pointer: coarse) { .rc-axis-pick { display: none; } }
+/* Practice next as keys: label chip (blue), missed words (orange), value */
+.rc-keys { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.rc-keys li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rc-key-l { padding: 4px 12px; border-radius: 999px; background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--accent); font: 700 14px var(--sans); }
+.rc-word { padding: 3px 10px; border-radius: 999px; background: #ffedd5; border: 1px solid #fdba74; color: #9a3412; font: 600 13px var(--sans); }
+.rc-key-v { font-weight: 600; }
+/* History: dropdown (Evaluate report / Weekly report / Monthly report), report rows, a report sliding in */
+/* History head, PC: title, then the dropdown and the flag on the right; the note and Delete all under it */
+.hist-head { display: grid; grid-template-columns: 1fr auto auto; grid-template-areas: "title kind flag" "sub del del"; align-items: center; gap: 8px 10px; }
+.hist-head #histH { grid-area: title; margin: 0; }
+.hist-head #histKindWrap { grid-area: kind; }
+.hist-head #histFbBtn { grid-area: flag; justify-self: end; }
+.hist-head .hist-sub { grid-area: sub; margin: 0; }
+.hist-head #delAll { grid-area: del; justify-self: end; }
+.hist-back { margin: 8px 0 0; width: 36px; height: 36px; padding: 0; border-radius: 50%; border: 1.5px solid var(--accent); color: var(--accent); }
+.hist-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.hist-stage { position: relative; overflow: hidden; margin-top: 10px; }
+.hist-rep-list { display: grid; gap: 8px; }
+.hist-detail-p { margin: 0 0 6px; font-weight: 700; }
+.hist-rep { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.hist-rep-p { flex: 1; font-weight: 600; }
+.hist-rep .num { font: 600 20px var(--serif); }
+.hist-row, .hist-rep { cursor: pointer; }
+.hist-row:hover td, .hist-rep:hover { background: var(--accent-soft); }
+.hist-row:focus-visible, .hist-rep:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hist-del-pc { text-align: right; }
+.hist-dur-m, .hist-del-m { display: none; }
+.report-card .wk-head { padding-right: 44px; }   /* room for the Report Flag */
+@media (max-width: 720px) { .report-card .wk-head { justify-content: flex-start; } .report-card #reportCardH { display: none; } }   /* phone: the dropdown takes the title's place */
+.btn-ict svg { display: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 720px) {
+  /* History head, phone: title and flag; the dropdown under the title, Delete all on its right */
+  .hist-head { grid-template-columns: 1fr auto; grid-template-areas: "title flag" "kind del"; }
+  .hist-head .hist-sub { display: none; }
+  /* Evaluate report rows: length next to the date, Delete in the length's column */
+  .hist-dur-m, .hist-del-m { display: inline; }
+  #historyBody .hist-dur-pc, #historyBody td.hist-del-pc, .t th.hist-del-pc { display: none; }
+  .btn-ict { width: 36px; height: 36px; min-height: 36px; padding: 0; justify-content: center; }
+  .btn-ict svg { display: block; }
+  .btn-ict .bt { display: none; }
+}
 @media (max-width: 640px) { .home-progress { grid-template-columns: minmax(0, 1fr); } .home-hero { padding-top: 24px; } }
 
 /* Chat rows: picture outside the bubble, like an online chat app */

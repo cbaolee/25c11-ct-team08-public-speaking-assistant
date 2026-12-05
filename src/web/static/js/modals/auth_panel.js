@@ -1,6 +1,6 @@
 import { takeCheckinLink } from '../schedule/schedule_link.js';
-import { takeWeeklyLink } from '../weekly_link.js';
-import { applyWeekly, loadWeekly, openWeeklyLink, syncTimezone } from '../screens/weekly_card.js';
+import { takeReportLink } from '../report_link.js';
+import { applyWeekly, loadReports, openReportLink, resetHistoryTabs, resetReports, syncTimezone } from '../screens/report_card.js';
 import { openScheduleLink } from '../screens/schedule.js';
 import { AUTH_ERR, EMAIL_RE, MIN_PASSWORD, api, readJson, storeAuth } from '../api.js';
 import { T } from '../i18n.js';
@@ -9,7 +9,8 @@ import { resumeWrites } from '../sync.js';
 import { applyBaseline, loadBaseline, openBaselineGate } from '../modals/baseline_gate.js';
 import { go, moveNavPill, moveSegPills, renderAccount, showView, slideIn, syncHeader } from '../nav.js';
 import { heroLightsOn } from '../screens/home.js';
-import { loadHistory, sessionFromSummary } from '../screens/history.js';
+import { loadHistory, openReport, sessionFromSummary } from '../screens/history.js';
+import { takePlace } from '../reload_place.js';
 import { setStageAuth } from '../screens/landing.js';
 import { applySavedScripts, loadSavedScripts } from '../screens/saved_scripts.js';
 import { applyFollowWpm, offerPendingRecording } from '../screens/practice.js';
@@ -187,14 +188,14 @@ function startFromServer(fresh) {
     applyProfile(j);
     localCache.savePart(S.user.id, 'profile', j);
     syncTimezone(j);
-    S.sessions = []; S.baseline = null; S.baselineLoaded = false; S.savedScripts = null; S.weekly = null;
+    S.sessions = []; S.baseline = null; S.baselineLoaded = false; S.savedScripts = null; resetReports(); resetHistoryTabs();
     S.screen = null;   // no screen is drawn by the first history page; enterApp draws Home once it is in
     const user = S.user;
     // Wait for pending outbox writes (capped) so deletes/patches settle before initial GETs overwrite them.
     const baselineDone = loadBaseline(false);
     return capped(resumeWrites(), 3000).then(() => {
       if (S.user !== user) { showAppLoader(false); return; }
-      loadSavedScripts(); loadWeekly();
+      loadSavedScripts(); loadReports();
       return Promise.all([capped(loadHistory(), 10000), fontsReady()]).then(() => {
         if (S.user !== user) { showAppLoader(false); return; }
         showApp(fresh, user, baselineDone);
@@ -210,14 +211,14 @@ function startFromCache(c) {
   if ('baseline' in c) applyBaseline(c.baseline);
   S.savedScripts = null;
   if (c.scripts) applySavedScripts(c.scripts);
-  S.weekly = null;
+  resetReports(); resetHistoryTabs();
   if ('weekly' in c) applyWeekly(c.weekly);
   S.screen = null;
   const user = S.user;
   const baselineDone = loadBaseline(false);
   capped(resumeWrites(), 3000).then(() => {
     if (S.user !== user) return;
-    loadSavedScripts(); loadHistory(); refreshProfile(user); loadWeekly();
+    loadSavedScripts(); loadHistory(); refreshProfile(user); loadReports();
   });
   return fontsReady().then(() => {
     if (S.user !== user) { showAppLoader(false); return; }
@@ -251,8 +252,14 @@ function showApp(fresh, user, baselineDone) {
     if (S.screen === 'home') heroLightsOn();
     if (fresh) toast(T('auth.okLogin'));
     const followLink = () => {
-      let link, weekly; try { link = takeCheckinLink(window.sessionStorage); weekly = takeWeeklyLink(window.sessionStorage); } catch (_) {}
-      if (link) openScheduleLink(link); else if (weekly) openWeeklyLink(weekly.week); else offerPendingRecording();
+      let link, report; try { link = takeCheckinLink(window.sessionStorage); report = takeReportLink(window.sessionStorage); } catch (_) {}
+      if (link) openScheduleLink(link);
+      else if (report) openReportLink(report);
+      else {
+        let place = null; try { place = takePlace(window.sessionStorage, user.id, Date.now()); } catch (_) {}
+        if (place) restorePlace(place);
+        offerPendingRecording();
+      }
     };
     // The gate needs to know whether a baseline exists, so a check-in link waits for that too.
     baselineDone.then(needGate => {
@@ -263,6 +270,18 @@ function showApp(fresh, user, baselineDone) {
   };
   requestAnimationFrame(() => requestAnimationFrame(reveal));
   setTimeout(reveal, 200);
+}
+/* After a reload: the screen (and report) shown before it, scrolled back to the same place */
+function restorePlace(place) {
+  const scrollBack = () => [0, 400, 1200].forEach(ms => setTimeout(() => window.scrollTo(0, place.scroll), ms));   // later parts may still be loading
+  if (place.screen === 'report') {
+    if (place.from && place.from !== 'home' && place.from !== 'report') go(place.from, { silent: true });   // Back from the report returns there
+    const opened = openReport(place.session);
+    if (opened) opened.then(() => { if (S.screen === 'report') scrollBack(); });
+    return;
+  }
+  if (place.screen !== 'home') go(place.screen, { silent: true });
+  scrollBack();
 }
 export function readSignupProfile() {
   const name = $('#signupExtraDisplayName').value.trim();

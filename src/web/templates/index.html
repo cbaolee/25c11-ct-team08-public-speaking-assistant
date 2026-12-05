@@ -28,6 +28,11 @@
 <script src="/static/js/theme.js"></script>
 </head>
 <body>
+<!-- Shown from the first paint (no hidden): a page load never flashes the half-built Landing; main.js hides it -->
+<div class="app-loader" id="appLoader" role="status" aria-live="polite">
+  <div class="loader-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <p class="loader-text" data-t="app.loading"></p>
+</div>
 <a class="skip" href="#landingMain" data-t="common.skip"></a>
 
 <header class="top" id="topbar">
@@ -230,19 +235,35 @@
     <h2 class="home-sec" data-t="home.progressTitle"></h2>
     <div class="home-progress">
       <div class="panel" id="latestPanel"></div>
-      <section class="panel weekly-card" id="weeklyCard" aria-labelledby="weeklyH"></section>
+      <section class="panel report-card" id="reportCard" aria-labelledby="reportCardH">
+        <div class="row between wk-head"><h3 id="reportCardH" data-t="reportCard.title"></h3>
+          <select id="reportKind" style="width:auto" data-t-aria="reportCard.pick"><option value="weekly" data-t="reportCard.kindWeekly"></option><option value="monthly" data-t="reportCard.kindMonthly"></option><option value="overview" data-t="reportCard.kindOverview"></option></select></div>
+        <div id="reportCardBody"></div>
+      </section>
     </div>
     <section class="panel hist" id="histSection" aria-labelledby="histH">
-      <div class="row between">
-        <div class="row hist-title"><h2 id="histH" data-t="history.title"></h2><button class="linkbtn" type="button" id="viewChartsBtn" aria-haspopup="dialog" aria-controls="historyCharts" data-t="home.viewCharts"></button></div>
-        <div class="row fb-actions"><button class="btn btn-danger-ghost btn-sm" type="button" id="delAll" data-t="history.deleteAll"></button><button class="fb-btn" type="button" id="histFbBtn" aria-label="Report a problem with History" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button></div>
+      <div class="hist-head">
+        <h2 id="histH" data-t="history.title"></h2>
+        <span id="histKindWrap"><select id="histKind" style="width:auto" data-t-aria="history.kindPick"><option value="sessions" data-t="history.tabSessions"></option><option value="weekly" data-t="history.tabWeekly"></option><option value="monthly" data-t="history.tabMonthly"></option></select></span>
+        <button class="fb-btn" type="button" id="histFbBtn" aria-label="Report a problem with History" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button>
+        <p class="note hist-sub" id="histSub" data-t="history.sub"></p>
+        <button class="btn btn-danger-ghost btn-sm" type="button" id="delAll" data-t="history.deleteAll"></button>
       </div>
-      <p class="note" data-t="history.sub"></p>
-      <div class="tablewrap">
-        <table class="t">
-          <thead><tr><th scope="col" data-t="history.colDate"></th><th scope="col" data-t="history.colScript"></th><th scope="col" data-t="history.colDuration"></th><th scope="col" data-t="history.colScore"></th><th scope="col"><span class="sr-only" data-t="history.colActions"></span></th></tr></thead>
-          <tbody id="historyBody"></tbody>
-        </table>
+      <button class="btn btn-ghost btn-sm hist-back" type="button" id="histBack" data-t-aria="history.backToList" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <div class="hist-stage">
+        <div id="histPane-sessions">
+          <div class="tablewrap">
+            <table class="t">
+              <thead><tr><th scope="col" data-t="history.colDate"></th><th scope="col" data-t="history.colScript"></th><th scope="col"><span class="hist-dur-pc" data-t="history.colDuration"></span></th><th scope="col" data-t="history.colScore"></th><th scope="col" class="hist-del-pc"><span class="sr-only" data-t="history.colActions"></span></th></tr></thead>
+              <tbody id="historyBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="histPane-reports" hidden>
+          <div id="histReportList" class="hist-rep-list"></div>
+          <div class="row"><button class="linkbtn" type="button" id="histReportMore" data-t="reportCard.more" hidden></button></div>
+        </div>
+        <div id="histDetail" class="hist-detail" hidden></div>
       </div>
     </section>
   </div>
@@ -823,25 +844,6 @@
   <div class="dpage-body" id="detailBody"></div>
 </div>
 
-<div class="mbg" id="historyCharts" role="dialog" aria-modal="true" aria-labelledby="historyChartsTitle"><div class="box charts-box">
-  <h2 id="historyChartsTitle" data-t="home.chartsTitle"></h2>
-  <div class="chart-grid" id="historyChartsGrid">
-    <div class="chartbox"><h3 data-t="home.cScore"></h3><p class="cap" id="capScore"></p><div class="chart" id="chScore"></div></div>
-    <div class="chartbox"><h3 data-t="home.cActivity"></h3><p class="cap" id="capActivity"></p><div class="chart" id="chActivity"></div></div>
-    <div class="chartbox"><h3 data-t="home.cWpm"></h3><p class="cap" id="capWpm"></p><div class="chart" id="chWpm"></div></div>
-    <div class="chartbox"><h3 data-t="home.cPitch"></h3><p class="cap" id="capPitch"></p><div class="chart" id="chPitch"></div></div>
-    <div class="chartbox"><h3 data-t="home.cClarity"></h3><p class="cap" id="capClarity"></p><div class="chart" id="chClarity"></div></div>
-  </div>
-  <div class="actions"><button class="btn btn-primary" type="button" data-close data-t="common.close"></button></div>
-</div></div>
-
-<div class="mbg" id="pastReports" role="dialog" aria-modal="true" aria-labelledby="pastReportsTitle"><div class="box wide">
-  <h2 id="pastReportsTitle" data-t="weekly.pastTitle"></h2>
-  <div id="pastReportsList" class="wk-past-list"></div>
-  <div class="row"><button class="linkbtn" type="button" id="pastReportsMore" data-t="weekly.more" hidden></button></div>
-  <div class="actions"><button class="btn btn-primary" type="button" data-close data-t="common.close"></button></div>
-</div></div>
-
 <div class="mbg" id="componentDetail" role="dialog" aria-modal="true" aria-labelledby="mpartTitle"><div class="box wide">
   <h2 id="mpartTitle" data-t="part.title"></h2>
   <div class="seg mpart-tabs" role="tablist" id="mpartTabs" data-t-aria="part.tabsLabel">
@@ -879,10 +881,6 @@
   </div>
 </div></div>
 
-<div class="app-loader" id="appLoader" role="status" aria-live="polite" hidden>
-  <div class="loader-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  <p class="loader-text" data-t="app.loading"></p>
-</div>
 <div class="busy" id="busyOverlay" role="status" aria-live="polite" hidden>
   <div class="loader-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <p class="loader-text" id="busyText"></p>

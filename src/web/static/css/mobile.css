@@ -18,7 +18,6 @@
   .hero-cta { flex-wrap: nowrap; gap: 10px; }
   .hero-cta .btn { flex: 0 1 auto; min-width: 0; padding-left: 20px; padding-right: 20px; white-space: nowrap; }
   /* History Charts Dialog: the whole screen, one chart per row */
-  .box.charts-box { max-width: none; width: 100%; max-height: calc(100dvh - 24px); padding: 18px 14px; }
   /* History: the "Open a row ..." line is left out */
   .hist > .note { display: none; }
 

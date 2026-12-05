@@ -7,7 +7,7 @@ import { T } from '../i18n.js';
 import { RENDER, S } from '../state.js';
 import { initFeedbackForms, openReport as openFeedbackModal, showGuideContext } from '../modals/feedback_form.js';
 import { endLeaving, go } from '../nav.js';
-import { weeklyCardHtml } from './weekly_card.js';
+import { reportCardHtml } from './report_card.js';
 import { $, $$ } from '../utils.js';
 
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -38,7 +38,7 @@ function capture() {
 const W = 1040;   // width the copies are laid out at, then scaled to the stage
 const PHONE_W = 375;   // the same on a phone: a phone screen's width
 /* narrower layout width for small parts, so they are not drawn tiny */
-const WIDTHS = { 'Your next step': 1040, 'Today\'s practice': 860, 'Your weekly report': 1000, 'All your charts': 680, 'Chat with the assistant': 780, 'Topic and length': 860, 'Use your own material': 860,
+const WIDTHS = { 'Your next step': 1040, 'Today\'s practice': 860, 'Your reports': 1000, 'Chat with the assistant': 780, 'Topic and length': 860, 'Use your own material': 860,
   'Saved scripts': 600, 'Read with the highlight': 820, 'Record your voice': 640, 'Or upload a file': 640, 'Scoring takes a few seconds': 640, 'See every word': 760,
   'Plan a session': 600, 'Your week': 1000, 'One day at a time': 640, 'Check in and practice': 860, 'Open your account': 560, 'Settings': 560, 'Report a problem': 1000,
   'Your script is ready': 780, 'Read and edit': 900, 'Not quite right? Regenerate': 860, 'Pick a reading speed': 640, 'Practice one word': 520,
@@ -46,10 +46,11 @@ const WIDTHS = { 'Your next step': 1040, 'Today\'s practice': 860, 'Your weekly 
 const wrap = (cls, ...kids) => { const d = document.createElement('div'); d.className = cls; kids.filter(Boolean).forEach(k => d.append(k)); return d; };
 const screen = (id, ...kids) => { const d = wrap('screen active', ...kids); d.id = id; return d; };
 const pick = (root, sel) => root.querySelector(sel);
-/* Sample Weekly Report for the Home slide, drawn by the real Weekly Card code (weekly_card.js) */
+/* Sample Weekly Report for the Home slide, drawn by the real Report Card code (report_card.js) */
 const SAMPLE_WEEKLY = {
   week_start: '2026-11-23', week_end: '2026-11-29', basis: 'last_week',
-  stats: { sessions: 4, scores: { overall: 78.4 }, change: { overall: 3.2 },
+  stats: { sessions: 4, scores: { overall: 78.4, accuracy: 91, fluency: 66, pronunciation: 80, semantic: 84 }, change: { overall: 3.2 },
+    trend: [['2026-11-23', 72], ['2026-11-25', 76.5], ['2026-11-27', 80], ['2026-11-29', 83]].map(([day, overall]) => ({ day, overall })),
     practice_next: [{ id: 'missed_words', action: 'open_latest_report' }, { id: 'slow_down', action: 'open_practice' }] },
   narrative: {
     summary: 'You practiced 4 times last week, 26 minutes in total, and your average score went up.',
@@ -60,7 +61,7 @@ const SAMPLE_WEEKLY = {
   },
   plan: { timezone: 'UTC', items: ['2030-01-07', '2030-01-09', '2030-01-11'].map(date => ({ date, time: '20:00', duration_min: 10, category: 'any' })) }
 };
-const weeklySample = () => html('<section class="panel weekly-card" id="weeklyCard">' + weeklyCardHtml(SAMPLE_WEEKLY, { static: true }) + '</section>');
+const weeklySample = () => html('<section class="panel report-card" id="reportCard"><div class="row between wk-head"><h3>Report</h3><span class="pill">Last week</span></div>' + reportCardHtml(SAMPLE_WEEKLY, 'weekly', { static: true }) + '</section>');
 /* Home Hero: a picture of the real one (its page-wide glow cannot be copied), with a clear spot over each
    button for the finger. The picture and the spots come from scripts/capture_guide_snapshots.mjs. */
 function heroPicture() {
@@ -123,17 +124,13 @@ const FEATURES = [
     { title: 'Today\'s practice', text: 'Sessions planned in Schedule for today show here, with a countdown.',
       build: r => r.append(screen('screenHome', SNAP.today)),
       steps: [{ at: '.sch-today', wait: 1800 }, { at: '.sch-today .btn, .sch-today button', tap: true, wait: 1500 }] },
-    { title: 'Your weekly report', text: 'Every Monday a short report of last week: what went well, what to practise next and a plan you can add to Schedule.',
+    { title: 'Your reports', text: 'Weekly, monthly and overall: your trend, scores by part, what went well, what to practise next and a plan you can add to Schedule.',
       build: r => r.append(screen('screenHome', wrap('home-data', wrap('home-progress', SNAP.latest, weeklySample())))),
-      steps: [{ at: '.bigscore', wait: 1100 }, { at: '.wk-score', wait: 1300 }, { at: '.wk-next .btn', tap: true, wait: 1300 }, { at: '.wk-add', tap: true, wait: 1500 }] },
-    { title: 'All your charts', text: 'View charts, next to History, opens every chart. Each one can also show its numbers as a plain table.',
-      build: r => r.append(screen('screenHome', wrap('home-data', wrap('chart-grid g-one', SNAP.wpmBox)))),
-      reset: r => { const d = pick(r, 'details'); if (d) d.open = false; },
-      steps: [{ at: 'details summary', tap: true, run: r => { pick(r, 'details').open = true; }, wait: 2200 }, { at: 'details summary', tap: true, run: r => { pick(r, 'details').open = false; }, wait: 900 }] },
-    { title: 'History', text: 'Every session is kept. Open its report again, or delete it.',
+      steps: [{ at: '.bigscore', wait: 1100 }, { at: '.wk-score', wait: 1300 }, { at: '.rc-keys li', wait: 1300 }, { at: '.wk-add', tap: true, wait: 1500 }] },
+    { title: 'History', text: 'Every session is kept. Open its report again, or delete it. The tabs show your past weekly and monthly reports.',
       build: r => { const h = SNAP.hist.cloneNode(true); $$('#historyBody tr', h).slice(4).forEach(x => x.remove()); r.append(screen('screenHome', wrap('home-data', h))); },
       reset: r => { const tr = pick(r, '#historyBody tr'); if (tr) tr.classList.remove('g-gone'); },
-      steps: [{ at: '#historyBody tr [data-open]', tap: true, wait: 1100 }, { at: '#historyBody tr [data-del]', tap: true, run: r => pick(r, '#historyBody tr').classList.add('g-gone'), wait: 1800 }] },
+      steps: [{ at: '#historyBody tr', tap: true, wait: 1100 }, { at: '#historyBody tr [data-del]', tap: true, run: r => pick(r, '#historyBody tr').classList.add('g-gone'), wait: 1800 }] },
     { title: 'Report a problem', text: 'The flag in the corner sends a message straight to the team.',
       build: r => { const h = SNAP.hist.cloneNode(true); $$('#historyBody tr', h).slice(2).forEach(x => x.remove()); const box = wrap('g-pop', SNAP.fbBox); r.append(screen('screenHome', wrap('home-data', h)), box); },
       reset: r => { pick(r, '.g-pop').classList.remove('on'); pick(r, 'textarea').value = ''; },
@@ -735,7 +732,7 @@ function addFlag(box, where, fixed) {
   box.classList.add('has-fb-corner');
   box.append(b);
 }
-$$('#schTodayPanel, #latestPanel, #screenHome .chartbox').forEach(box => {
+$$('#schTodayPanel, #latestPanel, #reportCard, #screenHome .chartbox').forEach(box => {
   addFlag(box);
   new MutationObserver(() => addFlag(box)).observe(box, { childList: true });
 });

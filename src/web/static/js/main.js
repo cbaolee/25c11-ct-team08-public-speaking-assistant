@@ -1,6 +1,7 @@
 import { stashCheckinLink } from './schedule/schedule_link.js';
-import { stashWeeklyLink } from './weekly_link.js';
-import { setupWeekly } from './screens/weekly_card.js';
+import { stashReportLink } from './report_link.js';
+import { placeOf, savePlace } from './reload_place.js';
+import { deleteAllReports, historyView, setupReports } from './screens/report_card.js';
 import './state.js';
 import './i18n.js';
 import './data.js';
@@ -73,6 +74,8 @@ export function loadConfig() {
     CONFIG.HELP = { perDay: hp.messages_per_day ?? CONFIG.HELP.perDay, perMinute: hp.messages_per_minute ?? CONFIG.HELP.perMinute, maxChars: hp.message_max_chars ?? CONFIG.HELP.maxChars, historyTurns: hp.history_turns ?? CONFIG.HELP.historyTurns, historyMaxChars: hp.history_message_max_chars ?? CONFIG.HELP.historyMaxChars };
     const wk = c.weekly_report || {};
     CONFIG.WEEKLY = { minLastWeek: wk.min_sessions_last_week ?? CONFIG.WEEKLY.minLastWeek, maxRecent: wk.max_recent_sessions ?? CONFIG.WEEKLY.maxRecent, maxPracticeNext: wk.max_practice_next ?? CONFIG.WEEKLY.maxPracticeNext, planMax: wk.plan_max_sessions ?? CONFIG.WEEKLY.planMax, keepWeeks: wk.keep_weeks ?? CONFIG.WEEKLY.keepWeeks, pageSize: wk.page_size ?? CONFIG.WEEKLY.pageSize };
+    const mo = c.monthly_report || {};
+    CONFIG.MONTHLY = { keepMonths: mo.keep_months ?? CONFIG.MONTHLY.keepMonths, pageSize: mo.page_size ?? CONFIG.MONTHLY.pageSize };
     CONFIG.APP = { version: c.app_version ?? CONFIG.APP.version, env: c.app_env ?? CONFIG.APP.env };
     const retry = c.retry || {};
     CONFIG.RETRY = { minRatio: retry.sentence_min_error_ratio ?? CONFIG.RETRY.minRatio, wordMax: retry.word_max_seconds ?? CONFIG.RETRY.wordMax, sentenceMax: retry.sentence_max_seconds ?? CONFIG.RETRY.sentenceMax, clipPad: retry.clip_pad_s ?? CONFIG.RETRY.clipPad };
@@ -155,7 +158,8 @@ export function init() {
       return;
     }
     if (e.target.closest('[data-back]')) { go(S.from || 'home'); return; }
-    const o = e.target.closest('[data-open]'); if (o) { openReport(o.getAttribute('data-open')); return; }
+    // a whole History row opens its report; its Delete button does not
+    const o = !e.target.closest('[data-del]') && e.target.closest('[data-open]'); if (o) { openReport(o.getAttribute('data-open')); return; }
     const d = e.target.closest('[data-del]');
     if (d) {
       const id = d.getAttribute('data-del');
@@ -283,6 +287,8 @@ export function init() {
   $('#evDockHead').onclick = toggleEvalDock;
   $('#evDockCancel').onclick = userCancelEval;
   window.addEventListener('pagehide', () => { if (S.evaluation) cancelEval(); });
+  // Reload Place: keep the screen, the open report and the scroll position for a reload of this tab
+  window.addEventListener('pagehide', () => { try { savePlace(window.sessionStorage, placeOf(S, window.scrollY, Date.now())); } catch (_) {} });
   new MutationObserver(() => { if (S.evaluation && !S.evaluation.background && S.screen !== 'practice') cancelEval(); }).observe($('#screenPractice'), { attributes: true, attributeFilter: ['class'] });
   $('#meRetry').onclick = () => { closeModal('errorDialog', false); runEval(); };
 
@@ -292,12 +298,13 @@ export function init() {
   $('#seek').addEventListener('input', e => seekTo(+e.target.value / 10, false));
 
   // history (bottom of Home) / profile
-  $('#delAll').onclick = () => openConfirmDialog(T('history.delAllT'), T('history.delAllD'), T('history.delAllOk'), () => {
+  // Delete all: the recordings, or the Weekly / Monthly Reports when History shows those
+  $('#delAll').onclick = () => (historyView() !== 'sessions' ? deleteAllReports(historyView()) : openConfirmDialog(T('history.delAllT'), T('history.delAllD'), T('history.delAllOk'), () => {
     // One DELETE per session, sent in the background (at most max_parallel_writes at once).
     const ids = S.sessions.map(x => x.id);
     Promise.all(ids.map(deleteSession)).then(results => { if (results.includes(false)) { RENDER.home(); toast(T('history.delErr'), true); } });
     RENDER.home(); toast(T('history.deletedAll')); focusHeading();
-  });
+  }));
   $('#mcfOk').onclick = () => { const cb = S.confirmCb; S.confirmCb = null; closeModal('confirmDialog'); if (cb) cb(); };
   $('#editInfo').onclick = () => openProfileModal(false);
   $('#avChange').onclick = () => $('#avFile').click();
@@ -371,7 +378,7 @@ export function init() {
   };
   $('#mcDeny').onclick = () => { S.afterConsent = null; closeModal('consentModal'); toast(T('consent.toastDenied')); };
   setupSettings();
-  setupWeekly();
+  setupReports();
 
   window.addEventListener('resize', () => { syncHeader(); syncStage(); moveNavPill(false); moveSegPills(false); moveSegPills(false, $('#lAuth')); });
   window.addEventListener('scroll', () => { syncHero(); kickFollow(); }, { passive: true });
@@ -382,7 +389,7 @@ export function init() {
   dropOldStoredTokens();
   showAppLoader(true);
   try { stashCheckinLink(window.location, window.history, window.sessionStorage); } catch (_) {}
-  try { stashWeeklyLink(window.location, window.history, window.sessionStorage); } catch (_) {}
+  try { stashReportLink(window.location, window.history, window.sessionStorage); } catch (_) {}
   refreshAuth().then(ok => { if (ok) startSession(false); else showAppLoader(false); }, () => showAppLoader(false));
 }
 if (!globalThis.__PSA_SKIP_BOOT__) loadConfig().then(init);

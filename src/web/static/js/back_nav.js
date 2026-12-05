@@ -56,7 +56,7 @@ const practiceStep = () => (S.choosing || !S.texts[S.pickerTab] ? 1 : !S.audio ?
 const studioSavedOpen = () => { const b = $('#studioSavedButton'); return !!b && b.getAttribute('aria-expanded') === 'true'; };
 /* How many presses of Back lead to Home with nothing open */
 function depth() {
-  let d = [openCsel, open('#userMenu'), isNavDrawerOpen(), isMineDrawerOpen(), open('#wordCoach'), studioSavedOpen(), open('#helpPanel'), open('#detailPage')].filter(Boolean).length;
+  let d = [openCsel, open('#userMenu'), isNavDrawerOpen(), isMineDrawerOpen(), open('#wordCoach'), studioSavedOpen(), open('#helpPanel'), open('#detailPage'), open('#histDetail')].filter(Boolean).length;
   d += S.modal.length;
   if (S.modal.includes('scriptReader') && $('#mrMenu').classList.contains('open')) d++;
   if (S.modal.includes('settingsModal') && $('.settings-box').classList.contains('detail')) d++;
@@ -85,6 +85,7 @@ function stepBack() {
   }
   if (!$('#helpPanel').hidden) { $('#helpClose').click(); return true; }
   if (!$('#detailPage').hidden) { $('#detailBack').click(); return true; }
+  if ($('#histDetail') && !$('#histDetail').hidden) { $('#histBack').click(); return true; }   // a report opened in History
   if (S.view !== 'app') {
     const authBack = $('#authBack');
     if (shown(authBack)) { authBack.click(); return true; }

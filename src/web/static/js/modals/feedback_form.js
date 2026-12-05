@@ -25,6 +25,7 @@ const ASK_TOPICS = [
   [/^Home › History/, 'history'],
   [/^Home › Today/, 'checkin'],
   [/^Home › Latest/, 'report'],
+  [/^Home › Report/, 'report'],
   [/^Home › /, 'charts'],
   [/^Profile/, 'profile'],
   [/^Settings/, 'settings'],

@@ -51,30 +51,33 @@ export const TEXT = {
     ctaFirst: 'Start your first practice', ctaFocus: 'Practice', ctaScript: 'Create a script',
     more: 'Your progress and history', moreNew: 'Your progress will appear below',
     later: 'Your charts and practice history will appear here after your first practice.',
-    progressTitle: 'Your progress', viewCharts: 'View charts', chartsTitle: 'Your charts',
-    cScore: 'Score over time', cActivity: 'Practice minutes (last 14 days)', cWpm: 'Speaking pace (WPM)', cPitch: 'Pitch range (semitones)', cClarity: 'Clarity score',
-    capScore: 'Latest {v}. Range {lo} to {hi}.', capActivity: 'Practiced on {days} of the last {n} days. Current streak: {streak}.',
-    capWpm: 'Latest {v} WPM. Target 130 to 160.', capPitch: 'Latest {v} st. Below 4 st sounds monotone.', capClarity: 'Latest {v}. Based on what the recogniser heard, not a pronunciation grade.',
+    progressTitle: 'Your progress',
     latestTitle: 'Latest score',
     deltaUp: '{d} points vs your previous 3 sessions', deltaDown: '{d} points vs your previous 3 sessions', deltaFlat: 'No change vs your previous 3 sessions',
     deltaNeed: 'Progress appears after 6 scored sessions ({n} so far).',
     openReport: 'Open latest report',
     emptyT: 'No practice sessions yet', emptyD: 'Your score, pace and pitch charts will appear here after your first practice.',
-    streakNone: 'none', streakDays: '{n} days', streakDay: '1 day'
   },
 
   weekly: {
-    title: 'Weekly report', past: 'Past reports', pastTitle: 'Past weekly reports', pastNone: 'No earlier reports yet.', more: 'Show older reports',
-    periodWeek: '{from} – {to} · last week', periodRecent: 'Based on your last {n} sessions, up to {to}', periodRecentOne: 'Based on your last session, up to {to}',
+        periodWeek: '{from} – {to} · last week', periodRecent: 'Based on your last {n} sessions, up to {to}', periodRecentOne: 'Based on your last session, up to {to}',
     average: 'average score', change: '{d} since the last report', flat: 'Same as the last report',
     barsTitle: 'Scores by part', barsNow: 'This report', barsPrev: 'Last report', barsPrevAria: 'last report {v}',
     wentWell: 'Went well:', needsWork: 'Needs work:', practiceNext: 'Practice next',
-    planTitle: 'Plan for this week', planLine: '{n} sessions at {time}, {len} min each', planNone: 'No free day left this week: your Schedule is full.',
+    planLine: '{n} sessions at {time}, {len} min each', planNone: 'No free day left this week: your Schedule is full.',
     planOver: 'These days have passed.', add: 'Add to Schedule', added: 'Added to your Schedule.',
     addedOne: '1 session added to your Schedule.', addedMany: '{n} sessions added to your Schedule.',
     addErr: 'Some sessions could not be added. Try again.', addLimit: 'Your Schedule is full, so some sessions were not added.',
-    empty: 'Your first weekly report comes on Monday, after a week with practice.',
-    loadErr: 'The weekly report could not be loaded.', linkGone: 'That weekly report is no longer available.'
+  },
+
+  reportCard: {
+    title: 'Report', pick: 'Report type', kindWeekly: 'Last week', kindMonthly: 'Last month', kindOverview: 'All time',
+    periodMonth: '{month} · last month', periodAll: '{from} – {to} · all your sessions',
+    trendTitle: 'Trend', trendAria: '{name} by day', axisDay: 'Day', axisPick: 'Score shown in the trend', overall: 'Overall score',
+    planTitle: 'Recommended plan', practice: 'Practice now', more: 'Show older reports',
+    empty: { weekly: 'Your first weekly report comes on Monday, after a week with practice.', monthly: 'Your first monthly report comes when a month with practice ends.', overview: 'Your overview report comes at the end of the month, after your first practice.' },
+    pastNone: { weekly: 'No weekly reports yet.', monthly: 'No monthly reports yet.' },
+    loadErr: 'The report could not be loaded.', linkGone: 'That report is no longer available.'
   },
 
   script: {
@@ -344,11 +347,14 @@ export const TEXT = {
   },
 
   history: {
-    title: 'History', sub: 'Your saved recordings and scores. Open a row to see its full report.', deleteAll: 'Delete all recordings',
+    title: 'History', sub: 'Your saved recordings and scores. Open a row to see its full report.', deleteAll: 'Delete all',
+    kindPick: 'History to show', backToList: 'Back to the report list', tabSessions: 'Evaluate report', tabWeekly: 'Weekly report', tabMonthly: 'Monthly report',
     colDate: 'Date', colScript: 'Script', colDuration: 'Duration', colScore: 'Score', colActions: 'Actions',
     open: 'Open report', delete: 'Delete',
     delT: 'Delete this recording?', delD: 'The audio and its report will be removed. This cannot be undone.', delOk: 'Delete recording',
     delAllT: 'Delete all recordings?', delAllD: 'All audio and reports will be removed. This cannot be undone.', delAllOk: 'Delete all',
+    delRepT: 'Delete this report?', delRepD: 'The report will be removed. This cannot be undone.', deletedRep: 'Report deleted.',
+    delAllRepT: { weekly: 'Delete all weekly reports?', monthly: 'Delete all monthly reports?' }, delAllRepD: 'All these reports will be removed. This cannot be undone.', deletedAllRep: 'All reports deleted.',
     deleted: 'Recording deleted.', deletedAll: 'All recordings deleted.',
     untitled: 'Practice session', loadErr: 'Could not load your history. Reload the page to try again.',
     opening: 'Opening report…', openErr: 'Could not open this report. Please try again.', delErr: 'Could not delete. Please try again.'
@@ -398,7 +404,7 @@ export const TEXT = {
     test: 'Test microphone', testing: 'Say a few words...', testOk: 'The microphone is working.', ok: 'Audio settings saved.'
   },
   settings: { emailReminders: 'Email reminders', emailRemindersHelp: 'One email 30 minutes before each scheduled session (08:00 for all-day sessions).',
-    emailWeekly: 'Weekly report email', emailWeeklyHelp: 'Your weekly report by email every Monday. Off unless you turn it on.', saveError: 'Could not save this setting. Try again.', title: 'Settings', back: 'Back', permissions: 'Permissions', audio: 'Audio', speed: 'Reading speed', password: 'Change password', delete: 'Delete account' },
+    emailWeekly: 'Report email', emailWeeklyHelp: 'Your weekly report every Monday and your monthly report when a month ends, by email. Off unless you turn it on.', saveError: 'Could not save this setting. Try again.', title: 'Settings', back: 'Back', permissions: 'Permissions', audio: 'Audio', speed: 'Reading speed', password: 'Change password', delete: 'Delete account' },
   del: {
     title: 'Delete account', sub: 'This permanently deletes your account with all your recordings, your baseline, your scripts and your practice history. It cannot be undone.',
     password: 'Enter your current password to confirm', agree: 'Agree',
@@ -542,7 +548,7 @@ export const TEXT = {
     tooFast: 'You are sending messages too fast. Try again in {n} s.', tooLong: 'Keep your question to {max} characters.',
     error: 'Could not reach the assistant. Check your connection and try again.',
     act: {
-      home: 'Open Home', history: 'Open History', latestReport: 'Open my latest report', weeklyReport: 'Open my weekly report', historyCharts: 'Open my charts', scriptStudio: 'Open Script Studio', practice: 'Open Practice',
+      home: 'Open Home', history: 'Open History', latestReport: 'Open my latest report', weeklyReport: 'Open my report', scriptStudio: 'Open Script Studio', practice: 'Open Practice',
       schedule: 'Open Schedule', newEvent: 'Plan a session', profile: 'Open Profile', settings: 'Open Settings',
       setPermissions: 'Open Permissions', setAudio: 'Open Audio settings', setSpeed: 'Open Reading speed', setPassword: 'Open Change password',
       setDelete: 'Open Delete account', feedback: 'Report a problem', guideHome: 'Guide: Home', guideScript: 'Guide: Script',

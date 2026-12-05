@@ -1,8 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const model = import('../../src/web/static/js/weekly_model.js');
-const link = import('../../src/web/static/js/weekly_link.js');
+const model = import('../../src/web/static/js/report_model.js');
+const link = import('../../src/web/static/js/report_link.js');
 
 test('plan sessions are read in the plan time zone', async () => {
   const { planItemStart } = await model;
@@ -27,21 +27,55 @@ test('day labels do not move with the browser time zone', async () => {
   assert.equal(dayLabel('2026-11-30', true), 'Mon 30 Nov');
 });
 
-test('weekly links need a real Monday', async () => {
-  const { parseWeeklyLink } = await link;
-  assert.deepEqual(parseWeeklyLink('?weekly=2026-11-23'), { week: '2026-11-23' });
-  assert.equal(parseWeeklyLink('?weekly=2026-11-24'), null);   // a Tuesday
-  assert.equal(parseWeeklyLink('?weekly=2026-02-30'), null);
-  assert.equal(parseWeeklyLink('?weekly=x'), null);
-  assert.equal(parseWeeklyLink('?other=1'), null);
+test('report links need a real Monday or a first day of a month', async () => {
+  const { parseReportLink } = await link;
+  assert.deepEqual(parseReportLink('?weekly=2026-11-23'), { kind: 'weekly', start: '2026-11-23' });
+  assert.equal(parseReportLink('?weekly=2026-11-24'), null);   // a Tuesday
+  assert.equal(parseReportLink('?weekly=2026-02-30'), null);
+  assert.equal(parseReportLink('?weekly=x'), null);
+  assert.deepEqual(parseReportLink('?monthly=2026-11-01'), { kind: 'monthly', start: '2026-11-01' });
+  assert.equal(parseReportLink('?monthly=2026-11-02'), null);
+  assert.equal(parseReportLink('?other=1'), null);
 });
 
-test('a weekly link is kept through log in and used once', async () => {
-  const { stashWeeklyLink, takeWeeklyLink } = await link;
+test('a report link is kept through log in and used once', async () => {
+  const { stashReportLink, takeReportLink } = await link;
   const values = new Map(), storage = { setItem: (k, v) => values.set(k, v), getItem: k => values.get(k), removeItem: k => values.delete(k) };
   let url; const history = { state: null, replaceState: (_, __, value) => { url = value; } };
-  stashWeeklyLink({ pathname: '/', search: '?a=1&weekly=2026-11-23', hash: '' }, history, storage);
+  stashReportLink({ pathname: '/', search: '?a=1&monthly=2026-11-01', hash: '' }, history, storage);
   assert.equal(url, '/?a=1');
-  assert.deepEqual(takeWeeklyLink(storage), { week: '2026-11-23' });
-  assert.equal(takeWeeklyLink(storage), null);
+  assert.deepEqual(takeReportLink(storage), { kind: 'monthly', start: '2026-11-01' });
+  assert.equal(takeReportLink(storage), null);
+});
+
+test('summary numbers are marked after escaping', async () => {
+  const { markNumbers } = await model;
+  const esc = s => s.replace(/</g, '&lt;');
+  assert.equal(markNumbers('You kept 2 of 3 <b>', esc), 'You kept <mark class="rc-num">2</mark> of <mark class="rc-num">3</mark> &lt;b>');
+});
+
+test('the trend chart draws one dot per day with a score', async () => {
+  const { trendSvg, monthLabel } = await model;
+  const svg = trendSvg([{ day: '2026-11-03', overall: 70 }, { day: '2026-11-04', overall: null }, { day: '2026-11-05', overall: 80 }], 'overall', { x: 'Day', y: 'Overall score', aria: 'Trend' });
+  assert.equal((svg.match(/<circle/g) || []).length, 2);
+  assert.match(svg, /<polyline/);
+  assert.equal(monthLabel('2026-11-01'), 'November 2026');
+});
+
+test('practice next becomes short keys', async () => {
+  const { practiceKeys } = await model;
+  const keys = practiceKeys({ practice_next: [{ id: 'missed_words' }, { id: 'speed_up' }, { id: 'practice_semantic' }, { id: 'plan_week' }],
+    mistake_words: [{ word: 'the', count: 3 }], wpm: { average: 122.5, low: 130, high: 160 }, scores: { semantic: 12.5 }, schedule: { done: 0, missed: 5 } }, 85);
+  assert.deepEqual(keys, [
+    { id: 'missed_words', label: 'Words missed', words: ['the'] },
+    { id: 'speed_up', label: 'Push pace', value: '122.5 → 130 wpm' },
+    { id: 'practice_semantic', label: 'Meaning match', value: '12.5 → 85' },
+    { id: 'plan_week', label: 'Plan your week', value: '0 of 5 kept' }]);
+});
+
+test('an old report gets its trend from the sessions', async () => {
+  const { trendFromSessions } = await model;
+  const at = (d, h) => new Date(2026, 10, d, h).getTime();
+  const pts = trendFromSessions([{ ts: at(24, 9), sc: { overall: 70, A: 80 } }, { ts: at(24, 18), sc: { overall: 80, A: 90 } }, { ts: at(30, 9), sc: { overall: 50 } }], '2026-11-23', '2026-11-29');
+  assert.deepEqual(pts.map(p => [p.day, p.overall, p.accuracy, p.sessions]), [['2026-11-24', 75, 85, 2]]);
 });
