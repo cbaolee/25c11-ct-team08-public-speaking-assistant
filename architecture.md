@@ -67,6 +67,8 @@ src/app/
 │                             coach.py (/api/sessions/{id}/coach-note), practice.py (/api/practice/retry),
 │                             schedule.py (/api/schedule*, /internal/schedule/reminders/run),
 │                             weekly.py (/api/weekly-reports*, /internal/weekly-reports/run)
+│                             period_reports.py (/api/monthly-reports*, /api/overview-report,
+│                             /internal/monthly-reports/run)
 ├── schedule/                 rules.py (occurrences, check-in window, reminder time), mailer.py (SMTP reminder
 │                             and Weekly Report Email)
 ├── weekly/                   Weekly Report (8.9): stats.py (sessions and numbers), narrative.py (Cerebras text,
@@ -152,14 +154,15 @@ src/web/
     ├── guide_snapshots.js    App parts drawn with sample data for the Guide slides
     ├── help_bubble.js        Help Bubble: draggable logo button, snaps to an edge, hides while recording or loading
     ├── help_panel.js         Help Panel: Help Feed, Help Starters, Help Composer, Quota Line (8.8)
-    ├── help_actions.js       HELP_ACTIONS: Nav Chip id → label and screen change (also the Weekly Card buttons)
-    ├── weekly_model.js       Weekly Report helpers without the page: plan session start in its time zone
-    ├── weekly_link.js        /?weekly=<Monday> from the Weekly Report Email, kept through Log in
+    ├── help_actions.js       HELP_ACTIONS: Nav Chip id → label and screen change (also the Report Card buttons)
+    ├── report_model.js       Report Card helpers without the page: plan session start, Trend Chart SVG
+    ├── report_link.js        /?weekly=<Monday> or /?monthly=<day 1> from the report emails, kept through Log in
+    ├── reload_place.js       Reload Place: screen, open report and scroll kept in sessionStorage for a reload
     ├── script_check.js       Script check findings that follow the text while editing
     ├── schedule/             schedule_api, schedule_data (in-memory cache), schedule_model, schedule_store,
     │                         schedule_view, schedule_checkin, schedule_script, schedule_link
-    ├── screens/              landing, home (and the History Charts Dialog), weekly_card (Weekly Card, Past
-    │                         reports), practice, report, history, profile, script_studio,
+    ├── screens/              landing, home, report_card (Report Card, History Tabs
+    │                         of past reports), practice, report, history, profile, script_studio,
     │                         script_studio_state, saved_scripts, script_reader, script_check_view, schedule,
     │                         coach_mode, word_coach, guide (Guide TOC, Feature Carousel, Report Flags)
     └── modals/               auth_panel, reset_panel, baseline_gate, settings_modal, profile_modal, confirm,
@@ -214,7 +217,14 @@ tests/                        pytest: API, pipelines (tests/audio_processing), r
 | `GET /api/weekly-reports/latest` | Latest Weekly Report, or `null` (8.9, [ADR-023](docs/adr/ADR-023.md)) |
 | `GET /api/weekly-reports?before=` | Earlier reports, newest first, `page_size` per page with `next_before` |
 | `GET /api/weekly-reports/{week_start}` | One report (the Weekly Report Email link); 404 `report_not_found` |
+| `DELETE /api/weekly-reports[/{week_start}]` | Delete all or one Weekly Report (kept as a basis `none` row) |
 | `POST /internal/weekly-reports/run` | Weekly Report job, called by pg_cron with `X-Cron-Secret` |
+| `GET /api/monthly-reports/latest` | Latest Monthly Report, or `null` (8.9, [ADR-025](docs/adr/ADR-025.md)) |
+| `GET /api/monthly-reports?before=` | Earlier Monthly Reports, newest first, `page_size` per page with `next_before` |
+| `GET /api/monthly-reports/{month_start}` | One Monthly Report (the Monthly Report Email link); 404 `report_not_found` |
+| `DELETE /api/monthly-reports[/{month_start}]` | Delete all or one Monthly Report (kept as a basis `none` row) |
+| `GET /api/overview-report` | The Overview Report, or `null` |
+| `POST /internal/monthly-reports/run` | Monthly and Overview Report job, called by pg_cron with `X-Cron-Secret` |
 
 Idempotency (`Idempotency-Key`): `POST`, `PATCH`, `DELETE /api/scripts*`, `DELETE /api/sessions/{id}`, `PATCH /api/profile`, `POST /api/schedule/events`, `PATCH`, `DELETE /api/schedule/events/{id}/occurrences/{day}`, `POST /api/schedule/checkins*`. A repeat with the same key gets the stored answer with `Idempotent-Replayed: true`. Answers of 5xx and 429 are not kept, so a retry runs. `If-Match` (a row `version`): `PATCH /api/scripts/{id}`, `PATCH /api/profile`, `PATCH /api/schedule/events/{id}/occurrences/{day}`; saved script summaries and Schedule events carry `version`.
 
@@ -442,6 +452,7 @@ erDiagram
 | `schedule_checkins` | First check-in of each session | Core only; `session_id` has no foreign key because the session may be in a shard |
 | `schedule_reminders` | Reminder claim of each session | Core only; one row per session prevents a second email; ends as `sent`, `failed` or `skipped` |
 | `weekly_reports` | One Weekly Report per user and week | Core only; unique `(user_id, week_start)`, `week_start` a local Monday; `basis` `last_week`, `recent_sessions` or `none` (a week without sessions, never shown); `stats`, `narrative`, `plan` jsonb; `source` `cerebras`, `rule` or `none`; `session_ids` without foreign key (shard); `emailed_at`; the newest `keep_weeks` kept |
+| `period_reports` | Monthly Reports (one per user and month) and the Overview Report (one per user) | Core only; `kind` `monthly` or `overview`; unique `(user_id, kind, period_start)`, partial unique `(user_id)` for `overview`; `period_start` day 1 of a local month; `basis` `month`, `all` or `none`; same jsonb columns as `weekly_reports`; the newest `keep_months` Monthly Reports kept |
 | `idempotency_keys` | First answer of each write key | Core only; primary key `(user_id, key)`; `request_hash` (SHA-256 of method, path, body), `status` `pending` or `done`, `response_status`, `response`; rows older than 24 hours deleted hourly; service key only |
 
 `version` starts at 1 and the trigger `bump_row_version` adds 1 on every update, so the app never sets it ([ADR-020](docs/adr/ADR-020.md)).
@@ -646,9 +657,9 @@ flowchart TD
 | Nav Chips | Ids of `ALLOWED_ACTIONS` (`actions.py`), the same ids as `HELP_ACTIONS` (`help_actions.js`); the LLM never sends a URL |
 | Keeping it right | A PR that changes the UI updates `docs/help_kb` and, for a new screen or popup, both action lists. `tests/help/` checks ids, glossary names, i18n keys and that every main screen and popup has an entry |
 
-### 8.9 Weekly Report
+### 8.9 Weekly, Monthly and Overview Report
 
-pg_cron calls `POST /internal/weekly-reports/run` every ten minutes on Monday and Tuesday; each run builds the reports of at most `batch_size` users ([ADR-023](docs/adr/ADR-023.md)).
+pg_cron calls `POST /internal/weekly-reports/run` every ten minutes on Monday and Tuesday; each run builds the reports of at most `batch_size` users ([ADR-023](docs/adr/ADR-023.md)). A second job (`0019`) calls `POST /internal/monthly-reports/run` every ten minutes from day 28 to day 2: a user whose local month has ended gets a Monthly Report (when the month has a session) and an Overview Report (when there is a session newer than the last one), with the same stats, narrative and plan code ([ADR-025](docs/adr/ADR-025.md)).
 
 ```mermaid
 flowchart TD
@@ -669,9 +680,9 @@ flowchart TD
 
 | Part | Rule |
 | --- | --- |
-| Weekly Card | Home › Your progress, from `GET /api/weekly-reports/latest` (Local Cache part `weekly`); practice buttons run the Nav Chip actions of `help_actions.js`; **Add to Schedule** posts the plan's sessions still ahead to `POST /api/schedule/events` in the plan's time zone; **Past reports** pages `GET /api/weekly-reports?before=`; **Score Bars** show the 4 parts (bar = this report, tick = last report); without a report the card draws Score over time and Practice minutes (`drawProgressCharts` in `home.js`) |
-| Weekly Report Email | Same parts as the Weekly Card (summary, period, average, Score Bars as HTML tables, Went well, Needs work, Practice next, plan); `docs/email_templates/weekly_report.*` |
-| History Charts Dialog | **View charts** next to History opens the Home charts; they are drawn when it opens. While the Weekly Card shows Score over time and Practice minutes, the dialog shows only the other three |
+| Report Card | Home › Your progress; the dropdown `#reportKind` picks Last week, Last month or All time, each loaded after log in (`GET /api/weekly-reports/latest`, `/api/monthly-reports/latest`, `/api/overview-report`; Local Cache part `weekly` for the weekly one). It shows the period, the average with its change, the summary with its numbers marked, the Trend Chart (`stats.trend`, overall score by day; PC buttons switch it to one part) next to Score Bars (columns A / F / C / M), Went well, Needs work, Practice next as keys from `stats` (`practiceKeys`, same rules as `practice_keys` in `stats.py`; no buttons) and Recommend Plan; **Add to Schedule** posts the plan's sessions still ahead to `POST /api/schedule/events` in the plan's time zone. Without a report: one line and a Practice button |
+| History | The History Picker dropdown shows Evaluate report (the sessions table), Weekly report or Monthly report (past reports, paged with `?before=`). A report opens inside the History panel (slides in from the right, `#histBack` returns). **Delete all** and each row's Delete act on what is shown; deleting a report (`DELETE /api/weekly-reports[/{week}]`, `/api/monthly-reports[/{month}]`) keeps its row with basis `none`, so the job never builds it again. A report email link opens its report there |
+| Report emails | Weekly and Monthly Report Email share `docs/email_templates/weekly_report.*` (the Report Card order without the Trend Chart: average, summary, Score Bars as an HTML table, Went well, Needs work, Practice next chips | Recommended plan); both need the Report Email Switch (`preferences.email_weekly_report`); the Overview Report is never emailed |
 | Ask Assistant Link | In the Report Modal (signed in only, not from the Help Panel): the note and the question depend on where the Report Flag was pressed (`ASK_TOPICS` in `feedback_form.js`, texts `feedback.ask.<key>`); it closes the modal and opens the Help Panel with that question typed in, not sent |
 | Time zone | The browser sends `preferences.timezone` after log in when it differs from the stored one |
 | Text check | Exactly the keys and practice ids, no number outside the data, no banned word, `max_output_chars`; otherwise the rule-based text (`source = 'rule'`) |
@@ -736,7 +747,7 @@ Per-user keys keep two accounts on one browser apart; every `localStorage` acces
 | `OPENAI_API_KEYS`, `OPENAI_API_MODERATION_MODEL` | empty, `omni-moderation-latest` | Script check (ADR-018); empty uses Llama Guard, then only the basic check |
 | `SCHEDULE_CRON_SECRET` | empty | Secret of the reminder and Weekly Report jobs; empty answers 503 |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | empty, `587` | App SMTP for reminder emails; port 465 is TLS, any other needs STARTTLS; empty host in dev only logs |
-| `APP_URL` | empty | Origin used in the reminder and Weekly Report Email links; empty sends no link |
+| `APP_URL` | empty | Origin of the email links when `app_constants.toml` `[email] app_url` is empty (local tests); both empty: no link |
 | `FEEDBACK_DISCORD_WEBHOOK_URL` | empty | Discord webhook for Report a problem (ADR-022), secret; must start with `https://discord.com/api/webhooks/`. Empty in dev: reports are logged by length only; empty otherwise answers 503 |
 | `APP_ENV` | `dev` | `dev` allows in-memory repos and accounts |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` | empty | Core project, URL without `/rest/v1/`; empty in dev = memory |
@@ -750,7 +761,7 @@ Per-user keys keep two accounts on one browser apart; every `localStorage` acces
 
 Key pool (`key_pool.py`): HTTP 429/402 locks a key for `exhausted_cooldown_s` (600 s); 401/403 skips it until restart; then the next key or provider is tried.
 
-`app_constants.toml` sections: `[storage]`, `[audio]`, `[script]`, `[api_keys]`, `[web]` (includes `max_parallel_writes`), `[server]` (`threadpool_tokens`), `[auth]`, `[schedule]`, `[retry]`, `[coach]`, `[evaluate_job]`, `[retention]`, `[script_validation]`, `[script_limits]`, `[script_guard]`, `[feedback]` (feedback report length and limits; `delivery_timeout_s` and `global_per_minute` stay on the server, the rest also reach the browser), `[help]` (Help Assistant model, quota, scope score, reply check and fixed answers; only the message limits reach the browser), `[weekly_report]` (Weekly Report sessions, plan, job batch, text check; the counts the Weekly Card shows reach the browser).
+`app_constants.toml` sections: `[storage]`, `[audio]`, `[script]`, `[api_keys]`, `[web]` (includes `max_parallel_writes`), `[server]` (`threadpool_tokens`), `[auth]`, `[schedule]`, `[retry]`, `[coach]`, `[evaluate_job]`, `[retention]`, `[script_validation]`, `[script_limits]`, `[script_guard]`, `[feedback]` (feedback report length and limits; `delivery_timeout_s` and `global_per_minute` stay on the server, the rest also reach the browser), `[help]` (Help Assistant model, quota, scope score, reply check and fixed answers; only the message limits reach the browser), `[weekly_report]` (Weekly Report sessions, plan, job batch, text check; the counts the Report Card shows reach the browser), `[monthly_report]` (Monthly Report job batch, months kept, page size), `[email]` (`app_url`: the deployed address the email buttons open).
 
 ## 11. Operations
 
@@ -781,6 +792,8 @@ Core project, in this order:
 | 14 | `0015_idempotency_and_versions.sql` | required, before a client that sends `Idempotency-Key` | `idempotency_keys`, hourly cleanup, `version` and its trigger on `profiles`, `scripts`, `schedule_events` |
 | 15 | `0016_weekly_reports.sql` | required, before the weekly report routes are used | `weekly_reports`, `weekly_report_candidates` |
 | 16 | `0017_weekly_report_cron.sql` | required, after the weekly report endpoint is deployed | pg_cron job that calls the Weekly Report endpoint every ten minutes on Monday and Tuesday, same Vault secrets as `0013` |
+| 17 | `0018_period_reports.sql` | required, before the monthly report routes are used | `period_reports`, `monthly_report_candidates` |
+| 18 | `0019_monthly_report_cron.sql` | required, after the monthly report endpoint is deployed | pg_cron job that calls the Monthly Report endpoint every ten minutes from day 28 to day 2, same Vault secrets as `0013` |
 
 Shard project, in this order: `migration_shard/0001_sessions.sql` (once), `migration_shard/0002_purge_insufficient_sessions.sql` (required). Then add the shard to `SUPABASE_SHARDS` and restart. Never run core migrations on a shard or the reverse.
 
@@ -831,7 +844,7 @@ Anyone with the link can open the app while the tunnel runs: share it only withi
 | --- | --- |
 | `uv run pytest` | Unit tests with in-memory repos and dependency overrides; no network or keys |
 | `uv run pytest -m integration` | Real Supabase: repositories, SQL functions, buckets, shards |
-| `node --test tests/web/<file>.test.js` | Browser helpers: `evaluate_client`, `evaluate_job`, `otp_utils`, `coach_mode`, `script_duplicate`, `script_check`, `mic_device`, `signup_form`, `reset_form`, `script_studio_state`, and the Schedule modules (`schedule_model`, `schedule_store`, `schedule_view`, `schedule_checkin`, `schedule_script`, `schedule_rules_parity`, `schedule_api`, `schedule_data`, `schedule_link`), and `local_cache`, `write_queue`, `outbox`, `feedback`, `feedback_delivery`, `weekly_model` (also `weekly_link`) |
+| `node --test tests/web/<file>.test.js` | Browser helpers: `evaluate_client`, `evaluate_job`, `otp_utils`, `coach_mode`, `script_duplicate`, `script_check`, `mic_device`, `signup_form`, `reset_form`, `script_studio_state`, and the Schedule modules (`schedule_model`, `schedule_store`, `schedule_view`, `schedule_checkin`, `schedule_script`, `schedule_rules_parity`, `schedule_api`, `schedule_data`, `schedule_link`), and `local_cache`, `write_queue`, `outbox`, `feedback`, `feedback_delivery`, `report_model` (also `report_link`), `reload_place` |
 | `uv run ruff check .` | Lint and import order |
 
 CI (`.github/workflows/ci.yml`) runs `uv sync --locked`, Ruff, pytest and the node tests on every PR.
@@ -863,3 +876,4 @@ CI (`.github/workflows/ci.yml`) runs `uv sync --locked`, Ruff, pytest and the no
 | [ADR-022](docs/adr/ADR-022.md) | Report a problem goes to Discord through the server |
 | [ADR-023](docs/adr/ADR-023.md) | Weekly Report built once a week by a cron job, numbers by code and words by an LLM |
 | [ADR-024](docs/adr/ADR-024.md) | Help Assistant answers from the Help KB, behind code gates |
+| [ADR-025](docs/adr/ADR-025.md) | Monthly and Overview Report built by a second cron job with the Weekly Report code |
