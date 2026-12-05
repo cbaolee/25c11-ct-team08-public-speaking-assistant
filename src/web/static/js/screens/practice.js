@@ -329,7 +329,7 @@ export function renderPractice() {
   const sh = $('#sheet');
   if (txt) {
     sh.className = 'reader reader-wide'; sh.innerHTML = sentHtml(txt.text);
-    if (!S.rec) sh.style.paddingBottom = '';   // the room added for following along goes when recording stops
+    if (!S.rec && !holdRoom) sh.style.paddingBottom = '';   // the room added for following along goes when recording stops
     $('#sheetTitle').textContent = txt.title;
     const n = wordsOf(txt.text);
     $('#sheetMeta').textContent = T('practice.words', { n, t: fmtTime(n / CONFIG.SPEAKING_WPM_FOR_ESTIMATE * 60) });
@@ -374,7 +374,8 @@ export function renderPractice() {
   });
   const changed = shownStep !== null && shownStep !== cur;
   moveStepPill(changed);
-  if (changed) animateStepContent(cur > shownStep ? 1 : -1);
+  // phones: Record and Stop move between steps 2 and 3 without moving the whole page (only the floating parts slide)
+  if (changed && !(onPhone() && cur >= 2 && shownStep >= 2)) animateStepContent(cur > shownStep ? 1 : -1);
   shownStep = cur;
 }
 function setPaneShown(pane, shown) {
@@ -384,6 +385,15 @@ function setPaneShown(pane, shown) {
 /* Stepper: one blue pill glides to the current step (like the main nav). The step contents
    slide in from the side of travel, the same motion as a page change. */
 let shownStep = null;
+const onPhone = () => matchMedia('(max-width: 720px)').matches;
+/* Phones, after Stop: the page glides up to the top (Evaluate), and only then the room added for following along goes, so nothing jumps */
+let holdRoom = false;
+function backToTopAfterStop() {
+  if (!onPhone()) return;
+  holdRoom = true;
+  glideScroll(window, 0);
+  setTimeout(() => { holdRoom = false; if (!S.rec) $('#sheet').style.paddingBottom = ''; }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : GLIDE_MS + 50);
+}
 export function moveStepPill(animate) {
   const ol = $('#steps'), li = $('#steps li.cur');
   if (!ol || !li || !li.offsetWidth) return;
@@ -436,16 +446,25 @@ let mineEditId = null;
 /* The unsaved Script Studio text has no id: mineEditId is DRAFT_EDIT while it is edited, mineDraft is that script. */
 const DRAFT_EDIT = 'draft';
 let mineDraft = null;
-/* `after` runs once Cancel / Save have faded out (the saved tick appears then). */
+/* Edit and Save work as in the Script Reader: Edit turns into Cancel while editing and Save shows beside it.
+   `after` runs once Save has faded out (the saved tick appears then). */
 function setMineEditing(on, after) {
-  const title = $('#mineTitle'), body = $('#minePreview'), tools = $('#mineEditTools'), draft = mineEditId === DRAFT_EDIT;
+  const title = $('#mineTitle'), body = $('#minePreview'), save = $('#mineEditSave'), edit = $('#mineEditCancel'), draft = mineEditId === DRAFT_EDIT;
   setEditable(title, on && !draft); setEditable(body, on);
   body.classList.toggle('reader-editing', on);
   clearErr($('#mineEditError'));
   popIn(body, { y: 6, duration: 300 });
   // an unsaved script only changes in this browser, so its button says Done, not Save (ADR-018 D7)
-  if (on) { const save = $('#mineEditSave'); save.dataset.t = draft ? 'common.done' : 'common.save'; save.textContent = T(save.dataset.t); }
-  if (on) { tools.hidden = false; popIn(tools, { y: 4, duration: 220 }); } else popOut(tools, after);
+  if (on) { save.dataset.t = draft ? 'common.done' : 'common.save'; save.textContent = T(save.dataset.t); }
+  edit.dataset.t = on ? 'common.cancel' : 'saved.edit'; edit.textContent = T(edit.dataset.t); edit.dataset.mode = on ? 'cancel' : 'edit';   // phones draw a pencil or an x
+  popIn(edit, { y: 4, duration: 220 });
+  if (on) { save.hidden = false; popIn(save, { y: 4, duration: 220 }); } else popOut(save, after);
+}
+/* Edit / Cancel beside the Mine title */
+export function toggleMineEdit() {
+  if (mineEditId) { cancelMineEdit(); return; }
+  const mine = S.texts.mine; if (!mine) return;
+  if (mine.id) startMineEdit(mine.id); else if (!practiceSourceLock) editDraft();
 }
 /* Edit script on a blocked unsaved script: edited in place, the title stays. */
 function editDraft() {
@@ -774,6 +793,7 @@ export function toggleRecording() {
       onEnd: (sec, auto, rec) => {
         S.rec = null; S.follow = null;
         if (rec && rec.blob) S.audio = { kind: 'rec', dur: sec, blob: rec.blob, mime: rec.mime };
+        backToTopAfterStop();
         renderPractice();
       },
       onError: code => {

@@ -93,6 +93,7 @@ export function openModal(id, opts) {
   const m = $('#' + id);
   m._opener = document.activeElement;
   m._lock = !!opts.lock;
+  m.classList.toggle('locked', m._lock);   // a locked window has no Close Icon
   if (m._closing) { m._closing.forEach(a => a.cancel()); m._closing = null; }   // reopened while it was still closing
   m.classList.add('show');
   S.modal = S.modal.filter(x => x !== id);   // reopened: it moves to the top of the stack
@@ -167,6 +168,21 @@ export function popOut(el, done) {
   if (!el.animate || calmMotion()) { el.hidden = true; if (done) done(); return; }
   const a = el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(6px)' }], { duration: 180, easing: 'ease-in', fill: 'forwards' });
   a.onfinish = () => { el.hidden = true; a.cancel(); if (done) done(); };
+}
+/* A floating control (Help Bubble, Rec Float) slides in from, or out past, the screen edge it is stuck to.
+   out=false: it is already placed and shown, and comes in. out=true: it goes out, then done() hides it. */
+export function nearestEdge(el) {
+  const r = el.getBoundingClientRect(), d = { left: r.left, right: innerWidth - r.right, top: r.top, bottom: innerHeight - r.bottom };
+  return Object.keys(d).reduce((m, k) => (d[k] < d[m] ? k : m), 'right');
+}
+export function edgeSlide(el, out, done) {
+  if (!el.animate || calmMotion()) { if (done) done(); return; }
+  const r = el.getBoundingClientRect(), edge = el.dataset.edge || nearestEdge(el);
+  const off = { left: 'translateX(' + (-r.right - 8) + 'px)', right: 'translateX(' + (innerWidth - r.left + 8) + 'px)',
+    top: 'translateY(' + (-r.bottom - 8) + 'px)', bottom: 'translateY(' + (innerHeight - r.top + 8) + 'px)' }[edge];
+  const a = el.animate(out ? [{ transform: 'none' }, { transform: off }] : [{ transform: off }, { transform: 'none' }],
+    { duration: out ? 220 : 300, easing: out ? 'cubic-bezier(.4, 0, .8, .4)' : 'cubic-bezier(.2, .7, .3, 1)', fill: out ? 'forwards' : 'none' });
+  a.onfinish = () => { if (done) done(); if (out) a.cancel(); };
 }
 /* "Saved" tick: the circle and the check are drawn, held for 2 seconds, then fade away (CSS .saved-tick.play). */
 export function showSavedTick(el) {

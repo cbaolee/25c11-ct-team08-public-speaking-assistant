@@ -1,13 +1,14 @@
 /* ---------- Local cache (IndexedDB) ----------
    Keeps the last server answers that Home needs, per user, so a page load (F5) can draw Home at once
    and then load the fresh data in the background. Each part is one record, keyed "<user_id>:<part>":
-   profile, sessions (the history summaries), baseline, scripts (the saved script list).
+   profile, sessions (the history summaries), baseline, scripts (the saved script list), weekly
+   (the latest Weekly Report, or null when there is none yet).
    A record carries CACHE_SCHEMA_VERSION; a record from another version is ignored.
    Every call resolves and never throws: when IndexedDB is missing or fails (private mode, blocked
    storage), reads give null and writes do nothing, so the app simply loads from the network. */
 
 export const CACHE_SCHEMA_VERSION = 1;   // raise when the shape of a cached part changes
-export const CACHE_PARTS = ['profile', 'sessions', 'baseline', 'scripts'];
+export const CACHE_PARTS = ['profile', 'sessions', 'baseline', 'scripts', 'weekly'];
 const DB_NAME = 'psa-cache';
 const STORE_NAME = 'parts';
 
