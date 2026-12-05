@@ -92,7 +92,7 @@ def test_compute_stats_with_a_previous_report():
         "last_week", sessions, MONDAY, TZ, previous, {"done": 1, "missed": 2}, 2
     )
     assert result["sessions"] == 2 and result["minutes"] == 4.0
-    assert result["week_end"] == "2026-11-29"
+    assert result["period_end"] == "2026-11-29"
     assert result["first_day"] == "2026-11-24" and result["last_day"] == "2026-11-26"
     assert result["scores"]["overall"] == 75.0 and result["scores"]["fluency"] == 65.0
     assert result["change"]["overall"] == 5.0

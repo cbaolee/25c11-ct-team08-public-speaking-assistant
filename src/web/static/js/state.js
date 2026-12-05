@@ -7,6 +7,7 @@ export const CONFIG = {
   COACH: { maxFocus: 3 },             // fallback mirrors app_constants.toml [coach] max_focus_items
   HELP: { perDay: 30, perMinute: 5, maxChars: 500, historyTurns: 6, historyMaxChars: 800 }, // fallback mirrors app_constants.toml [help]
   WEEKLY: { minLastWeek: 3, maxRecent: 7, maxPracticeNext: 3, planMax: 5, keepWeeks: 12, pageSize: 6 }, // fallback mirrors app_constants.toml [weekly_report]
+  MONTHLY: { keepMonths: 12, pageSize: 6 }, // fallback mirrors app_constants.toml [monthly_report]
   FEEDBACK: { minChars: 1, maxChars: 1000, sendsPerHour: 5, cooldownS: 30, timeoutMs: 15000 }, // fallback mirrors app_constants.toml [feedback]
   APP: { version: 'unknown', env: 'dev' }, // pyproject.toml version and APP_ENV, sent with feedback reports
   RETRY: { minRatio: 0.30, wordMax: 6, sentenceMax: 30, clipPad: 0.15 }, // fallback mirrors app_constants.toml [retry]
@@ -65,7 +66,7 @@ export const S = {
   chatHistory: [],
   savedScripts: null, savedScriptTotal: 0, ownSaved: null, nameDialog: null,
   audio: null, rec: null, brec: null, voiceTab: 'rec',
-  sessions: [], currentSession: null, nextId: 1, weekly: null,
+  sessions: [], currentSession: null, nextId: 1, reports: null,
   play: { t: 0, on: false, iv: null },
   evaluation: null, modal: [], confirmCb: null, afterConsent: null, pmFirst: false,
   signupDraft: null, choosing: true, followWpm: 145, baselineGate: null, grec: null, bpending: null, follow: null, auth: null

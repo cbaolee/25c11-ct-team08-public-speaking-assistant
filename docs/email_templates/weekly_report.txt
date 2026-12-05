@@ -5,6 +5,5 @@ $heading
 $period
 
 Average score: $score
-Went well: $went_well
-$needs_work_line$bar_lines$practice_lines$plan_lines$button
-You get one report email a week. Turn it off in Settings > Weekly report email.
+$summary_line$went_well_line$needs_work_line$bar_lines$practice_lines$plan_lines$button
+$footer

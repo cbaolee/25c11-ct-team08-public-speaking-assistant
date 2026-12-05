@@ -63,3 +63,11 @@ def isolated_app(request, monkeypatch):
     app.dependency_overrides.clear()
     for cached in (get_repos, get_auth, get_supabase_client, get_shard_client):
         cached.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def _email_links_from_settings(monkeypatch):
+    """Email tests set settings.app_url; the deployed address in [email] app_url must not win."""
+    from src.app.constants import CONSTANTS
+
+    monkeypatch.setitem(CONSTANTS["email"], "app_url", "")

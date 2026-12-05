@@ -20,7 +20,15 @@ REPORT = {
     "week_start": "2026-11-23",
     "week_end": "2026-11-29",
     "basis": "last_week",
-    "stats": {"sessions": 3, "scores": {"overall": 76.2}, "change": {"overall": -3.5}},
+    "stats": {
+        "sessions": 3,
+        "scores": {"overall": 76.2},
+        "change": {"overall": -3.5},
+        "practice_next": [{"id": "missed_words"}, {"id": "speed_up"}],
+        "mistake_words": [{"word": "habitat", "count": 2}, {"word": "species", "count": 1}],
+        "wpm": {"average": 122.5, "low": 130, "high": 160},
+        "trend": [{"day": "2026-11-24", "overall": 70.0}, {"day": "2026-11-26", "overall": 80.0}],
+    },
     "narrative": {
         "summary": "You practiced 3 times.",
         "went_well": "Accuracy <b>improved</b>.",
@@ -72,9 +80,8 @@ def smtp(monkeypatch):
 def test_values_show_the_period_and_the_change():
     values = mailer.weekly_report_values(REPORT, "Vi")
     assert values["greeting"] == "Hi Vi,"
-    assert (
-        values["period"] == "You practiced 3 times. Your practice from 23 Nov 2026 to 29 Nov 2026."
-    )
+    assert values["period"] == "Your practice from 23 Nov 2026 to 29 Nov 2026."
+    assert values["summary"] == "You practiced 3 times."
     assert values["score"] == "76.2 (-3.5 since the last report)"
     recent = REPORT | {"basis": "recent_sessions"}
     assert (
@@ -86,11 +93,15 @@ def test_values_show_the_period_and_the_change():
 def test_email_has_the_report_link_and_escapes_text(smtp):
     mailer.send_weekly_report("user@example.com", REPORT, "Vi")
     (message,) = smtp.sent
-    assert message["Subject"] == "Your weekly practice report"
+    assert message["Subject"] == "PS Assistant - Your last week report"
     text = message.get_body(("plain",)).get_content()
     page = message.get_body(("html",)).get_content()
     assert "Open report: https://example.org/?weekly=2026-11-23" in text
-    assert "- Practise again." in text and "Needs work: Fluency and pacing is at 61.5." in text
+    assert "- Words missed: habitat, species\n" in text
+    assert "- Push pace: 122.5 → 130 wpm\n" in text
+    assert "Trend" not in text and "Overall score by day" not in page  # no line chart in email
+    assert "habitat</span>" in page
+    assert "Needs work: Fluency and pacing is at 61.5." in text
     assert 'href="https://example.org/?weekly=2026-11-23"' in page
     assert "Accuracy &lt;b&gt;improved&lt;/b&gt;." in page
     assert "$" not in text and "$" not in page  # every placeholder was filled
@@ -112,8 +123,9 @@ def test_email_has_the_same_parts_as_the_weekly_card(smtp):
     page = message.get_body(("html",)).get_content()
     assert "Scores by part:\n- Accuracy: 80 (+4)\n- Meaning match: 55.5\n" in text
     assert "Fluency and pacing:" not in text  # a part without a score is left out
-    assert "Plan for this week:\n- Tue 1 Dec at 19:00, 10 min\n" in text
-    assert 'width="80%"' in page and "Tue 1 Dec at 19:00, 10 min" in page
+    assert "Recommended plan:\n- Tue 1 Dec at 19:00, 10 min\n" in text
+    assert "height:88px" in page  # Accuracy 80 as a column, like the Report Card
+    assert "Tue 1 Dec</span>" in page and "1 session at 19:00, 10 min each" in page
     assert "$" not in text and "$" not in page
 
 

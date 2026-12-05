@@ -1,4 +1,5 @@
 import { S } from './state.js';
+import { edgeSlide } from './ui.js';
 import { $ } from './utils.js';
 
 /* ---------- Help Bubble ----------
@@ -68,12 +69,17 @@ function allowed() {
   const loading = !$('#appLoader').hidden || !$('#busyOverlay').hidden;
   return !recording && !evaluating && !loading;
 }
+const recording = () => $('#recPause') && !$('#recPause').hidden;
+const onPhone = () => matchMedia('(max-width: 720px)').matches;
 export function syncHelpBubble() {
   const el = $('#helpBubble');
   if (!el) return;
   const ok = allowed(), show = ok && !el.classList.contains('panel-full');
-  el.hidden = !show;
-  if (show && !wasShown) restore(el);   // each time it appears (also after log in as another user) it goes to its saved place
+  // phones, Record and Stop: the bubble slides out past its edge, and back in, instead of blinking
+  const slide = onPhone() && (recording() || el._slidOut);
+  if (!show && wasShown && slide && !el.hidden) { el._slidOut = true; edgeSlide(el, true, () => { if (!allowed()) el.hidden = true; }); }
+  else if (show || !el._slidOut) el.hidden = !show;   // sliding out: it hides itself at the end
+  if (show && !wasShown) { restore(el); if (el._slidOut) edgeSlide(el, false); el._slidOut = false; }   // each time it appears (also after log in as another user) it goes to its saved place
   else if (show) place(el, ...clearOfOthers(el, parseFloat(el.style.left) || 0, parseFloat(el.style.top) || 0));
   wasShown = show;
   document.dispatchEvent(new CustomEvent('help:bubble', { detail: { shown: show, allowed: ok } }));
@@ -92,6 +98,7 @@ function makeDraggable(el) {
     if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < DRAG_START_PX) return;
     if (!moved) { moved = true; try { el.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ } el.classList.add('dragging'); }
     place(el, ...clamp(el, e.clientX - start.dx, e.clientY - start.dy));
+    document.dispatchEvent(new CustomEvent('help:dragging'));   // an open Help Panel goes along
     e.preventDefault();
   });
   const end = e => {

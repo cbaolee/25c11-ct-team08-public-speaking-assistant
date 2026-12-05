@@ -11,4 +11,4 @@ screens: [Home, Report]
 context: [latest_sessions]
 ---
 
-Your latest score is in {{t:home.latestTitle}} on Home, with the change compared with your previous three sessions. The change appears after 6 scored sessions. Press {{t:home.openReport}} to see the full report of your last session, or open {{t:home.viewCharts}} next to {{t:history.title}} to see how your score moved over time.
+Your latest score is in {{t:home.latestTitle}} on Home, with the change compared with your previous three sessions. The change appears after 6 scored sessions. Press {{t:home.openReport}} to see the full report of your last session, or look at the {{t:reportCard.trendTitle}} chart in the {{t:reportCard.title}} card to see how your score moved over time.

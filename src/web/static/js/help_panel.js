@@ -117,20 +117,19 @@ function send(text) {
   });
 }
 
-/* Desktop: beside the bubble, on the side with more room, kept inside the window. Phone: full screen (CSS). */
+/* Beside the bubble, on the side with more room, kept inside the window. Phones: 2/3 of the screen wide and
+   half as tall (CSS .phone), placed the same way; it follows the bubble while the bubble is dragged. */
 function placePanel() {
   const p = panel(), b = $('#helpBubble');
-  const full = isPhone();
-  p.classList.toggle('full', full);
-  b.classList.toggle('panel-full', full && isOpen());
-  if (full) { p.style.left = p.style.top = ''; return; }
+  p.classList.toggle('phone', isPhone());
   const r = b.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
   const hh = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hh')) || 61) + GAP;
   let x = r.left + r.width / 2 > window.innerWidth / 2 ? r.left - w - GAP : r.right + GAP;
   if (b.dataset.edge === 'top' || b.dataset.edge === 'bottom') x = r.left + r.width / 2 - w / 2;
   let y = b.dataset.edge === 'top' ? r.bottom + GAP : b.dataset.edge === 'bottom' ? r.top - h - GAP : r.top + r.height - h;
   x = Math.min(Math.max(GAP, x), window.innerWidth - w - GAP);
-  y = Math.min(Math.max(hh, y), window.innerHeight - h - GAP);
+  const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb')) || 0;   // stays above the on-screen keyboard
+  y = Math.min(Math.max(hh, y), window.innerHeight - kb - h - GAP);
   p.style.left = x + 'px'; p.style.top = y + 'px';
 }
 
@@ -156,7 +155,6 @@ export function closeHelp(focusBubble = true) {
   p.classList.remove('open');
   p.hidden = true;
   $('#helpBubble').setAttribute('aria-expanded', 'false');
-  $('#helpBubble').classList.remove('panel-full');
   syncHelpBubble();
   if (focusBubble && !$('#helpBubble').hidden) $('#helpBubble').focus({ preventScroll: true });
 }
@@ -185,7 +183,9 @@ export function setupHelpPanel() {
     closeHelp(false);
   });
   document.addEventListener('help:moved', () => { if (isOpen()) placePanel(); });
+  document.addEventListener('help:dragging', () => { if (isOpen()) placePanel(); });
   // the bubble went away (recording, log out, overlay): the panel goes too
   document.addEventListener('help:bubble', e => { if (!e.detail.allowed && isOpen()) closeHelp(false); });
   window.addEventListener('resize', () => { if (isOpen()) placePanel(); });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => setTimeout(() => { if (isOpen()) placePanel(); }, 0));   // the on-screen keyboard opened or closed
 }

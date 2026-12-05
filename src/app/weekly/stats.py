@@ -1,4 +1,6 @@
-"""Pick the sessions of a Weekly Report and compute its numbers (no LLM here).
+"""Pick the sessions of a Weekly Report and compute the numbers of every report (no LLM here).
+
+The Monthly and Overview Reports (period.py) use compute_stats too, with their own sessions.
 
 "Last week" is Monday 00:00 to Sunday 24:00 in the user's time zone. With at least
 min_sessions_last_week scored sessions in it, the report uses all of them (basis "last_week").
@@ -17,7 +19,7 @@ from src.app.constants import CONSTANTS
 from src.app.db.models import SessionStatsRow, read_session_metric
 from src.app.schedule import rules
 
-Basis = Literal["last_week", "recent_sessions", "none"]
+Basis = Literal["last_week", "recent_sessions", "month", "all", "none"]
 
 # Same names as the Report and the Coach Note
 COMPONENTS: dict[str, str] = {
@@ -140,6 +142,18 @@ def _weakest(scores: dict, best: dict | None) -> dict[str, Any] | None:
     return {"component": key, "score": value}
 
 
+def daily_trend(sessions: Sequence[SessionStatsRow], zone: ZoneInfo) -> list[dict[str, Any]]:
+    """Trend Chart: one point per local day with sessions, oldest first, with the average of
+    overall and of each component that day."""
+    by_day: dict[date, list[SessionStatsRow]] = {}
+    for s in sessions:
+        by_day.setdefault(s.created_at.astimezone(zone).date(), []).append(s)
+    return [
+        {"day": day.isoformat(), "sessions": len(group), **_scores(group)}
+        for day, group in sorted(by_day.items())
+    ]
+
+
 def _wpm(sessions: Sequence[SessionStatsRow]) -> dict[str, Any]:
     cfg = _cfg()
     average = _average([read_session_metric(s.result, "wpm") for s in sessions])
@@ -176,17 +190,52 @@ def practice_options(stats: dict[str, Any]) -> list[dict[str, str]]:
     return options[: _cfg()["max_practice_next"]]
 
 
+def _num(value: float | int | None) -> str:
+    return "" if value is None else f"{value:.1f}".rstrip("0").rstrip(".")
+
+
+def practice_keys(stats: dict[str, Any]) -> list[dict[str, Any]]:
+    """Practice next as short keys, the same as the Report Card (report_model.js practiceKeys):
+    {"id", "label", "words": [...]} for missed words, else {"id", "label", "value"}."""
+    keys: list[dict[str, Any]] = []
+    wpm, schedule = stats.get("wpm") or {}, stats.get("schedule") or {}
+    for option in stats.get("practice_next") or []:
+        key = option["id"]
+        if key == "missed_words":
+            words = [w["word"] for w in stats.get("mistake_words") or []]
+            keys.append({"id": key, "label": "Words missed", "words": words})
+        elif key in ("slow_down", "speed_up"):
+            target = wpm.get("high") if key == "slow_down" else wpm.get("low")
+            label = "Slow down" if key == "slow_down" else "Push pace"
+            value = f"{_num(wpm.get('average'))} → {target} wpm"
+            keys.append({"id": key, "label": label, "value": value})
+        elif key.startswith("practice_"):
+            part = key.removeprefix("practice_")
+            score = (stats.get("scores") or {}).get(part)
+            value = f"{_num(score)} → {_cfg()['part_good_min']}" if score is not None else ""
+            keys.append({"id": key, "label": COMPONENTS.get(part, part), "value": value})
+        elif key == "plan_week":
+            planned = schedule.get("done", 0) + schedule.get("missed", 0)
+            value = f"{schedule.get('done', 0)} of {planned} kept" if planned else ""
+            keys.append({"id": key, "label": "Plan your week", "value": value})
+        else:
+            keys.append({"id": key, "label": "Keep going", "value": ""})
+    return keys
+
+
 def compute_stats(
     basis: Basis,
     sessions: Sequence[SessionStatsRow],
-    week_start: date,
+    period_start: date,
     timezone: str,
     previous: dict[str, Any] | None,
     schedule: dict[str, int],
     last_week_sessions: int,
+    period_end: date | None = None,
 ) -> dict[str, Any]:
     """Every number of the report. `sessions` are the ones picked, oldest first; `previous` is the
-    stats of the user's last report (for the arrows), or None."""
+    stats of the user's last report of the same kind (for the arrows), or None. `period_end`:
+    the last day of the period, period_start + 6 days (a week) when None."""
     zone = ZoneInfo(timezone)
     scores = _scores(sessions)
     before = (previous or {}).get("scores") or {}
@@ -202,8 +251,8 @@ def compute_stats(
     topics = Counter(s.topic.strip() for s in sessions if s.topic and s.topic.strip())
     stats: dict[str, Any] = {
         "basis": basis,
-        "week_start": week_start.isoformat(),
-        "week_end": (week_start + timedelta(days=6)).isoformat(),
+        "period_start": period_start.isoformat(),
+        "period_end": (period_end or period_start + timedelta(days=6)).isoformat(),
         "first_day": min(days).isoformat() if days else None,
         "last_day": max(days).isoformat() if days else None,
         "sessions": len(sessions),
@@ -217,6 +266,7 @@ def compute_stats(
         "weakest": _weakest(scores, best),
         "mistake_words": top_mistake_words(sessions, _cfg()["top_mistake_words"]),
         "wpm": _wpm(sessions),
+        "trend": daily_trend(sessions, zone),
     }
     stats["practice_next"] = practice_options(stats)
     return stats

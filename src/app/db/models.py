@@ -79,7 +79,7 @@ class UserPreferences(BaseModel):
     follow_wpm_max_choose: StrictInt | None = None  # the user's slider maximum
     follow_auto_speed: StrictBool | None = None  # taps on the sentence being read set the speed
     email_reminders: StrictBool | None = None  # Schedule reminder emails; missing = on
-    email_weekly_report: StrictBool | None = None  # Weekly Report Email; missing = off
+    email_weekly_report: StrictBool | None = None  # Weekly and Monthly Report Email; missing = off
     # IANA name of the browser's time zone: the Weekly Report's week (missing: the default)
     timezone: StrictStr | None = Field(default=None, min_length=1, max_length=64)
 
@@ -405,7 +405,65 @@ class NewWeeklyReport(BaseModel):
         return self
 
 
+# What a deleted report becomes (also in supabase_repo.py): kept, never shown, never rebuilt
+EMPTIED_REPORT: dict[str, Any] = {
+    "basis": "none",
+    "source": "none",
+    "narrative": None,
+    "plan": None,
+}
+
+
 class WeeklyReportRow(NewWeeklyReport):
+    id: UUID
+    user_id: UUID
+    created_at: datetime
+    emailed_at: datetime | None = None
+
+
+# ---------- Monthly and Overview Report (ADR-025, db/migration_main/0018_period_reports.sql) ---
+
+PeriodKind = Literal["monthly", "overview"]
+PeriodBasis = Literal["month", "all", "none"]
+
+
+class MonthlyCandidate(BaseModel):
+    """A user whose last full month has no Monthly Report yet (monthly_report_candidates())."""
+
+    user_id: UUID
+    timezone: str
+    month_start: date  # first day of the reported month, local date in timezone
+
+
+class NewPeriodReport(BaseModel):
+    """One Monthly or Overview Report as the table stores it. basis "none": a month without
+    sessions (Monthly Report only)."""
+
+    kind: PeriodKind
+    period_start: date
+    period_end: date
+    timezone: str = Field(min_length=1, max_length=64)
+    basis: PeriodBasis
+    session_ids: list[UUID] = Field(default_factory=list)
+    stats: dict[str, Any] = Field(default_factory=dict)
+    narrative: dict[str, Any] | None = None
+    plan: dict[str, Any] | None = None
+    source: WeeklySource
+
+    @model_validator(mode="after")
+    def _same_checks_as_the_table(self) -> "NewPeriodReport":
+        if self.period_start.day != 1 or self.period_end < self.period_start:
+            raise ValueError("period_start is the first day of a month, before period_end")
+        allowed = {"monthly": {"month", "none"}, "overview": {"all"}}[self.kind]
+        if self.basis not in allowed:
+            raise ValueError(f"basis {self.basis} does not fit kind {self.kind}")
+        is_empty = self.basis == "none"
+        if is_empty != (self.source == "none") or is_empty != (not self.session_ids):
+            raise ValueError("only a month without sessions has basis and source none")
+        return self
+
+
+class PeriodReportRow(NewPeriodReport):
     id: UUID
     user_id: UUID
     created_at: datetime
