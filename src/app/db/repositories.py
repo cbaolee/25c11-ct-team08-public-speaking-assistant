@@ -5,11 +5,14 @@ from uuid import UUID
 from src.app.db.models import (
     BaselineRow,
     IdempotencyRecord,
+    MonthlyCandidate,
     NewBaseline,
+    NewPeriodReport,
     NewScheduleEvent,
     NewScript,
     NewSession,
     NewWeeklyReport,
+    PeriodReportRow,
     ProfilePatch,
     ProfileRow,
     ProfileUpsert,
@@ -244,8 +247,54 @@ class WeeklyReportRepo(Protocol):
 
     def set_emailed(self, user_id: UUID, week_start: date, emailed_at: datetime) -> None: ...
 
+    # Delete shown reports (one week, or all when week_start is None). The row stays with
+    # basis "none", so the job does not build it again.
+    # Returns how many were hidden.
+    def hide_reports(self, user_id: UUID, week_start: date | None) -> int: ...
+
     # Every row with week_start < keep_from (also basis "none"). Returns how many were deleted.
     def delete_before(self, user_id: UUID, keep_from: date) -> int: ...
+
+    # Every row of the user, for deleting an account.
+    def delete_user_reports(self, user_id: UUID) -> int: ...
+
+
+# public.period_reports on the core project (ADR-025, 0018): Monthly Reports (one row per month)
+# and the Overview Report (one row per user, replaced). The rules live in src/app/weekly/; the repo
+# only stores and reads. Rows with basis "none" are kept for the job only: reads skip them.
+class PeriodReportRepo(Protocol):
+    # Users whose last full local month has no Monthly Report row yet, oldest account first.
+    def list_monthly_candidates(
+        self, default_timezone: str, limit: int
+    ) -> list[MonthlyCandidate]: ...
+
+    # Insert one Monthly Report; None when (user_id, month) is already stored (nothing changes).
+    def insert_monthly(self, user_id: UUID, data: NewPeriodReport) -> PeriodReportRow | None: ...
+
+    # Store the user's Overview Report in place of the one before it.
+    def replace_overview(self, user_id: UUID, data: NewPeriodReport) -> PeriodReportRow: ...
+
+    def get_overview(self, user_id: UUID) -> PeriodReportRow | None: ...
+
+    def get_latest_monthly(self, user_id: UUID) -> PeriodReportRow | None: ...
+
+    def get_monthly(self, user_id: UUID, month_start: date) -> PeriodReportRow | None: ...
+
+    # Newest first, period_start < before (all months when before is None), at most limit.
+    def list_monthly(
+        self, user_id: UUID, before: date | None, limit: int
+    ) -> list[PeriodReportRow]: ...
+
+    # Delete shown Monthly Reports (one month, or all when month_start is None), kept as
+    # basis "none" rows like hide_reports. Returns how many were hidden.
+    def hide_monthly(self, user_id: UUID, month_start: date | None) -> int: ...
+
+    def set_monthly_emailed(
+        self, user_id: UUID, month_start: date, emailed_at: datetime
+    ) -> None: ...
+
+    # Monthly rows with period_start < keep_from (also basis "none"). Returns how many.
+    def delete_monthly_before(self, user_id: UUID, keep_from: date) -> int: ...
 
     # Every row of the user, for deleting an account.
     def delete_user_reports(self, user_id: UUID) -> int: ...

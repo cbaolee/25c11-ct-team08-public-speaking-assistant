@@ -93,6 +93,7 @@ from src.app.rate_limit import SlidingWindowLimiter
 from src.app.routes import auth as auth_routes
 from src.app.routes import baselines, coach, practice
 from src.app.routes import feedback as feedback_routes
+from src.app.routes import period_reports as period_routes
 from src.app.routes import profile as profile_routes
 from src.app.routes import schedule as schedule_routes
 from src.app.routes import weekly as weekly_routes
@@ -269,6 +270,9 @@ app.include_router(schedule_routes.router)
 app.include_router(schedule_routes.cron_router)
 app.include_router(weekly_routes.router)
 app.include_router(weekly_routes.cron_router)
+app.include_router(period_routes.router)
+app.include_router(period_routes.overview_router)
+app.include_router(period_routes.cron_router)
 app.include_router(baselines.router)
 app.include_router(practice.router)
 app.include_router(coach.router)
@@ -424,6 +428,9 @@ async def web_config() -> dict[str, Any]:
             key: CONSTANTS["weekly_report"][key]
             for key in ("min_sessions_last_week", "max_recent_sessions", "max_practice_next",
                         "plan_max_sessions", "keep_weeks", "page_size")
+        },
+        "monthly_report": {
+            key: CONSTANTS["monthly_report"][key] for key in ("keep_months", "page_size")
         },
         "app_version": APP_VERSION,
         "app_env": settings.app_env,

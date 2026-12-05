@@ -17,16 +17,20 @@ from supabase import Client
 
 from src.app.config import max_list_page_size
 from src.app.db.models import (
+    EMPTIED_REPORT,
     SESSION_METRIC_PATHS,
     SESSION_STATS_COLUMNS,
     BaselineRow,
     ConflictError,
     IdempotencyRecord,
+    MonthlyCandidate,
     NewBaseline,
+    NewPeriodReport,
     NewScheduleEvent,
     NewScript,
     NewSession,
     NewWeeklyReport,
+    PeriodReportRow,
     ProfilePatch,
     ProfileRow,
     ProfileUpsert,
@@ -539,6 +543,9 @@ class SupabaseIdempotencyRepo:
         )
 
 
+_EMPTIED = EMPTIED_REPORT | {"session_ids": [], "stats": {}}
+
+
 class SupabaseWeeklyReportRepo:
     """public.weekly_reports on the core project (db/migration_main/0016_weekly_reports.sql)."""
 
@@ -590,12 +597,120 @@ class SupabaseWeeklyReportRepo:
             .eq("week_start", week_start.isoformat())
         )
 
+    def hide_reports(self, user_id: UUID, week_start: date | None) -> int:
+        query = self._table().update(_EMPTIED).eq("user_id", str(user_id)).neq("basis", "none")
+        if week_start is not None:
+            query = query.eq("week_start", week_start.isoformat())
+        return len(_execute(query).data or [])
+
     def delete_before(self, user_id: UUID, keep_from: date) -> int:
         resp = _execute(
             self._table()
             .delete()
             .eq("user_id", str(user_id))
             .lt("week_start", keep_from.isoformat())
+        )
+        return len(resp.data or [])
+
+    def delete_user_reports(self, user_id: UUID) -> int:
+        resp = _execute(self._table().delete().eq("user_id", str(user_id)))
+        return len(resp.data or [])
+
+
+class SupabasePeriodReportRepo:
+    """public.period_reports on the core project (db/migration_main/0018_period_reports.sql)."""
+
+    def __init__(self, client: Client) -> None:
+        self._client = client
+
+    def _table(self):
+        return self._client.table("period_reports")
+
+    def _shown(self, user_id: UUID, kind: str):
+        return (
+            self._table()
+            .select("*")
+            .eq("user_id", str(user_id))
+            .eq("kind", kind)
+            .neq("basis", "none")
+        )
+
+    def _values(self, user_id: UUID, data: NewPeriodReport) -> dict:
+        return {**data.model_dump(mode="json"), "user_id": str(user_id)}
+
+    def list_monthly_candidates(self, default_timezone: str, limit: int) -> list[MonthlyCandidate]:
+        params = {"p_default_tz": default_timezone, "p_limit": limit}
+        data = _execute(self._client.rpc("monthly_report_candidates", params)).data or []
+        return [MonthlyCandidate.model_validate(row) for row in data]
+
+    def insert_monthly(self, user_id: UUID, data: NewPeriodReport) -> PeriodReportRow | None:
+        query = self._table().upsert(
+            self._values(user_id, data),
+            on_conflict="user_id,kind,period_start",
+            ignore_duplicates=True,
+        )
+        row = _first(_execute(query).data)
+        return PeriodReportRow.model_validate(row) if row else None
+
+    def replace_overview(self, user_id: UUID, data: NewPeriodReport) -> PeriodReportRow:
+        # One overview row per user (partial unique index): remove the old one, then insert
+        _execute(self._table().delete().eq("user_id", str(user_id)).eq("kind", "overview"))
+        row = _first(_execute(self._table().insert(self._values(user_id, data))).data)
+        if row is None:
+            raise StorageError("The overview report was not stored")
+        return PeriodReportRow.model_validate(row)
+
+    def _one(self, query) -> PeriodReportRow | None:
+        row = _first(_execute(query.limit(1)).data)
+        return PeriodReportRow.model_validate(row) if row else None
+
+    def get_overview(self, user_id: UUID) -> PeriodReportRow | None:
+        return self._one(self._shown(user_id, "overview"))
+
+    def get_latest_monthly(self, user_id: UUID) -> PeriodReportRow | None:
+        return self._one(self._shown(user_id, "monthly").order("period_start", desc=True))
+
+    def get_monthly(self, user_id: UUID, month_start: date) -> PeriodReportRow | None:
+        return self._one(
+            self._shown(user_id, "monthly").eq("period_start", month_start.isoformat())
+        )
+
+    def list_monthly(self, user_id: UUID, before: date | None, limit: int) -> list[PeriodReportRow]:
+        _validate_limit(limit)
+        query = self._shown(user_id, "monthly")
+        if before is not None:
+            query = query.lt("period_start", before.isoformat())
+        query = query.order("period_start", desc=True).limit(limit)
+        return [PeriodReportRow.model_validate(row) for row in _execute(query).data]
+
+    def hide_monthly(self, user_id: UUID, month_start: date | None) -> int:
+        query = (
+            self._table()
+            .update(_EMPTIED)
+            .eq("user_id", str(user_id))
+            .eq("kind", "monthly")
+            .neq("basis", "none")
+        )
+        if month_start is not None:
+            query = query.eq("period_start", month_start.isoformat())
+        return len(_execute(query).data or [])
+
+    def set_monthly_emailed(self, user_id: UUID, month_start: date, emailed_at: datetime) -> None:
+        _execute(
+            self._table()
+            .update({"emailed_at": emailed_at.isoformat()})
+            .eq("user_id", str(user_id))
+            .eq("kind", "monthly")
+            .eq("period_start", month_start.isoformat())
+        )
+
+    def delete_monthly_before(self, user_id: UUID, keep_from: date) -> int:
+        resp = _execute(
+            self._table()
+            .delete()
+            .eq("user_id", str(user_id))
+            .eq("kind", "monthly")
+            .lt("period_start", keep_from.isoformat())
         )
         return len(resp.data or [])
 

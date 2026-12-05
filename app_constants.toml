@@ -384,6 +384,21 @@ max_output_chars = 900
 # Words the report text must not contain (whole words, any case); such a text gets the rule-based one
 banned_words = ["certified", "certificate", "guarantee", "fluent", "native", "groq", "cerebras", "openai", "llm", "model", "prompt"]
 
+[email]
+# Address of the deployed app: the Open report and Open practice buttons of the app's emails link
+# here. Change it after a new deploy. Empty: .env APP_URL is used (local tests).
+app_url = "https://psa-app.bravemoss-2a470ca0.malaysiawest.azurecontainerapps.io"
+
+[monthly_report]
+# Monthly Report and Overview Report (POST /internal/monthly-reports/run, ADR-025). The text, the
+# numbers and the plan use the same rules and limits as [weekly_report]; only these differ.
+# Users handled by one run of the cron job; the job runs every 10 minutes around the month end
+batch_size = 5
+# Monthly Reports kept per user; older months are deleted when a new one is saved
+keep_months = 12
+# Reports per page of GET /api/monthly-reports (History › Monthly report)
+page_size = 6
+
 [feedback]
 # Reports go from the browser to POST /api/feedback; the server posts them to the team's
 # Discord webhook (ADR-022). Limits are checked by hit_rate_limit and on the client for a quick answer.

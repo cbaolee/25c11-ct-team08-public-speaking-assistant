@@ -52,7 +52,7 @@ def usual_length(sessions: Sequence[SessionStatsRow], weakest: dict | None) -> i
 
 
 def _spread(ranked: list[int], count: int) -> list[int]:
-    """Pick `count` weekdays from `ranked` (best first), avoiding two days in a row when it can."""
+    """Pick `count` days from `ranked` (best first), avoiding two days in a row when it can."""
     picked: list[int] = []
     for day in ranked:
         if len(picked) == count:
@@ -74,30 +74,39 @@ def suggest_plan(
     timezone: str,
     last_week_sessions: int,
     weakest: dict | None,
+    plan_start: date | None = None,
+    note: str = PLAN_NOTE,
 ) -> dict[str, Any]:
-    """The plan for the week after the reported one (`week_start` is the reported Monday)."""
+    """The plan for the 7 days from plan_start: by default the week after the reported one
+    (`week_start` is the reported Monday). Monthly and Overview Reports pass the day after the
+    month. `last_week_sessions`: sessions in the last 7 days of the reported period."""
     zone = ZoneInfo(timezone)
-    next_monday = week_start + timedelta(days=7)
-    next_sunday = next_monday + timedelta(days=6)
-    busy = {occ["day"] for occ in rules.expand_occurrences(list(events), next_monday, next_sunday)}
+    first_day = plan_start or week_start + timedelta(days=7)
+    last_day = first_day + timedelta(days=6)
+    busy = {occ["day"] for occ in rules.expand_occurrences(list(events), first_day, last_day)}
     habit = Counter(s.created_at.astimezone(zone).isoweekday() for s in sessions)
-    free = [d for d in range(1, 8) if next_monday + timedelta(days=d - 1) not in busy]
-    ranked = sorted(free, key=lambda d: (-habit[d], d))
+    # d: 1 for first_day ... 7 for last_day; the habit is counted per weekday
+    free = [d for d in range(1, 8) if first_day + timedelta(days=d - 1) not in busy]
+
+    def weekday(d: int) -> int:
+        return (first_day + timedelta(days=d - 1)).isoweekday()
+
+    ranked = sorted(free, key=lambda d: (-habit[weekday(d)], d))
     count = session_count(last_week_sessions)
     hour = usual_hour(sessions, zone)
     length = usual_length(sessions, weakest)
     items = [
         {
-            "date": (next_monday + timedelta(days=day - 1)).isoformat(),
+            "date": (first_day + timedelta(days=day - 1)).isoformat(),
             "time": f"{hour:02d}:00",
             "duration_min": length,
             "category": "any",
-            "note": PLAN_NOTE,
+            "note": note,
         }
         for day in _spread(ranked, count)
     ]
     return {
-        "week_start": next_monday.isoformat(),
+        "week_start": first_day.isoformat(),
         "timezone": timezone,
         "sessions": count,
         "busy_days": len(busy),

@@ -90,7 +90,8 @@ def test_not_a_dict_is_refused():
 def test_rule_text_passes_its_own_check():
     rule = narrative.rule_based_narrative(STATS)
     assert narrative.check_narrative(rule, PAYLOAD)[1] is None
-    assert "3.5 points lower" in rule["summary"]
+    assert rule["summary"].endswith("You kept 2 of 3 scheduled sessions.")
+    assert "average" not in rule["summary"]
     assert rule["went_well"].startswith("Accuracy improved the most")
     assert "habitat, species" in rule["practice_next"][0]["text"]
 
