@@ -2,7 +2,6 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
-import pytest
 from fastapi.testclient import TestClient
 
 from src.app.auth import get_auth
@@ -363,9 +362,9 @@ def test_checkin_and_complete(monkeypatch):
             status="ok",
             overall=80.0,
             created_at=datetime(2026, 12, 2, 22, 31, tzinfo=UTC),
-            category="sports",
+            category="wildlife",
             audio_duration_s=600.0,
-            script_id=None,
+            script_id=uuid4(),
         ),
     )
     complete = client.post(
@@ -409,11 +408,33 @@ def test_auto_complete_marks_one_matching_occurrence(monkeypatch):
     assert listed.json()["checkins"][0]["done_at"] is not None
 
 
-@pytest.mark.parametrize(
-    ("category", "duration"),
-    [("wildlife", 600.0), ("sports", 599.0)],
-)
-def test_auto_complete_requires_matching_category_and_duration(monkeypatch, category, duration):
+def test_auto_complete_ignores_category_and_saved_script(monkeypatch):
+    monkeypatch.setattr(schedule, "_now", lambda: datetime(2026, 12, 1, 12, 0, tzinfo=UTC))
+    client = TestClient(app)
+    repos = app.dependency_overrides[get_repos]()
+    script_id = uuid4()
+    event = _event()
+    event["script"] = {"kind": "saved", "script_id": str(script_id), "title": "Scheduled"}
+    client.post("/api/schedule/events", json=event)
+    session_id = uuid4()
+    session = SimpleNamespace(
+        id=session_id,
+        status="ok",
+        overall=80.0,
+        created_at=datetime(2026, 12, 2, 22, 30, tzinfo=UTC),
+        category="wildlife",
+        audio_duration_s=600.0,
+        script_id=uuid4(),
+    )
+    monkeypatch.setattr(repos.sessions, "get_session", lambda user_id, sid: session)
+
+    response = client.post("/api/schedule/auto-complete", json={"session_id": str(session_id)})
+
+    assert response.status_code == 200
+    assert response.json()["matched"] is True
+
+
+def test_auto_complete_requires_scheduled_duration(monkeypatch):
     monkeypatch.setattr(schedule, "_now", lambda: datetime(2026, 12, 1, 12, 0, tzinfo=UTC))
     client = TestClient(app)
     repos = app.dependency_overrides[get_repos]()
@@ -424,8 +445,8 @@ def test_auto_complete_requires_matching_category_and_duration(monkeypatch, cate
         status="ok",
         overall=80.0,
         created_at=datetime(2026, 12, 2, 22, 30, tzinfo=UTC),
-        category=category,
-        audio_duration_s=duration,
+        category="sports",
+        audio_duration_s=599.0,
         script_id=None,
     )
     monkeypatch.setattr(repos.sessions, "get_session", lambda user_id, sid: session)
@@ -462,61 +483,6 @@ def test_auto_complete_does_not_choose_between_multiple_matches(monkeypatch):
     assert response.json() == {"matched": False, "reason": "ambiguous"}
     listed = client.get("/api/schedule", params={"from": "2026-12-02", "to": "2026-12-02"})
     assert listed.json()["checkins"] == []
-
-
-def test_auto_complete_requires_scheduled_saved_script(monkeypatch):
-    monkeypatch.setattr(schedule, "_now", lambda: datetime(2026, 12, 1, 12, 0, tzinfo=UTC))
-    client = TestClient(app)
-    repos = app.dependency_overrides[get_repos]()
-    script_id = uuid4()
-    event = _event()
-    event["script"] = {"kind": "saved", "script_id": str(script_id), "title": "Scheduled"}
-    client.post("/api/schedule/events", json=event)
-    session_id = uuid4()
-    session = SimpleNamespace(
-        id=session_id,
-        status="ok",
-        overall=80.0,
-        created_at=datetime(2026, 12, 2, 22, 30, tzinfo=UTC),
-        category="sports",
-        audio_duration_s=600.0,
-        script_id=uuid4(),
-    )
-    monkeypatch.setattr(repos.sessions, "get_session", lambda user_id, sid: session)
-
-    response = client.post("/api/schedule/auto-complete", json={"session_id": str(session_id)})
-
-    assert response.status_code == 200
-    assert response.json() == {"matched": False}
-    listed = client.get("/api/schedule", params={"from": "2026-12-02", "to": "2026-12-02"})
-    assert listed.json()["checkins"] == []
-
-
-def test_auto_complete_accepts_matching_saved_script(monkeypatch):
-    monkeypatch.setattr(schedule, "_now", lambda: datetime(2026, 12, 1, 12, 0, tzinfo=UTC))
-    client = TestClient(app)
-    repos = app.dependency_overrides[get_repos]()
-    script_id = uuid4()
-    event = _event()
-    event["script"] = {"kind": "saved", "script_id": str(script_id), "title": "Scheduled"}
-    event_id = client.post("/api/schedule/events", json=event).json()["id"]
-    session_id = uuid4()
-    session = SimpleNamespace(
-        id=session_id,
-        status="ok",
-        overall=80.0,
-        created_at=datetime(2026, 12, 2, 22, 30, tzinfo=UTC),
-        category=None,
-        audio_duration_s=600.0,
-        script_id=script_id,
-    )
-    monkeypatch.setattr(repos.sessions, "get_session", lambda user_id, sid: session)
-
-    response = client.post("/api/schedule/auto-complete", json={"session_id": str(session_id)})
-
-    assert response.status_code == 200
-    assert response.json()["matched"] is True
-    assert response.json()["event_id"] == event_id
 
 
 def test_patch_later_occurrence_of_started_series(monkeypatch):

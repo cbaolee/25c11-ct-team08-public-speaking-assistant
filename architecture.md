@@ -197,7 +197,7 @@ tests/                        pytest: API, pipelines (tests/audio_processing), r
 
 Idempotency (`Idempotency-Key`): `POST`, `PATCH`, `DELETE /api/scripts*`, `DELETE /api/sessions/{id}`, `PATCH /api/profile`, `POST /api/schedule/events`, `PATCH`, `DELETE /api/schedule/events/{id}/occurrences/{day}`, `POST /api/schedule/checkins*` and `/api/schedule/auto-complete`. A repeat with the same key gets the stored answer with `Idempotent-Replayed: true`. Answers of 5xx and 429 are not kept, so a retry runs. `If-Match` (a row `version`): `PATCH /api/scripts/{id}`, `PATCH /api/profile`, `PATCH /api/schedule/events/{id}/occurrences/{day}`; saved script summaries and Schedule events carry `version`.
 
-Schedule rules ([ADR-016](docs/adr/ADR-016.md), `src/app/schedule/rules.py`, the same values in `schedule_model.js`): dates and times follow the event's own time zone; a session can be checked in from its start for `checkin_window_h` (6) hours, never past midnight; date, time and repeat lock once the reminder time passes, the other details and Delete lock at the start; at most `max_events_per_user` events; one reminder email `reminder_lead_min` (30) minutes before, 08:00 for an all-day session, unless `email_reminders` is off. A completed evaluation auto-marks one schedule occurrence only when exactly one eligible item matches: a saved-script event requires the same saved script, other events require the selected category (unless the event category is `any`), and a planned duration requires a recording at least that long. The practice category is saved with the session; ambiguous matches are left untouched.
+Schedule rules ([ADR-016](docs/adr/ADR-016.md), `src/app/schedule/rules.py`, the same values in `schedule_model.js`): dates and times follow the event's own time zone; a session can be checked in from its start for `checkin_window_h` (6) hours, never past midnight; date, time and repeat lock once the reminder time passes, the other details and Delete lock at the start; at most `max_events_per_user` events; one reminder email `reminder_lead_min` (30) minutes before, 08:00 for an all-day session, unless `email_reminders` is off. A successfully scored practice auto-marks one eligible schedule occurrence when its recording meets the planned duration. Topic, category and saved-script identity do not affect matching; ambiguous matches are left untouched.
 
 ### 3.2 Profile preferences
 
@@ -689,9 +689,7 @@ Core project, in this order:
 | 12 | `0013_schedule_reminder_cron.sql` | required, after the reminder endpoint is deployed | pg_cron job that calls the reminder endpoint every five minutes through `pg_net` |
 | 13 | `0014_split_keeps_reminders.sql` | required | `split_schedule_event` keeps reminder claims |
 | 14 | `0015_idempotency_and_versions.sql` | required, before a client that sends `Idempotency-Key` | `idempotency_keys`, hourly cleanup, `version` and its trigger on `profiles`, `scripts`, `schedule_events` |
-| 15 | `0016_session_category.sql` | required for schedule auto-completion | `sessions.category` |
-
-Shard project, in this order: `migration_shard/0001_sessions.sql` (once), `migration_shard/0002_purge_insufficient_sessions.sql` (required), `migration_shard/0003_session_category.sql` (required for schedule auto-completion). Then add the shard to `SUPABASE_SHARDS` and restart. Never run core migrations on a shard or the reverse.
+Shard project, in this order: `migration_shard/0001_sessions.sql` (once), `migration_shard/0002_purge_insufficient_sessions.sql` (required). Then add the shard to `SUPABASE_SHARDS` and restart. Never run core migrations on a shard or the reverse.
 
 Checks: `select jobname, schedule from cron.job;`, `select * from cron.job_run_details order by start_time desc limit 20;` and `uv run pytest -m integration tests/db/test_shards_live.py`.
 

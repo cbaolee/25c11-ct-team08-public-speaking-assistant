@@ -217,14 +217,11 @@ def _occurrence(event: ScheduleEventRow, day: dt.date) -> dict | None:
     )
 
 
-def _session_matches_event(session: SessionRow, event: ScheduleEventRow) -> bool:
-    if event.duration_min is not None and (
-        session.audio_duration_s is None or session.audio_duration_s < event.duration_min * 60
-    ):
-        return False
-    if event.script_kind == "saved":
-        return session.script_id == event.script_id
-    return event.category == "any" or session.category == event.category
+def _session_meets_duration(session: SessionRow, event: ScheduleEventRow) -> bool:
+    return event.duration_min is None or (
+        session.audio_duration_s is not None
+        and session.audio_duration_s >= event.duration_min * 60
+    )
 
 
 def _previous_day(day: dt.date) -> dt.date:
@@ -587,11 +584,11 @@ async def complete_checkin(
         event = await run_in_threadpool(repos.schedule.get_event, user.id, event_id)
     except StorageError:
         return _error(503, "storage_unavailable", "The schedule event could not be loaded.")
-    if event is None or not _session_matches_event(session, event):
+    if event is None or not _session_meets_duration(session, event):
         return _error(
             422,
             "session_not_scorable",
-            "The practice does not match the scheduled category, script, or duration.",
+            "The practice does not meet the scheduled duration.",
         )
     try:
         done = await run_in_threadpool(
@@ -643,7 +640,7 @@ async def auto_complete(
         if (
             occ is None
             or not rules.can_check_in(occ, session.created_at)
-            or not _session_matches_event(session, event)
+            or not _session_meets_duration(session, event)
         ):
             continue
         try:

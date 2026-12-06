@@ -312,7 +312,8 @@ class SupabaseSessionRepo:
 
     def create_session(self, user_id: UUID, data: NewSession) -> SessionRow:
         values = {
-            **data.model_dump(mode="json"),
+            # Category is not needed for schedule matching and is absent on older schemas.
+            **data.model_dump(mode="json", exclude={"category"}),
             "user_id": str(user_id),
             "is_compact": False,
             "mistakes": None,
