@@ -29,7 +29,7 @@ import { onAuthSubmit, openAuth, setAuthMode, showAppLoader, startSession, updat
 import { openResetStep } from './modals/reset_panel.js';
 import { logout, onGateAgree, onGatePause } from './modals/baseline_gate.js';
 import { openConfirmDialog } from './modals/confirm.js';
-import { openProfileModal, saveConsent, saveProfileModal } from './modals/profile_modal.js';
+import { saveConsent } from './modals/profile_modal.js';
 import { openSettings, setupSettings } from './modals/settings_modal.js';
 import { go, moveNavPill, moveSegPills, paintAvatar, renderAccount, showView, syncHeader, syncScrollThumb } from './nav.js';
 import { deleteSession, openReport } from './screens/history.js';
@@ -37,7 +37,7 @@ import { kickFollow, setStageAuth, syncHero, syncStage } from './screens/landing
 import { cancelEval, togglePause, onSheetClick, cancelMineEdit, goStep, loadFollowWpm, onAudioFile, onFollowWpm, paintFollowWpm, pickSample, renderPractice, runEval, saveMineEdit, saveOwn, setupMineTitle, toggleMineList, selectPickerTab, toggleEvalDock, toggleRecording, updateOwnCount, useScript } from './screens/practice.js';
 import { closeStudioSavedMenu, confirmScriptName, onSavedListClick, paintNameCount, toggleStudioSavedMenu } from './screens/saved_scripts.js';
 import { closeReader, onMenuClick, reopenLastDraft, saveEdit, setupReaderTitle, setupStudioResizer, toggleEdit, toggleMenu } from './screens/script_reader.js';
-import { listenBaseline, onBaselineAudioError, openBaselineRecorder, toggleBaseline } from './screens/profile.js';
+import { closeAvatarMenu, listenBaseline, onBaselineAudioError, openBaselineRecorder, setupProfileInline, toggleBaseline } from './screens/profile.js';
 import { bindTxTips, onTxClick, openDetails, openPart, seekTo, seekWord, startPlayback, stopPlayback } from './screens/report.js';
 import { fitComposer, onChatAction, onComposerFile, renderChatFile, sendChat, toggleComposerFold } from './screens/script_studio.js';
 import { CONFIG, RENDER, S } from './state.js';
@@ -252,8 +252,8 @@ export function init() {
       .then(() => { RENDER.home(); toast(T('history.deletedAll')); focusHeading(); }, () => { RENDER.home(); toast(T('history.delErr'), true); });
   });
   $('#mcfOk').onclick = () => { const cb = S.confirmCb; S.confirmCb = null; closeModal('confirmDialog'); if (cb) cb(); };
-  $('#editInfo').onclick = () => openProfileModal(false);
-  $('#avChange').onclick = () => $('#avFile').click();
+  setupProfileInline();
+  $('#avChange').onclick = () => { closeAvatarMenu(); $('#avFile').click(); };
   $('#avFile').onchange = e => {
     const f = e.target.files && e.target.files[0]; e.target.value = '';
     if (!f) return;
@@ -263,12 +263,12 @@ export function init() {
       S.avatar = j.avatar_url; paintAvatar($('#avTop')); RENDER.profile(); toast(T('profile.okAvatar'));
     })).catch(() => toast(T('profile.errAvatarSave'), true));
   };
-  $('#avRemove').onclick = () => openConfirmDialog(T('profile.removeT'), T('profile.removeD'), T('profile.removeOk'), () => {
+  $('#avRemove').onclick = () => { closeAvatarMenu(); if (!S.avatar) return; openConfirmDialog(T('profile.removeT'), T('profile.removeD'), T('profile.removeOk'), () => {
     withBusy(api('/api/profile/avatar', { method: 'DELETE' }), T('busy.saving')).then(r => r.json().catch(() => null).then(j => {
       if (!r.ok) { toast((j && j.message) || T('profile.errAvatarRemove'), true); return; }
       S.avatar = null; paintAvatar($('#avTop')); RENDER.profile(); toast(T('profile.okRemoved'));
     })).catch(() => toast(T('profile.errAvatarRemove'), true));
-  });
+  }); };
   $('#profileBaselineStart').onclick = toggleBaseline;
   $('#profileBaselineAgain').onclick = openBaselineRecorder;
   $('#profileBaselineListen').onclick = listenBaseline;
@@ -297,8 +297,6 @@ export function init() {
   });
 
   // modals
-  $('#mpSave').onclick = saveProfileModal;
-  $('#mpCancel').onclick = () => closeModal('profileModal');
   // Consent Modal: the locked feature runs only after the server has saved consent_recording = true
   $('#mcAllow').onclick = () => {
     const btn = $('#mcAllow');

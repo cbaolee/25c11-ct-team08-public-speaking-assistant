@@ -1,6 +1,7 @@
 import { redrawCharts } from './charts.js';
 import { heroLightsOn } from './screens/home.js';
 import { practiceLocked } from './screens/practice.js';
+import { confirmDiscardProfile, hasUnsavedProfileChanges, resetProfileDraft } from './screens/profile.js';
 import { syncHero, syncStage } from './screens/landing.js';
 import { stopPlayback } from './screens/report.js';
 import { RENDER, S } from './state.js';
@@ -139,6 +140,13 @@ export function syncScrollThumb() {
 export function go(name, opts) {
   opts = opts || {};
   if (!S.user) { showView('landing'); return; }
+  if (S.screen === 'profile' && name !== 'profile') {
+    if (!opts.force && hasUnsavedProfileChanges()) {
+      confirmDiscardProfile(() => go(name, { ...opts, force: true }));
+      return;
+    }
+    resetProfileDraft();
+  }
   if (name === 'practice' && practiceLocked()) return;   // an evaluation runs in the background: Practice waits for it
   if (S.scrollKey && !$('#viewApp').hidden) S.scrollPos[S.scrollKey] = window.scrollY;   // where the user leaves this screen
   const fromPos = screenPos(S.screen, S.from);   // measured before S.from changes

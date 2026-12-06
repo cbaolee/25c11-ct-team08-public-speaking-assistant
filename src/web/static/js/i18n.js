@@ -7,7 +7,7 @@ import { $$ } from './utils.js';
 export const TEXT = {
   app: { loading: 'Loading your practice…', name: 'Public Speaking Assistant', tagline: 'Read your script aloud. See exactly where to improve.' },
   busy: { saving: 'Saving…', sending: 'Sending the code…', deleting: 'Deleting…', loading: 'Loading…', signingIn: 'Logging in…', signingUp: 'Creating your account…', verifying: 'Checking the code…' },
-  common: { skip: 'Skip to content', back: 'Back', cancel: 'Cancel', save: 'Save', done: 'Done', close: 'Close', play: 'Play', pause: 'Pause', delete: 'Delete', na: 'N/A' },
+  common: { skip: 'Skip to content', back: 'Back', cancel: 'Cancel', save: 'Save', saveChanges: 'Save changes', done: 'Done', close: 'Close', play: 'Play', pause: 'Pause', delete: 'Delete', na: 'N/A' },
   /* Same slugs and labels as CATEGORY_SLUG_MAP (src/text_processing/contracts.py) and data/templates/<slug>/ */
   topics: { cinematography: 'Cinematography', gender_studies: 'Gender Studies', information_technology: 'Information Technology', learning_experiences: 'Learning Experiences', sports: 'Sports', wildlife: 'Wildlife' },
   nav: { label: 'Main', home: 'Home', script: 'Script', practice: 'Practice', schedule: 'Schedule' },
@@ -339,7 +339,9 @@ export const TEXT = {
 
   profile: {
     title: 'Profile', sub: 'Your details and your 30-second baseline voice.',
-    userInfo: 'Your details', editInfo: 'Edit details', changeAvatar: 'Change photo', removeAvatar: 'Remove photo',
+    userInfo: 'Your details', editInfo: 'Edit details', changeAvatar: 'Change photo', uploadPhoto: 'Upload new photo', addPhoto: 'Upload photo', photoActions: 'Change or remove photo', removeAvatar: 'Remove photo',
+    editRowAria: 'Edit {field}', unsavedOne: '1 unsaved change', unsavedMany: '{n} unsaved changes',
+    discardT: 'Discard unsaved changes?', discardD: 'You have unsaved changes to your profile details. Leave without saving?', discardOk: 'Discard',
     rowName: 'Name', rowGender: 'Gender', rowAge: 'Age', rowAccent: 'Target accent', rowBaseline: 'Baseline voice', rowBaselineDone: 'Recorded on {date}', rowNotSet: 'Not set',
     baselineTitle: 'Baseline voice', baselineNote: 'Read the passage naturally, as in a normal conversation. Your pitch and pauses are compared with this recording.',
     start: 'Start recording', stop: 'Stop recording', again: 'Record again', recording: 'Recording...',

@@ -1,23 +1,298 @@
 import { api, readJson } from '../api.js';
 import { T } from '../i18n.js';
+import { userName } from '../modals/auth_panel.js';
 import { postBaseline } from '../modals/baseline_gate.js';
-import { paintAvatar } from '../nav.js';
+import { openConfirmDialog } from '../modals/confirm.js';
+import { paintAvatar, renderAccount } from '../nav.js';
 import { practiceLocked } from '../screens/practice.js';
+import { fillTopicSelect } from '../screens/script_studio.js';
 import { requireConsent, startRecorder } from '../recorder.js';
 import { CONFIG, RENDER, S } from '../state.js';
 import { closeModal, openModal, toast, withBusy } from '../ui.js';
 import { $, esc, fmtDayLong, fmtTime } from '../utils.js';
 
-/* ---------- Profile ---------- */
-RENDER.profile = function () {
-  paintAvatar($('#avBig')); $('#avRemove').disabled = !S.avatar;
-  const p = S.profile || {}, ns = T('profile.rowNotSet');
+/* ---------- Profile (inline edit mode toggled by top-left Edit button) ---------- */
+const EDIT_KEYS = ['displayName', 'gender', 'age', 'accent'];
+
+let draft = null;
+let draftUserId = null;
+let editMode = false;
+let ageError = false;
+let savingProfile = false;
+let profileBound = false;
+
+function savedSnapshot() {
+  const p = S.profile || {};
+  return {
+    displayName: p.displayName || null,
+    gender: p.gender || null,
+    age: p.age != null ? p.age : null,
+    accent: p.accent || null,
+  };
+}
+function dirtyKeys() {
+  if (!draft || !S.user || draftUserId !== S.user.id) return [];
+  const base = savedSnapshot();
+  return EDIT_KEYS.filter(k => draft[k] !== base[k]);
+}
+export function resetProfileDraft() {
+  draft = S.user ? savedSnapshot() : null;
+  draftUserId = S.user ? S.user.id : null;
+  editMode = false;
+  ageError = false;
+}
+export function hasUnsavedProfileChanges() {
+  if (!editMode || !S.user || !draft || draftUserId !== S.user.id) return false;
+  return dirtyKeys().length > 0;
+}
+export function confirmDiscardProfile(onDiscard) {
+  openConfirmDialog(T('profile.discardT'), T('profile.discardD'), T('profile.discardOk'), () => {
+    resetProfileDraft();
+    closeAvatarMenu();
+    if (onDiscard) onDiscard();
+  });
+}
+export function closeAvatarMenu() {
+  const menu = $('#avMenu'), trigger = $('#avTrigger');
+  if (menu) menu.hidden = true;
+  if (trigger) trigger.setAttribute('aria-expanded', 'false');
+}
+function paintWhoHeader() {
+  if (!S.user) return;
+  paintAvatar($('#avBig'));
+  const display = (editMode && draft && draft.displayName) || S.user.name;
+  const whoName = $('#pfWhoName'), whoEmail = $('#pfWhoEmail'), trigger = $('#avTrigger'), rem = $('#avRemove');
+  if (whoName) whoName.textContent = userName(display, S.user.email);
+  if (whoEmail) whoEmail.textContent = S.user.email || '';
+  if (trigger) {
+    const label = T(S.avatar ? 'profile.photoActions' : 'profile.addPhoto');
+    trigger.title = label;
+    trigger.setAttribute('aria-label', label);
+    trigger.setAttribute('aria-haspopup', S.avatar ? 'menu' : 'false');
+  }
+  if (rem) rem.disabled = !S.avatar;
+}
+function paintEditChrome() {
+  const editBtn = $('#pfEditBtn'), bar = $('#pfSaveBar'), hint = $('#pfDirtyHint'), txt = $('#pfDirtyText'), btn = $('#pfSave');
+  if (editBtn) editBtn.hidden = editMode;
+  if (!bar) return;
+  const changed = dirtyKeys();
+  bar.hidden = !editMode;
+  bar.inert = !editMode;
+  if (hint) hint.hidden = changed.length === 0;
+  if (txt && changed.length > 0) {
+    txt.textContent = changed.length === 1 ? T('profile.unsavedOne') : T('profile.unsavedMany', { n: changed.length });
+  }
+  if (btn) btn.disabled = savingProfile || ageError || changed.length === 0;
+}
+function validateAgeInput(raw) {
+  const s = String(raw ?? '').trim();
+  if (s === '') { draft.age = null; ageError = false; return true; }
+  const n = Number(s);
+  if (!Number.isInteger(n) || n < 1 || n > 120) {
+    ageError = true;
+    paintEditChrome();
+    return false;
+  }
+  draft.age = n;
+  ageError = false;
+  return true;
+}
+function renderProfileRows(focusFirst = false) {
+  const tbody = $('#pfSummary');
+  if (!tbody || !S.user || !draft) return;
+  const base = savedSnapshot(), ns = T('profile.rowNotSet');
   const rows = [
-    [T('profile.rowName'), S.user.name], [T('profile.rowGender'), p.gender || ns], [T('profile.rowAge'), p.age != null ? p.age : ns],
-    [T('profile.rowAccent'), p.accent || ns]
+    { key: 'displayName', label: T('profile.rowName'), display: draft.displayName || userName(null, S.user.email), empty: !draft.displayName },
+    { key: 'gender', label: T('profile.rowGender'), display: draft.gender || ns, empty: !draft.gender },
+    { key: 'age', label: T('profile.rowAge'), display: draft.age != null ? String(draft.age) : ns, empty: draft.age == null },
+    { key: 'accent', label: T('profile.rowAccent'), display: draft.accent || ns, empty: !draft.accent },
   ];
+  tbody.replaceChildren();
+  let firstControl = null;
+
+  rows.forEach(r => {
+    const dirty = editMode && draft[r.key] !== base[r.key];
+    const tr = document.createElement('tr');
+    tr.className = 'pf-edit-row' + (editMode ? ' is-editing' : '') + (dirty ? ' is-dirty' : '');
+    tr.dataset.pfKey = r.key;
+
+    const th = document.createElement('th');
+    th.scope = 'row';
+    th.innerHTML = '<span class="pf-lbl-wrap"><span>' + esc(r.label) + '</span>' + (dirty ? '<i class="pf-dirty-dot" aria-hidden="true"></i>' : '') + '</span>';
+    tr.appendChild(th);
+
+    const td = document.createElement('td');
+    if (!editMode) {
+      td.innerHTML = '<div class="pf-val-wrap"><span class="pf-val-text' + (r.empty ? ' is-empty' : '') + '">' + esc(r.display) + '</span></div>';
+    } else if (r.key === 'displayName') {
+      const inp = document.createElement('input');
+      inp.className = 'pf-inline-input';
+      inp.id = 'pfInputDisplayName';
+      inp.type = 'text'; inp.maxLength = 50; inp.autocomplete = 'nickname';
+      inp.placeholder = T('pm.displayNamePh');
+      inp.value = draft.displayName || '';
+      inp.setAttribute('aria-label', r.label);
+      inp.oninput = () => {
+        draft.displayName = inp.value.trim() || null;
+        tr.classList.toggle('is-dirty', draft.displayName !== base.displayName);
+        paintWhoHeader(); paintEditChrome();
+      };
+      td.appendChild(inp);
+      if (!firstControl) firstControl = inp;
+    } else if (r.key === 'gender') {
+      const sel = document.createElement('select');
+      sel.className = 'pf-inline-select';
+      sel.id = 'pfInputGender';
+      sel.setAttribute('aria-label', r.label);
+      sel.innerHTML = '<option value="">' + esc(T('pm.genderPh')) + '</option>' + T('pm.genders').map(g => '<option value="' + esc(g) + '">' + esc(g) + '</option>').join('');
+      sel.value = draft.gender || '';
+      sel.onchange = () => {
+        draft.gender = sel.value || null;
+        tr.classList.toggle('is-dirty', draft.gender !== base.gender);
+        paintEditChrome();
+      };
+      td.appendChild(sel);
+    } else if (r.key === 'age') {
+      const inp = document.createElement('input');
+      inp.className = 'pf-inline-input';
+      inp.id = 'pfInputAge';
+      inp.type = 'number'; inp.min = '1'; inp.max = '120'; inp.inputMode = 'numeric';
+      inp.placeholder = T('pm.agePh');
+      inp.value = draft.age != null ? String(draft.age) : '';
+      inp.setAttribute('aria-label', r.label);
+      if (ageError) inp.setAttribute('aria-invalid', 'true');
+      const errEl = document.createElement('div');
+      errEl.className = 'ferr pf-inline-err' + (ageError ? ' show' : '');
+      errEl.setAttribute('role', 'alert');
+      errEl.textContent = T('pm.errAge');
+      inp.oninput = () => {
+        const ok = validateAgeInput(inp.value);
+        errEl.classList.toggle('show', !ok);
+        inp.setAttribute('aria-invalid', String(!ok));
+        tr.classList.toggle('is-dirty', ok && draft.age !== base.age);
+        paintEditChrome();
+      };
+      td.appendChild(inp);
+      td.appendChild(errEl);
+    } else if (r.key === 'accent') {
+      const wrap = document.createElement('div');
+      wrap.className = 'pf-accent-pills';
+      wrap.setAttribute('role', 'radiogroup');
+      wrap.setAttribute('aria-label', r.label);
+      T('pm.accents').forEach(a => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('role', 'radio');
+        b.setAttribute('aria-checked', String(draft.accent === a));
+        b.className = 'pf-pill-opt' + (draft.accent === a ? ' is-selected' : '');
+        b.textContent = a;
+        b.onclick = () => {
+          draft.accent = a;
+          wrap.querySelectorAll('.pf-pill-opt').forEach(btn => {
+            const on = btn.textContent === a;
+            btn.classList.toggle('is-selected', on);
+            btn.setAttribute('aria-checked', String(on));
+          });
+          tr.classList.toggle('is-dirty', draft.accent !== base.accent);
+          paintEditChrome();
+        };
+        wrap.appendChild(b);
+      });
+      td.appendChild(wrap);
+    }
+
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  });
+
+  paintEditChrome();
+  if (focusFirst && firstControl) setTimeout(() => { if (document.body.contains(firstControl)) firstControl.focus(); }, 0);
+}
+export function saveProfileInline() {
+  if (!S.user || !draft || savingProfile || !editMode) return;
+  const ageInp = $('#pfInputAge');
+  if (ageInp && !validateAgeInput(ageInp.value)) {
+    const err = ageInp.parentElement && ageInp.parentElement.querySelector('.pf-inline-err');
+    if (err) err.classList.add('show');
+    ageInp.setAttribute('aria-invalid', 'true');
+    ageInp.focus();
+    return;
+  }
+  if (!draft.accent) { toast(T('pm.errAccent'), true); return; }
+  const next = { displayName: draft.displayName || null, gender: draft.gender || null, age: draft.age, accent: draft.accent };
+  const user = S.user;
+  savingProfile = true;
+  paintEditChrome();
+  withBusy(api('/api/profile', { method: 'PATCH', json: { display_name: next.displayName, gender: next.gender, age: next.age, target_accent: next.accent } }), T('busy.saving'))
+    .then(r => {
+      savingProfile = false;
+      if (S.user !== user) return;
+      if (!r.ok) { paintEditChrome(); if (r.status !== 401) toast(T('pm.saveErr'), true); return; }
+      S.profile = { ...S.profile, ...next };
+      S.user.name = userName(next.displayName, S.user.email);
+      renderAccount();
+      resetProfileDraft();
+      toast(T('pm.saved'));
+      fillTopicSelect();
+      if (RENDER[S.screen]) RENDER[S.screen]();
+    }).catch(() => {
+      savingProfile = false;
+      if (S.user !== user) return;
+      paintEditChrome();
+      toast(T('pm.saveErr'), true);
+    });
+}
+export function setupProfileInline() {
+  if (profileBound) return;
+  profileBound = true;
+  const trigger = $('#avTrigger'), menu = $('#avMenu'), editBtn = $('#pfEditBtn'), cancelBtn = $('#pfCancel'), saveBtn = $('#pfSave');
+  if (trigger) {
+    trigger.onclick = e => {
+      e.stopPropagation();
+      if (!S.avatar) { $('#avFile').click(); return; }
+      const willOpen = menu.hidden;
+      menu.hidden = !willOpen;
+      trigger.setAttribute('aria-expanded', String(willOpen));
+    };
+  }
+  document.addEventListener('click', e => {
+    if (menu && !menu.hidden && !e.target.closest('#avWrap')) closeAvatarMenu();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && menu && !menu.hidden) { e.preventDefault(); closeAvatarMenu(); trigger && trigger.focus(); }
+  });
+  if (editBtn) {
+    editBtn.onclick = () => {
+      closeAvatarMenu();
+      draft = savedSnapshot();
+      draftUserId = S.user ? S.user.id : null;
+      ageError = false;
+      editMode = true;
+      renderProfileRows(true);
+    };
+  }
+  if (cancelBtn) {
+    cancelBtn.onclick = () => {
+      resetProfileDraft();
+      paintWhoHeader();
+      renderProfileRows();
+    };
+  }
+  if (saveBtn) saveBtn.onclick = saveProfileInline;
+}
+RENDER.profile = function () {
+  if (!S.user) return;
+  if (!draft || draftUserId !== S.user.id || !editMode) {
+    draft = savedSnapshot();
+    draftUserId = S.user.id;
+    editMode = false;
+    ageError = false;
+  }
+  closeAvatarMenu();
+  paintWhoHeader();
   $('#pfBaseline').textContent = S.baseline ? T('profile.rowBaselineDone', { date: fmtDayLong(S.baseline.ts) }) : T('profile.none');
-  $('#pfSummary').innerHTML = rows.map(r => '<tr><th scope="row">' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td></tr>').join('');
+  renderProfileRows();
   renderBaseline();
 };
 export function renderBaseline(sec, msg) {

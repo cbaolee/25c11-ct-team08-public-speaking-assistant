@@ -295,7 +295,7 @@ export function revealBubble(d) {
 export function renderChatFile() {
   const box = $('#composerFile');
   if (!S.chatFile) { box.innerHTML = ''; return; }
-  box.innerHTML = '<span class="fchip"><span></span><button type="button" class="btn btn-ghost btn-sm iconbtn" style="width:30px;height:30px;min-height:30px" id="chatFileX">' + IC.x + '</button></span>';
+  box.innerHTML = '<span class="fchip"><span></span><button type="button" class="btn btn-ghost btn-sm iconbtn" id="chatFileX">' + IC.x + '</button></span>';
   $('.fchip > span', box).textContent = S.chatFile.name;
   $('#chatFileX').setAttribute('aria-label', T('common.delete') + ' ' + S.chatFile.name);
 }
