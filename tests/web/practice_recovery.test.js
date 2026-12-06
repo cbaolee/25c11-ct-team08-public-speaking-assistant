@@ -38,3 +38,29 @@ test('recovery text of an old record uses the short name as its title', async ()
   assert.deepEqual(recoveryText({ txt: { text: 'Hello.', id: 'abc', short: 'My talk', topic: null } }),
     { id: 'abc', title: 'My talk', short: 'My talk', text: 'Hello.', topic: null });
 });
+
+test('recovery text preserves category and script kind for schedule matching', async () => {
+  const { recoveryText } = await recoveryModule;
+  assert.deepEqual(
+    recoveryText({
+      txt: {
+        text: 'Hello.',
+        id: null,
+        title: 'Generated talk',
+        short: 'Generated talk',
+        topic: 'Sports',
+        category: 'sports',
+        scriptKind: 'ai',
+      },
+    }),
+    {
+      id: null,
+      title: 'Generated talk',
+      short: 'Generated talk',
+      text: 'Hello.',
+      topic: 'Sports',
+      category: 'sports',
+      scriptKind: 'ai',
+    },
+  );
+});

@@ -19,6 +19,14 @@ export function recoveryTab(rec) {
 
 /* The record's script in the shape of S.texts[tab], so Practice can show it and send it again. */
 export function recoveryText(rec) {
-  const { id, title, short, text, topic } = rec.txt;
-  return { id: id || null, title: title || short || '', short: short || '', text, topic: topic || null };
+  const { id, title, short, text, topic, category, scriptKind } = rec.txt;
+  return {
+    id: id || null,
+    title: title || short || '',
+    short: short || '',
+    text,
+    topic: topic || null,
+    ...(category ? { category } : {}),
+    ...(scriptKind ? { scriptKind } : {}),
+  };
 }

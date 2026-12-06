@@ -895,14 +895,16 @@ export function runEvalReal(txt) {
   const au = S.audio, blob = au.blob || au.file;
   if (!blob) return;
   const fname = au.kind === 'file' ? au.name : 'recording' + (EXT_BY_MIME[(au.mime || '').split(';')[0]] || '.webm');
+  const scriptKind = txt.id ? 'saved' : (txt.scriptKind || 'free');
   const fd = new FormData();
   fd.append('audio', blob, fname); fd.append('script', txt.text);   // the server reads the baseline itself
   if (txt.id) fd.append('script_id', txt.id);
   if (txt.short) fd.append('topic', txt.short);
   if (txt.category) fd.append('category', txt.category);
+  fd.append('script_kind', scriptKind);
   // Kept in IndexedDB until the server has scored it, so a reload or a lost connection does not
   // lose the recording (offerPendingRecording asks to send it again).
-  keepRecording('evaluate', { blob, mime: au.mime || '', name: fname, kind: au.kind, dur: au.dur, tab: S.pickerTab, txt: { text: txt.text, id: txt.id || null, title: txt.title || '', short: txt.short || '', topic: txt.topic || null, category: txt.category || '' } });
+  keepRecording('evaluate', { blob, mime: au.mime || '', name: fname, kind: au.kind, dur: au.dur, tab: S.pickerTab, txt: { text: txt.text, id: txt.id || null, title: txt.title || '', short: txt.short || '', topic: txt.topic || null, category: txt.category || '', scriptKind } });
   const ctrl = new AbortController(), ev = S.evaluation = { timers: [], counter: 0, ctrl, jobId: null, shown: 0, target: 0, waiting: null, stage: '', sttStarted: null, background: false, result: null };
   const active = () => S.evaluation === ev;
   const end = () => { stopEvalTimers(ev); if (active()) S.evaluation = null; closeModal('evaluatingOverlay', false); };

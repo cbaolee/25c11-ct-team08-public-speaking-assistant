@@ -126,15 +126,15 @@ def test_newest_page_rejects_bad_limit():
         _newest_page(None, max_list_page_size + 1, None)
 
 
-def test_create_session_omits_category_for_legacy_schema():
+def test_create_session_persists_schedule_matching_metadata():
     client = MagicMock()
     query = client.table.return_value
     query.insert.return_value = query
     user_id = uuid4()
-    data = _new_session().model_copy(update={"category": "sports"})
+    data = _new_session().model_copy(update={"category": "sports", "script_kind": "ai"})
     query.execute.return_value.data = [
         {
-            **data.model_dump(mode="json", exclude={"category"}),
+            **data.model_dump(mode="json"),
             "user_id": str(user_id),
             "is_compact": False,
             "mistakes": None,
@@ -144,8 +144,9 @@ def test_create_session_omits_category_for_legacy_schema():
 
     session = SupabaseSessionRepo(client).create_session(user_id, data)
 
-    assert "category" not in query.insert.call_args.args[0]
-    assert session.category is None
+    values = query.insert.call_args.args[0]
+    assert values["category"] == session.category == "sports"
+    assert values["script_kind"] == session.script_kind == "ai"
 
 
 def _chain_client(data):

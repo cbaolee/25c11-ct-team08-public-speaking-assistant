@@ -209,6 +209,20 @@ def test_evaluate_saves_selected_category(monkeypatch):
     assert saved["category"] == "sports"
 
 
+def test_evaluate_saves_ai_script_kind(monkeypatch):
+    saved: dict = {}
+
+    def fake_save(**kwargs):
+        saved.update(kwargs)
+        return str(uuid4())
+
+    response = _post_with(monkeypatch, {"category": "sports", "script_kind": "ai"}, saved)
+
+    assert response.status_code == 200
+    assert saved["category"] == "sports"
+    assert saved["script_kind"] == "ai"
+
+
 def test_evaluate_rejects_unknown_category(monkeypatch):
     response = _post(monkeypatch, "", category="unknown")
 
@@ -381,6 +395,7 @@ def test_evaluate_saves_own_script_id_and_its_topic(monkeypatch, repos):
     assert r.status_code == 200
     assert saved["script_id"] == script.id
     assert saved["topic"] == "T"  # from the saved script title when no topic is sent
+    assert saved["script_kind"] == "saved"
 
 
 def test_evaluate_topic_from_form_wins(monkeypatch, repos):
@@ -395,6 +410,7 @@ def test_evaluate_without_script_id_saves_null_script(monkeypatch):
     _post_with(monkeypatch, {"topic": "Free text"}, saved)
     assert saved["script_id"] is None
     assert saved["topic"] == "Free text"
+    assert saved["script_kind"] == "free"
 
 
 def test_evaluate_other_users_script_returns_404_and_does_not_score(monkeypatch, repos):
@@ -442,7 +458,15 @@ def test_save_result_stores_script_topic_and_accent_on_row(monkeypatch, repos):
         source_audio_path=None,
         script_id=script.id,
         topic="Keystone species",
+        category="sports",
+        script_kind="ai",
         accent="British",
     )
     row = repos.sessions.get_session(USER_A, UUID(session_id))
-    assert (row.script_id, row.topic, row.accent) == (script.id, "Keystone species", "British")
+    assert (row.script_id, row.topic, row.category, row.script_kind, row.accent) == (
+        script.id,
+        "Keystone species",
+        "sports",
+        "ai",
+        "British",
+    )

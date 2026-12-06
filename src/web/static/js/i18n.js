@@ -520,7 +520,7 @@ TEXT.schedule = {
   practiceFree: 'Practice with free choice',
   checkInRetry: 'Could not load the script. Please try check-in again.',
   completeRetry: 'Your result was saved, but the session could not be marked done.', practiceOther: 'Practice with another text',
-  sessionDoesNotMatch: 'This practice did not meet the scheduled duration, so it was not marked done.',
+  sessionDoesNotMatch: 'This practice did not match the scheduled category, script, or duration, so it was not marked done.',
   reminderSentAt: 'Reminder sent at {time}', reminderTooClose: 'Reminder not sent: too close to start', reminderNotSent: 'Reminder not sent', remindersOff: 'Reminders are off', reminderWillSend: 'Reminder will be sent at {time}', timesIn: 'Times shown in {tz}',
   genTitle: 'Preparing your script',
   genProgress: 'Generating your script...',

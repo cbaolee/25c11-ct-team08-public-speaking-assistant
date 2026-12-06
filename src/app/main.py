@@ -70,6 +70,7 @@ from src.app.db.models import (
     ScriptRow,
     SessionCategory,
     SessionRow,
+    SessionScriptKind,
     StorageError,
     build_content_hash,
     build_object_path,
@@ -514,6 +515,7 @@ def _save_result_to_history(
     script_id: UUID | None = None,
     topic: str | None = None,
     category: SessionCategory | None = None,
+    script_kind: SessionScriptKind = "free",
     accent: str | None = None,
 ) -> str | None:
     session_id = uuid4()
@@ -565,6 +567,7 @@ def _save_result_to_history(
             overall=result.overall,
             label=result.label,
             components=result.components,
+            script_kind=script_kind,
             audio_path=audio_path,
             series_path=series_path,
             audio_duration_s=(
@@ -844,6 +847,7 @@ async def evaluate_endpoint(
     script_id: Annotated[str, Form()] = "",
     topic: Annotated[str, Form()] = "",
     category: Annotated[str, Form()] = "",
+    script_kind: Annotated[SessionScriptKind, Form()] = "free",
 ):
     """
     Score one practice session and save it to the user's history.
@@ -857,6 +861,14 @@ async def evaluate_endpoint(
     script_error = _validate_script(script)
     if script_error is not None:
         return script_error
+    if script_kind == "saved" and not script_id.strip():
+        return JSONResponse(
+            status_code=422,
+            content={
+                "error_code": "invalid_script_id",
+                "message": "A saved practice must include its saved script id.",
+            },
+        )
 
     script_row: ScriptRow | None = None
     if script_id.strip():
@@ -974,6 +986,7 @@ async def evaluate_endpoint(
                 script_id=script_row.id if script_row else None,
                 topic=session_topic,
                 category=session_category,
+                script_kind="saved" if script_row else script_kind,
                 accent=accent,
             )
         except Exception:

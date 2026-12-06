@@ -428,7 +428,8 @@ export function runScriptAction(sc, action) {
     /* Practice does not save: the text goes to Practice as it is, and only a finished evaluation keeps it
        (sessions.script_snapshot). A script the user saved before still links its session by id. */
     const lbl = sc.cardName || sc.title || TOPICS[sc.topic] || sc.topic;
-    S.texts.mine = { id: sc.savedId || null, title: lbl, short: lbl, text: sc.text, topic: sc.topic, duration_min: sc.duration_min || null };
+    const generated = ['generated', 'template', 'llm', 'generated_template', 'generated_llm'].includes(sc.source);
+    S.texts.mine = { id: sc.savedId || null, title: lbl, short: lbl, text: sc.text, topic: sc.topic, duration_min: sc.duration_min || null, scriptKind: sc.savedId ? 'saved' : generated ? 'ai' : 'free' };
     // ADR-018: scripts sent from Script Studio pass the same check as My script; unsaved ones are sent as source "generated"
     S.pickerTab = 'mine'; S.choosing = true;
     if (isOpen()) closeModal('scriptReader', false);
