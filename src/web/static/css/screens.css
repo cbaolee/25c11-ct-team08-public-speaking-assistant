@@ -887,6 +887,43 @@ body:has(#screenScriptStudio.active .studio.has-draft) main { max-width: min(152
 .profile-card #profileBaselineListenMessage { display: inline-flex; margin-top: 10px; }
 .profile-card #profileBaselineListenMessage[hidden] { display: none; }
 
+/* ---------- settings page (#screenSettings, 920px 2-column card matching Profile) ---------- */
+.settings-card { max-width: 920px; margin: 8px auto 0; padding: 0; display: grid; grid-template-columns: 224px minmax(0, 1fr); overflow: hidden; }
+.settings-nav { display: flex; flex-direction: column; gap: 3px; padding: 20px 14px; border-right: 1px solid var(--line); background: var(--bg-soft, rgba(15, 23, 42, .02)); }
+.settings-group-lbl { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 6px 10px 4px; }
+.settings-nav-sep { height: 1px; background: var(--line); margin: 10px 8px; }
+.settings-nav button { width: 100%; display: flex; align-items: center; padding: 9px 12px; border: 0; border-radius: 9px; background: transparent; color: var(--ink); font: 500 14.5px/1.25 var(--sans); text-align: left; cursor: pointer; transition: background .15s ease, color .15s ease; }
+.settings-nav button:hover { background: rgba(29, 78, 216, .06); }
+.settings-nav button[aria-selected="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+.settings-nav button.is-danger { color: var(--bad, #dc2626); }
+.settings-nav button.is-danger:hover { background: rgba(220, 38, 38, .08); }
+.settings-nav button.is-danger[aria-selected="true"] { background: var(--bad, #dc2626); color: #fff; }
+.settings-content { padding: 28px 32px; min-width: 0; min-height: 380px; }
+.settings-content > section { position: relative; }
+.settings-content > section[hidden] { display: none; }
+.settings-content h2 { font-size: 22px; margin: 0 0 6px; padding-right: 36px; }
+.settings-content > section > .note { margin: 0 0 18px; }
+.settings-content label { display: block; font-size: 14px; font-weight: 600; margin: 14px 0 6px; }
+.settings-content .switch label { display: inline; margin: 0; font-size: 15px; }
+.settings-content .actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.settings-content .actions .linkbtn { margin-right: auto; }
+.settings-block { padding: 16px 18px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); margin-bottom: 14px; }
+.settings-block:last-child { margin-bottom: 0; }
+.settings-block .switch { margin-top: 0; }
+.settings-block .actions { margin-top: 14px; padding-top: 12px; }
+.settings-speed-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.settings-danger-title { color: var(--bad, #dc2626); }
+.settings-danger-box { padding: 16px 18px; border-radius: 12px; border: 1px solid rgba(220, 38, 38, .32); background: rgba(220, 38, 38, .03); }
+.settings-danger-box label { margin-top: 0; }
+@media (max-width: 720px) {
+  .settings-card { grid-template-columns: 1fr; }
+  .settings-nav { flex-direction: row; overflow-x: auto; white-space: nowrap; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--line); gap: 6px; }
+  .settings-group-lbl, .settings-nav-sep { display: none; }
+  .settings-nav button { width: auto; flex: none; padding: 8px 12px; font-size: 14px; }
+  .settings-content { padding: 20px 18px; min-height: 0; }
+  .settings-speed-grid { grid-template-columns: 1fr; }
+}
+
 /* ---------- practice stepper: sliding blue pill (placed by moveStepPill) ---------- */
 .steps { position: relative; }
 .steps::before { content: ""; position: absolute; left: 0; top: 0; width: var(--pill-w, 0); height: var(--pill-h, 0); transform: translate(var(--pill-x, 0), var(--pill-y, 0));

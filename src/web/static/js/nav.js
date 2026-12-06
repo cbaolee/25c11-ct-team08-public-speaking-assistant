@@ -2,6 +2,7 @@ import { redrawCharts } from './charts.js';
 import { heroLightsOn } from './screens/home.js';
 import { practiceLocked } from './screens/practice.js';
 import { confirmDiscardProfile, hasUnsavedProfileChanges, resetProfileDraft } from './screens/profile.js';
+import { leaveSettings } from './modals/settings_modal.js';
 import { syncHero, syncStage } from './screens/landing.js';
 import { stopPlayback } from './screens/report.js';
 import { RENDER, S } from './state.js';
@@ -15,7 +16,7 @@ import { $, $$ } from './utils.js';
 /* Screen name ('scriptStudio') -> element id ('screenScriptStudio'). */
 export function screenId(name) { return 'screen' + name.charAt(0).toUpperCase() + name.slice(1); }
 
-export const SCREEN_ORDER = { home: 0, scriptStudio: 1, practice: 2, schedule: 3, guide: 4, profile: 5 };
+export const SCREEN_ORDER = { home: 0, scriptStudio: 1, practice: 2, schedule: 3, guide: 4, profile: 5, settings: 6 };
 export function screenPos(name, from) {
   if (name === 'report') return (SCREEN_ORDER[from] !== undefined ? SCREEN_ORDER[from] : 0) + .5;
   return SCREEN_ORDER[name] !== undefined ? SCREEN_ORDER[name] : 0;
@@ -155,10 +156,11 @@ export function go(name, opts) {
     }
     resetProfileDraft();
   }
+  if (S.screen === 'settings' && name !== 'settings') leaveSettings();
   if (name === 'practice' && practiceLocked()) return;   // an evaluation runs in the background: Practice waits for it
   if (S.scrollKey && !$('#viewApp').hidden) S.scrollPos[S.scrollKey] = window.scrollY;   // where the user leaves this screen
   const fromPos = screenPos(S.screen, S.from);   // measured before S.from changes
-  if ((name === 'report' || name === 'profile') && S.screen !== name) S.from = S.screen;
+  if ((name === 'report' || name === 'profile' || name === 'settings') && S.screen !== name) S.from = S.screen;
   const dir = screenPos(name, S.from) < fromPos ? -1 : 1;   // 1: old slides left, new comes from the right
   stopPlayback();
   S.screen = name;

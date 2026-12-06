@@ -390,7 +390,7 @@ export const TEXT = {
     micGone: 'The chosen microphone was not found. Using the default microphone.',
     test: 'Test microphone', testing: 'Say a few words...', testOk: 'The microphone is working.', ok: 'Audio settings saved.'
   },
-  settings: { emailReminders: 'Email reminders', emailRemindersHelp: 'One email 30 minutes before each scheduled session (08:00 for all-day sessions).', saveError: 'Could not save this setting. Try again.', title: 'Settings', back: 'Back', permissions: 'Permissions', audio: 'Audio', speed: 'Reading speed', password: 'Change password', delete: 'Delete account' },
+  settings: { emailReminders: 'Email reminders', emailRemindersHelp: 'One email 30 minutes before each scheduled session (08:00 for all-day sessions).', saveError: 'Could not save this setting. Try again.', title: 'Settings', sub: 'Manage your practice preferences, audio, reading speed, and account security.', navLabel: 'Settings sections', groupPrefs: 'Preferences', groupAccount: 'Account', generalPerms: 'General & Permissions', generalPermsSub: 'Manage practice reminders and voice recording permission.', back: 'Back', permissions: 'Permissions', audio: 'Audio', speed: 'Reading speed', password: 'Password', delete: 'Delete account' },
   del: {
     title: 'Delete account', sub: 'This permanently deletes your account with all your recordings, your baseline, your scripts and your practice history. It cannot be undone.',
     password: 'Enter your current password to confirm', agree: 'Agree',

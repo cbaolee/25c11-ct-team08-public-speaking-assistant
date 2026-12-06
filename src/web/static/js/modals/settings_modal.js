@@ -8,57 +8,67 @@ import { saveConsent } from './profile_modal.js';
 import { levelAnim } from '../recorder.js';
 import { dropFollowWpm, fitFollowWpm, followLimits, paintFollowWpm } from '../screens/practice.js';
 import { clearChatHistory } from '../screens/script_studio.js';
-import { CONFIG, S } from '../state.js';
+import { CONFIG, RENDER, S } from '../state.js';
 import { syncWrite } from '../sync.js';
-import { openModal, toast, withBusy } from '../ui.js';
+import { go } from '../nav.js';
+import { toast, withBusy } from '../ui.js';
 import { $, $$, clearErr, esc, showErr } from '../utils.js';
 
-/* ---------- Settings Modal ----------
-   One window: the first screen lists Permissions, Audio, Change password and Delete account.
-   Choosing one slides its screen in from the right inside the same box; Back slides the list
-   back. The screen that is off to the side is inert, so Tab never lands in it. */
+/* ---------- Settings Page (#screenSettings) ----------
+   Dedicated 2-column screen matching Profile: left sidebar (Preferences + Account) and
+   right detail pane. Leaving the Audio tab or the Settings screen stops any running mic test. */
 const PANES = ['permissions', 'audio', 'speed', 'password', 'delete'];
-let current = null;   // open detail screen, or null when the list is shown
+let current = 'permissions';
 
-export function openSettings() {
-  showList(false);
-  $('#emailReminders').checked = S.profile?.emailReminders !== false;
-  openModal('settingsModal');
+export function openSettings(pane) {
+  if (pane && PANES.includes(pane)) current = pane;
+  go('settings');
 }
 
-function showList(focus) {
+export function leaveSettings() {
   stopAudioTest();
-  if (navigator.mediaDevices && navigator.mediaDevices.removeEventListener) navigator.mediaDevices.removeEventListener('devicechange', onDeviceChange);
-  $('.settings-box').classList.remove('detail');
-  $('#settingsList').inert = false;
-  $('#settingsDetail').inert = true;
-  const from = current;
-  current = null;
-  if (focus && from) $('[data-settings="' + from + '"]').focus();
+  if (navigator.mediaDevices && navigator.mediaDevices.removeEventListener) {
+    navigator.mediaDevices.removeEventListener('devicechange', onDeviceChange);
+  }
 }
 
-function showPane(name) {
+function showPane(name, focusHeading = false) {
+  if (!PANES.includes(name)) name = 'permissions';
+  if (current === 'audio' && name !== 'audio') leaveSettings();
   current = name;
-  PANES.forEach(k => { $('[data-pane="' + k + '"]').hidden = k !== name; });
-  if (name === 'permissions') { $('#pmChk').checked = S.consent; showPermWarning(); }
+  PANES.forEach(k => {
+    const sec = $('[data-pane="' + k + '"]');
+    if (sec) sec.hidden = k !== name;
+  });
+  $$('#settingsNav [data-settings]').forEach(b => {
+    b.setAttribute('aria-selected', String(b.getAttribute('data-settings') === name));
+  });
+  if (name === 'permissions') {
+    if ($('#emailReminders')) $('#emailReminders').checked = S.profile?.emailReminders !== false;
+    $('#pmChk').checked = S.consent; showPermWarning();
+  }
   else if (name === 'audio') fillAudio();
   else if (name === 'speed') fillSpeed();
   else if (name === 'password') fillPassword();
   else if (name === 'delete') fillDelete();
-  $('#settingsList').inert = true;
-  $('#settingsDetail').inert = false;
-  $('.settings-box').classList.add('detail');
-  const h = $('[data-pane="' + name + '"] h3');
-  h.tabIndex = -1;
-  h.focus({ preventScroll: true });
+  if (focusHeading) {
+    const h = $('[data-pane="' + name + '"] h2');
+    if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  }
 }
+
+RENDER.settings = function () {
+  if (!S.user) return;
+  if ($('#emailReminders')) $('#emailReminders').checked = S.profile?.emailReminders !== false;
+  showPane(current || 'permissions', false);
+};
 
 /* ---- Permissions ---- */
 /* Turning recording off locks practice and recording; say so before it is saved. */
 function showPermWarning() { $('#pmOffWarning').classList.toggle('show', !$('#pmChk').checked); }
 function savePermissions() {
   const on = $('#pmChk').checked;
-  if (on === S.consent) { showList(true); return; }
+  if (on === S.consent) { toast(T(on ? 'consent.toastOn' : 'consent.toastOff')); return; }
   const btn = $('#permSave');
   btn.disabled = true;
   saveConsent(on).then(ok => {
@@ -66,7 +76,6 @@ function savePermissions() {
     if (!ok) { toast(T('pm.saveErr'), true); return; }
     S.consent = on;
     toast(T(on ? 'consent.toastOn' : 'consent.toastOff'));
-    showList(true);
   });
 }
 
@@ -93,7 +102,7 @@ function saveSpeed() {
   // Shown at once; sent in the background (preferences are merged key by key on the server, so
   // no If-Match is needed) and undone if the server refuses.
   S.followWpm = wpm; S.autoSpeed = auto; paintFollowWpm();
-  toast(T('speed.ok')); showList(true);
+  toast(T('speed.ok'));
   syncWrite({ method: 'PATCH', url: '/api/profile', body: { preferences: { follow_wpm_min_choose: lo, follow_wpm_max_choose: hi, follow_wpm: wpm, follow_auto_speed: auto } } }).then(result => {
     if (result.ok || result.cancelled || !S.user) return;
     S.wpmRange = before.range; S.followWpm = before.wpm; S.autoSpeed = before.auto; paintFollowWpm();   // undo
@@ -109,7 +118,7 @@ function resetSpeed() {
 export let audioTestStop = null;
 let audioTestTimer = 0;
 const micLabels = () => ({ def: T('audio.micDefault'), nth: n => T('audio.micN', { n }) });
-function audioPaneOpen() { return current === 'audio' && $('#settingsModal').classList.contains('show'); }
+function audioPaneOpen() { return current === 'audio' && S.screen === 'settings'; }
 /* Fill the list; keep the device picked in the list if it is still there, else the saved one, else the default. */
 function fillMics(keepPick) {
   const sel = $('#audioMic'), M = window.MicDevice, want = keepPick ? sel.value : M.getSavedMicId(S.user && S.user.id);
@@ -155,7 +164,7 @@ export function testMic() {
 function saveAudio() {
   stopAudioTest();
   window.MicDevice.saveMicId(S.user && S.user.id, $('#audioMic').value);
-  toast(T('audio.ok')); showList(true);
+  toast(T('audio.ok'));
 }
 /* Stop the microphone test if it is running (also used by the Baseline Gate). */
 export function stopAudioTest() {
@@ -261,7 +270,6 @@ export function savePass() {
     }
     clearPassFields();
     toast(T('pass.ok'));
-    showList(true);
   }).catch(() => { $('#passSave').disabled = false; showErr(err, T('auth.errServer')); });
 }
 
@@ -273,7 +281,7 @@ function fillDelete() {
   $('#delConfirm').disabled = true;
   clearErr($('#delErr'));
 }
-function cancelDelete() { $('#delPassword').value = ''; showList(true); }
+function cancelDelete() { $('#delPassword').value = ''; $('#delConfirm').disabled = true; clearErr($('#delErr')); }
 function confirmDelete() {
   const err = $('#delErr'), pw = $('#delPassword').value, max = maxPassword();
   if (!pw) return;
@@ -304,8 +312,7 @@ function confirmDelete() {
 }
 
 export function setupSettings() {
-  $$('[data-settings]').forEach(b => { b.onclick = () => showPane(b.getAttribute('data-settings')); });
-  $$('[data-settings-back]').forEach(b => { b.onclick = () => showList(true); });
+  $$('#settingsNav [data-settings]').forEach(b => { b.onclick = () => showPane(b.getAttribute('data-settings'), true); });
   $('#emailReminders').onchange = async e => {
     const input = e.currentTarget, user = S.user, previous = S.profile.emailReminders !== false, value = input.checked;
     input.disabled = true;
