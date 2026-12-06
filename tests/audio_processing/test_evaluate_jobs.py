@@ -294,7 +294,7 @@ def test_cancel_between_stages_via_api(monkeypatch, tmp_path):
             raise EvaluationCancelled()
         pytest.fail("cancellation not observed")
 
-    run_evaluate_job(store, job, evaluate, lambda result: main._save_result_to_history())
+    run_evaluate_job(store, job, evaluate, lambda result: pytest.fail("saved"))
     state = client.get(f"/api/evaluate/{job.job_id}").json()
     assert state["status"] == "cancelled"
     assert next(s for s in state["stages"] if s["key"] == "vad")["state"] == "pending"

@@ -79,6 +79,7 @@ def test_insufficient_session_is_hidden_from_list_but_available_by_id(session_ap
         script="Practice script",
         result=result,
         source_audio_path=None,
+        category="sports",
     )
     client = TestClient(main.app)
 
@@ -88,6 +89,7 @@ def test_insufficient_session_is_hidden_from_list_but_available_by_id(session_ap
     detail = client.get(f"/api/sessions/{session_id}")
     assert detail.status_code == 200
     assert detail.json()["status"] == "insufficient_audio"
+    assert detail.json()["category"] == "sports"
 
 
 def test_list_sessions_uses_cursor_pagination(session_api):

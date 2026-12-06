@@ -2,16 +2,16 @@ import { readAiCache, writeAiCache, removeAiScript, getAiScript, putAiScript, pi
 import { api, readJson } from '../api.js';
 import { openConfirmDialog } from '../modals/confirm.js';
 import { runScriptAction } from '../screens/script_reader.js';
-import { setPracticeSourceLock } from '../screens/practice.js';
+import { currentPracticeCategory, setPracticeCategory, setPracticeSourceLock } from '../screens/practice.js';
 import { T, TOPICS } from '../i18n.js';
 import { go } from '../nav.js';
 import { CONFIG, S } from '../state.js';
 import { toast, openModal, closeModal } from '../ui.js';
 import { canCheckIn, occurrenceStatus, windowClosesAt } from './schedule_model.js';
-import { checkIn, complete } from './schedule_api.js';
+import { autoComplete, checkIn, complete } from './schedule_api.js';
 import { shouldCompleteCheckIn, shouldClearOnLeave, lengthLabel } from './schedule_view.js';
 
-let context = null, callbacks, previousPractice = null, generation = null, loading = new Set();
+let context = null, callbacks, previousPractice = null, previousCategory = null, generation = null, loading = new Set();
 const POLL_MAX_MS = 5 * 60 * 1000;
 const pollIntervalMs = () => Number(CONFIG.SCRIPT_POLL_INTERVAL_MS) || 650;
 export function configureCheckIn(value) { callbacks = value; }
@@ -29,10 +29,13 @@ export function releaseScript() { if (context) { context.script = { kind: 'free'
 document.addEventListener('psc:practice-source-released', releaseScript);
 export function clearCheckIn() {
   context = null; setPracticeSourceLock(null);
+  if (previousCategory !== null) { setPracticeCategory(previousCategory); previousCategory = null; }
   if (previousPractice) { S.texts.mine = previousPractice.mine; S.pickerTab = previousPractice.tab; previousPractice = null; if (S.audio) { S.audio = null; S.choosing = true; } }
   paintBanner();
 }
 function begin(occ, at, script) {
+  if (previousCategory === null) previousCategory = currentPracticeCategory();
+  setPracticeCategory(occ.category === 'any' ? '' : occ.category, true);
   context = { occKey: occ.key, event_id: occ.event_id, day: occ.day, start: occ.start, duration_min: occ.duration_min, all_day: occ.all_day, category: occ.category, note: occ.note, script: occ.script, checkin_at: at };
   if (script) {
     if (previousPractice === null) previousPractice = { mine: S.texts.mine, tab: S.pickerTab };
@@ -127,7 +130,19 @@ new MutationObserver(() => {
   if (context && shouldClearOnLeave(S.screen === 'practice', !!S.evaluation?.background) && document.getElementById('evDock').hidden) clearCheckIn();
 }).observe(document.getElementById('evDock'), { attributes: true, attributeFilter: ['hidden'] });
 document.addEventListener('psc:evaluation-complete', async event => {
-  if (!context) return;
+  if (!context) {
+    const detail = event.detail;
+    if (detail?.saved && detail.session_id && shouldCompleteCheckIn({}, detail)) {
+      const result = await autoComplete(detail.session_id);
+      if (result.ok && result.data?.matched) {
+        callbacks.refresh();
+        setTimeout(() => toast(T('schedule.checkInComplete')), 4000);
+      } else if (result.ok && result.data?.reason === 'ambiguous') {
+        toast(T('schedule.matchAmbiguous'));
+      } else if (!result.ok) toast(T('schedule.completeRetry'), true);
+    }
+    return;
+  }
   if (shouldCompleteCheckIn(context, event.detail)) {
     const current = context;
     // The server may have marked the session done even if the user left Practice meanwhile,
@@ -142,7 +157,9 @@ document.addEventListener('psc:evaluation-complete', async event => {
       try { const storage = window.localStorage; writeAiCache(storage, S.user.id, removeAiScript(readAiCache(storage, S.user.id), current.occKey)); } catch (_) {}
       clearIfCurrent(); callbacks.refresh();
       setTimeout(() => toast(T('schedule.checkInComplete')), 4000);
-    } else if (result.code !== 'session_not_scorable') {
+    } else if (result.code === 'session_not_scorable') {
+      toast(T('schedule.sessionDoesNotMatch'), true); clearIfCurrent();
+    } else {
       toast(T('schedule.completeRetry'), true); clearIfCurrent();
     }
   } else if (S.screen !== 'practice') clearCheckIn();

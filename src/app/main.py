@@ -31,7 +31,7 @@ from fastapi import (
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from src.app.config import (
@@ -68,6 +68,7 @@ from src.app.db.models import (
     ScriptLimitReachedError,
     ScriptPatch,
     ScriptRow,
+    SessionCategory,
     SessionRow,
     StorageError,
     build_content_hash,
@@ -512,6 +513,7 @@ def _save_result_to_history(
     baseline_id: UUID | None = None,
     script_id: UUID | None = None,
     topic: str | None = None,
+    category: SessionCategory | None = None,
     accent: str | None = None,
 ) -> str | None:
     session_id = uuid4()
@@ -571,6 +573,7 @@ def _save_result_to_history(
             stt_provider=(stt.get("provider") if isinstance(stt, dict) else None),
             stt_model=(stt.get("model") if isinstance(stt, dict) else None),
             topic=topic,
+            category=category,
             accent=accent,
             baseline_id=baseline_id,
             script_id=script_id,
@@ -818,6 +821,7 @@ def _validate_script(script: str) -> JSONResponse | None:
 
 
 MAX_TOPIC_CHARS = 200
+_session_category_adapter = TypeAdapter(SessionCategory)
 
 
 def _load_profile_accent(repos: Repos, user_id: UUID) -> str | None:
@@ -839,6 +843,7 @@ async def evaluate_endpoint(
     background_tasks: BackgroundTasks,
     script_id: Annotated[str, Form()] = "",
     topic: Annotated[str, Form()] = "",
+    category: Annotated[str, Form()] = "",
 ):
     """
     Score one practice session and save it to the user's history.
@@ -885,6 +890,16 @@ async def evaluate_endpoint(
                 },
             )
     session_topic = topic.strip()[:MAX_TOPIC_CHARS] or (script_row.title if script_row else None)
+    try:
+        session_category = _session_category_adapter.validate_python(category) if category else None
+    except ValidationError:
+        return JSONResponse(
+            status_code=422,
+            content={
+                "error_code": "invalid_category",
+                "message": "Choose a valid practice category.",
+            },
+        )
 
     # Default VAD settings
     vad_params = VadParams()
@@ -958,6 +973,7 @@ async def evaluate_endpoint(
                 baseline_id=baseline_row.id if baseline_row else None,
                 script_id=script_row.id if script_row else None,
                 topic=session_topic,
+                category=session_category,
                 accent=accent,
             )
         except Exception:

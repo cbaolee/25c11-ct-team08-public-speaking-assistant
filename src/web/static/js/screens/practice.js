@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { SAMPLE_TEXTS, sh, tokenize } from '../data.js';
-import { T } from '../i18n.js';
+import { T, TOPICS } from '../i18n.js';
 import { openBaselineGate } from '../modals/baseline_gate.js';
 import { openConfirmDialog } from '../modals/confirm.js';
 import { go } from '../nav.js';
@@ -25,6 +25,29 @@ export function togglePause() {
   $('#recNote').textContent = T(S.rec && S.rec.paused ? 'practice.pausedNote' : 'practice.recordingFollow');
 }
 let checking = false, ownTrack = null, ownObserver = null, mineTrack = null, ownSpellcheck = null;
+let selectedCategory = '', practiceCategoryLocked = false;
+let categoryOptionsReady = false;
+function initPracticeCategory() {
+  if (categoryOptionsReady) return;
+  const select = $('#practiceCategory');
+  for (const [category, label] of Object.entries(TOPICS)) {
+    const option = document.createElement('option');
+    option.value = category;
+    option.textContent = label;
+    select.append(option);
+  }
+  select.addEventListener('change', () => { selectedCategory = select.value; });
+  categoryOptionsReady = true;
+}
+export function currentPracticeCategory() { return selectedCategory; }
+export function setPracticeCategory(category, locked = false) {
+  initPracticeCategory();
+  selectedCategory = Object.prototype.hasOwnProperty.call(TOPICS, category) ? category : '';
+  practiceCategoryLocked = locked;
+  const categorySelect = $('#practiceCategory');
+  categorySelect.value = selectedCategory;
+  categorySelect.disabled = locked || !!S.rec;
+}
 export function flatModel(container) {
   const reading = container.id === 'mrBody' && !container.classList.contains('reader-editing');
   // Script Reader, not editing: a paragraph's text is in .ptxt, or (sentence citations) in its .sent spans and the spaces between them.
@@ -309,6 +332,7 @@ export function saveOwn() {
   });
 }
 export function renderPractice() {
+  initPracticeCategory();
   const txt = S.texts[S.pickerTab];
   ['mine', 'sample', 'own'].forEach(k => {
     const tab = $('[data-src=' + k + ']'); tab.setAttribute('aria-selected', String(k === S.pickerTab));
@@ -319,6 +343,9 @@ export function renderPractice() {
   // stepper: a real sequence. 1 = choose text (until "Use this script"), 2 = record, 3 = review. Finished steps can be clicked to go back.
   const cur = S.choosing || !txt ? 1 : !au ? 2 : 3, reach = [true, !!txt, !!au];
   $('#pStep1').hidden = cur !== 1; $('#pStep2').hidden = cur === 1; $('#pStep1Go').hidden = cur !== 1;
+  const categorySelect = $('#practiceCategory');
+  categorySelect.value = selectedCategory;
+  categorySelect.disabled = practiceCategoryLocked || !!S.rec;
   // from step 2: script on the left (the page scrolls it), Voice Input + speed pinned on the right
   $('#practiceWork').classList.toggle('split', cur !== 1);
   const own = S.pickerTab === 'own', ready = own ? !!$('#ownText').value.trim() : !!txt;
@@ -796,7 +823,7 @@ export function onAudioFile(e) {
 export function runEval() {
   const txt = S.texts[S.pickerTab];
   if (!txt || !S.audio) return;
-  requireConsent(() => runEvalReal(txt));   // an uploaded file is a recording too
+  requireConsent(() => runEvalReal({ ...txt, category: selectedCategory }));   // an uploaded file is a recording too
 }
 export function cancelEval() {
   const ev = S.evaluation;
@@ -872,9 +899,10 @@ export function runEvalReal(txt) {
   fd.append('audio', blob, fname); fd.append('script', txt.text);   // the server reads the baseline itself
   if (txt.id) fd.append('script_id', txt.id);
   if (txt.short) fd.append('topic', txt.short);
+  if (txt.category) fd.append('category', txt.category);
   // Kept in IndexedDB until the server has scored it, so a reload or a lost connection does not
   // lose the recording (offerPendingRecording asks to send it again).
-  keepRecording('evaluate', { blob, mime: au.mime || '', name: fname, kind: au.kind, dur: au.dur, tab: S.pickerTab, txt: { text: txt.text, id: txt.id || null, title: txt.title || '', short: txt.short || '', topic: txt.topic || null } });
+  keepRecording('evaluate', { blob, mime: au.mime || '', name: fname, kind: au.kind, dur: au.dur, tab: S.pickerTab, txt: { text: txt.text, id: txt.id || null, title: txt.title || '', short: txt.short || '', topic: txt.topic || null, category: txt.category || '' } });
   const ctrl = new AbortController(), ev = S.evaluation = { timers: [], counter: 0, ctrl, jobId: null, shown: 0, target: 0, waiting: null, stage: '', sttStarted: null, background: false, result: null };
   const active = () => S.evaluation === ev;
   const end = () => { stopEvalTimers(ev); if (active()) S.evaluation = null; closeModal('evaluatingOverlay', false); };
@@ -988,7 +1016,7 @@ export function finishEvalReal(j, txt, background) {
     if (j.saved) S.sessions.push(ses);   // D-06: only saved sessions are in History (they come back after F5)
   }
   dropRecording('evaluate');   // the server has the result: nothing left to send
-  document.dispatchEvent(new CustomEvent('psc:evaluation-complete', { detail: { status: m.sc.status, overall: m.sc.overall, session_id: ses.id } }));
+  document.dispatchEvent(new CustomEvent('psc:evaluation-complete', { detail: { status: m.sc.status, overall: m.sc.overall, session_id: ses.id, saved: !!j.saved } }));
   S.audio = null;
   const open = () => { S.currentSession = ses; go('report'); };
   const note = () => { if (m.sc.status === 'ok') toast(T(j.saved ? 'eval.saved' : 'eval.notSaved'), !j.saved); };

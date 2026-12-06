@@ -102,6 +102,7 @@ def _post(
     captured: dict | None = None,
     *,
     save_handler=None,
+    category: str | None = None,
 ):
     def fake(audio_path, script, baseline, *, vad_params, on_stage=None, should_cancel=None):
         if captured is not None:
@@ -111,11 +112,14 @@ def _post(
     monkeypatch.setattr(main, "evaluate_session", fake)
     if save_handler is not None:
         monkeypatch.setattr(main, "_save_result_to_history", save_handler)
+    data = {"script": "Hello.", "baseline_profile": raw}
+    if category is not None:
+        data["category"] = category
     return post_and_wait(
         TestClient(main.app),
         "/api/evaluate",
         files={"audio": ("a.wav", b"x", "audio/wav")},
-        data={"script": "Hello.", "baseline_profile": raw},
+        data=data,
     )
 
 
@@ -190,6 +194,26 @@ def test_evaluate_saves_current_baseline_id(monkeypatch, repos):
 
     _post(monkeypatch, "", save_handler=fake_save)
     assert saved["baseline_id"] == repos.baselines.get_current_baseline(USER_A).id
+
+
+def test_evaluate_saves_selected_category(monkeypatch):
+    saved: dict = {}
+
+    def fake_save(**kwargs):
+        saved.update(kwargs)
+        return str(uuid4())
+
+    response = _post(monkeypatch, "", save_handler=fake_save, category="sports")
+
+    assert response.status_code == 200
+    assert saved["category"] == "sports"
+
+
+def test_evaluate_rejects_unknown_category(monkeypatch):
+    response = _post(monkeypatch, "", category="unknown")
+
+    assert response.status_code == 422
+    assert response.json()["error_code"] == "invalid_category"
 
 
 def test_evaluate_returns_saved_session_id(monkeypatch):

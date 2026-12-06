@@ -19,6 +19,14 @@ from pydantic import (
 from src.app.constants import CONSTANTS
 
 SessionStatus = Literal["ok", "insufficient_audio"]
+SessionCategory = Literal[
+    "cinematography",
+    "gender_studies",
+    "information_technology",
+    "learning_experiences",
+    "sports",
+    "wildlife",
+]
 
 
 class StorageError(Exception):
@@ -161,6 +169,7 @@ class NewSession(BaseModel):
     script_id: UUID | None = None
     baseline_id: UUID | None = None
     topic: str | None = None
+    category: SessionCategory | None = None
     accent: str | None = None
     reason: str | None = None
     overall: float | None = None
