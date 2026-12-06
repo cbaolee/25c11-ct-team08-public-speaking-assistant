@@ -8,6 +8,7 @@ from src.app.db.memory import (
     MemoryAccountRepo,
     MemoryAudioStore,
     MemoryBaselineRepo,
+    MemoryIdempotencyRepo,
     MemoryProfileRepo,
     MemoryRateLimitRepo,
     MemoryScheduleRepo,
@@ -20,6 +21,7 @@ from src.app.db.repositories import (
     AccountRepo,
     AudioStore,
     BaselineRepo,
+    IdempotencyRepo,
     ProfileRepo,
     RateLimitRepo,
     ScheduleRepo,
@@ -31,6 +33,7 @@ from src.app.db.supabase_repo import (
     SupabaseAccountRepo,
     SupabaseAudioStore,
     SupabaseBaselineRepo,
+    SupabaseIdempotencyRepo,
     SupabaseProfileRepo,
     SupabaseRateLimitRepo,
     SupabaseScheduleRepo,
@@ -65,6 +68,7 @@ class Repos:
     accounts: AccountRepo
     rate_limits: RateLimitRepo
     schedule: ScheduleRepo  # core only, never sharded (ADR-016)
+    idempotency: IdempotencyRepo  # core only (0015)
 
 
 def build_memory_repos(extra_shards: int = 0) -> Repos:
@@ -88,6 +92,7 @@ def build_memory_repos(extra_shards: int = 0) -> Repos:
         accounts=accounts,
         rate_limits=MemoryRateLimitRepo(core),
         schedule=MemoryScheduleRepo(core),
+        idempotency=MemoryIdempotencyRepo(core),
     )
 
 
@@ -128,6 +133,7 @@ def build_supabase_repos() -> Repos:
         accounts=accounts,
         rate_limits=SupabaseRateLimitRepo(client),
         schedule=SupabaseScheduleRepo(client),
+        idempotency=SupabaseIdempotencyRepo(client),
     )
 
 

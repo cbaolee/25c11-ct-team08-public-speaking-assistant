@@ -4,6 +4,8 @@ import { T } from '../i18n.js';
 import { openBaselineGate } from '../modals/baseline_gate.js';
 import { openConfirmDialog } from '../modals/confirm.js';
 import { go } from '../nav.js';
+import { localCache } from '../local_cache.js';
+import { isNonRetriableEvalError, recoveryTab, recoveryText } from '../practice_recovery.js';
 import { requireConsent, startRecorder } from '../recorder.js';
 import { loadSavedScripts, patchSavedScript, renderSavedLists, saveScriptAs } from '../screens/saved_scripts.js';
 import { CONFIG, RENDER, S } from '../state.js';
@@ -24,10 +26,14 @@ export function togglePause() {
 }
 let checking = false, ownTrack = null, ownObserver = null, mineTrack = null, ownSpellcheck = null;
 export function flatModel(container) {
-  const paragraphs = container.id === 'mrBody' && !container.classList.contains('reader-editing') ? [...container.querySelectorAll('.para .ptxt')] : [...container.children];
+  const reading = container.id === 'mrBody' && !container.classList.contains('reader-editing');
+  // Script Reader, not editing: a paragraph's text is in .ptxt, or (sentence citations) in its .sent spans and the spaces between them.
+  const paragraphs = reading ? [...container.querySelectorAll('.para')].map(p => p.querySelector('.ptxt') || p) : [...container.children];
   const nodes = paragraphs.map(p => {
     const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), list = [];
-    while (walker.nextNode()) list.push(walker.currentNode);
+    while (walker.nextNode()) {
+      if (!reading || !walker.currentNode.parentElement.closest('.cite-pill, p.note')) list.push(walker.currentNode);
+    }
     return list;
   });
   const core = window.ScriptCheck.flatParts(nodes.map(list => list.map(node => node.data)));
@@ -181,7 +187,7 @@ function applyCheck(action, body, text, onPass) {
       if (mine) jumpMine(window.ScriptCheck.nextIssue(row.items, mineTrack.lastPos, 1));
       else jumpOwn(window.ScriptCheck.nextIssue(row.items, $('#ownText').selectionEnd));
     }, onEdit: () => {
-      if (mine) { if (S.texts.mine.id) startMineEdit(S.texts.mine.id); else container.focus(); }
+      if (mine) { if (S.texts.mine.id) startMineEdit(S.texts.mine.id); else if (practiceSourceLock) container.focus(); else editDraft(); }
       else jumpOwn(ownTrack.items.reduce((first, item) => !first || item.start < first.start ? item : first, null));
     }, onOther: practiceSourceLock ? () => {
       setPracticeSourceLock(null); document.dispatchEvent(new Event('psc:practice-source-released')); $$('[data-src]').forEach(b => { b.disabled = false; }); $('[data-step="1"]').disabled = false;
@@ -226,6 +232,7 @@ export function goStep(i) {
   if (S.rec || i >= 3) return;
   if (i === 1) hideBasicNotice();
   if (i === 2 && S.choosing && S.pickerTab !== 'sample') {
+    if (!applyDraftEdit()) return;
     if (S.pickerTab === 'own' && (!S.texts.own || S.texts.own.text !== $('#ownText').value.trim())) { useScript(); return; }
     const text = S.texts[S.pickerTab]?.text;
     if (!text) return;
@@ -273,6 +280,7 @@ function ownTextOrError() {
 /* Use this script: Mine and Sample already hold their text; Own takes the box as it is now.
    With an unsaved edit on My script, the last saved version is used (after a notice). */
 export function useScript() {
+  if (!applyDraftEdit()) return;
   if (S.pickerTab === 'mine' && mineHasUnsavedEdit()) {
     openConfirmDialog(T('reader.unsavedTitle'), T('reader.unsavedMsg'), T('reader.useLast'), () => { cancelMineEdit(); checkScriptThen(() => goStep(2)); });
     return;
@@ -399,11 +407,13 @@ let shownMine = null;     // script shown on the right last, so a new pick can a
 /* Mine tab, right side: the picked script (saved, or sent from Script Studio without saving), title on top. */
 function paintMinePreview() {
   const mine = S.texts.mine, box = $('#minePreview');
+  // another script took the place of the unsaved one being edited (sent from Script Studio): that edit is dropped
+  if (mineEditId === DRAFT_EDIT && mine !== mineDraft) { mineEditId = null; shownMine = null; clearMarks(); hideBanner(); setMineEditing(false); }
   if (mineEditId) return;                           // the text being edited stays as it is
   const key = mine ? (mine.id || '') + mine.title + mine.text.length : '';
   if (key !== shownMine) { shownMine = key; popIn($('.mine-view')); }
   if (!mine) {
-    box.className = 'reader reader-wide empty'; box.textContent = T((S.savedScripts || []).length ? 'saved.pickOne' : 'saved.empty');
+    box.className = 'reader reader-wide empty'; box.textContent = T(S.savedScripts === null || S.savedScripts.length ? 'saved.pickOne' : 'saved.empty');   // null: the list is still loading
     $('#mineTitle').textContent = '';
     return;
   }
@@ -423,14 +433,36 @@ export function toggleMineList() {
 
 /* ---- Edit in place (pencil on a saved script): the title and the text keep their look, only a caret appears ---- */
 let mineEditId = null;
+/* The unsaved Script Studio text has no id: mineEditId is DRAFT_EDIT while it is edited, mineDraft is that script. */
+const DRAFT_EDIT = 'draft';
+let mineDraft = null;
 /* `after` runs once Cancel / Save have faded out (the saved tick appears then). */
 function setMineEditing(on, after) {
-  const title = $('#mineTitle'), body = $('#minePreview'), tools = $('#mineEditTools');
-  setEditable(title, on); setEditable(body, on);
+  const title = $('#mineTitle'), body = $('#minePreview'), tools = $('#mineEditTools'), draft = mineEditId === DRAFT_EDIT;
+  setEditable(title, on && !draft); setEditable(body, on);
   body.classList.toggle('reader-editing', on);
   clearErr($('#mineEditError'));
   popIn(body, { y: 6, duration: 300 });
+  // an unsaved script only changes in this browser, so its button says Done, not Save (ADR-018 D7)
+  if (on) { const save = $('#mineEditSave'); save.dataset.t = draft ? 'common.done' : 'common.save'; save.textContent = T(save.dataset.t); }
   if (on) { tools.hidden = false; popIn(tools, { y: 4, duration: 220 }); } else popOut(tools, after);
+}
+/* Edit script on a blocked unsaved script: edited in place, the title stays. */
+function editDraft() {
+  if (!mineEditId) {
+    mineDraft = S.texts.mine; mineEditId = DRAFT_EDIT;
+    fillParagraphs($('#minePreview'), mineDraft.text);
+    setMineEditing(true);
+    syncMineTrack();
+  }
+  jumpMine(window.ScriptCheck.nextIssue(mineTrack.items, -1, 1));
+}
+/* Going on with an unsaved script still open: it has no saved version to fall back to, so the edit is applied
+   (as Done does). False when the editor stays open, for example because the text is empty. */
+function applyDraftEdit() {
+  if (S.pickerTab !== 'mine' || mineEditId !== DRAFT_EDIT) return true;
+  saveMineEdit();
+  return !mineEditId;
 }
 export function startMineEdit(id) {
   if (!mineTrack || S.texts.mine?.id !== id) { hideBanner(); clearMarks(); }
@@ -471,7 +503,8 @@ export function saveMineEdit() {
   if (title !== mine.title) patch.title = title;
   if (text !== mine.text.trim()) patch.body = text;
   const id = mineEditId;
-  const finish = () => { mineEditId = null; shownMine = mine.id + mine.title + mine.text.length; paintMinePreview(); if (mineTrack) mineTrack.original = { text: mine.text, findings: [], items: mineTrack.items.map(item => ({ ...item })) }; setMineEditing(false, () => showSavedTick($('#mineSavedTick'))); };
+  const finish = () => { mineEditId = null; shownMine = (mine.id || '') + mine.title + mine.text.length; paintMinePreview(); if (mineTrack) mineTrack.original = { text: mine.text, findings: [], items: mineTrack.items.map(item => ({ ...item })) }; setMineEditing(false, () => showSavedTick($('#mineSavedTick'))); };
+  if (id === DRAFT_EDIT) { if (patch.body) mine.text = patch.body; finish(); return; }   // this browser only: no request
   if (!Object.keys(patch).length) { finish(); return; }
   patchSavedScript(id, patch, err, { onRejected: findings => {
     if (mineEditId !== id || editedText($('#minePreview')) !== text) return false;
@@ -669,6 +702,7 @@ export function followTick(s) {
   f.segs.forEach((g, i) => { if (s >= g.start) idx = i; });
   if (idx !== f.idx) { f.idx = idx; paintFollow(); }
 }
+const FOLLOW_AT = () => (matchMedia('(max-width: 720px)').matches ? 1 / 3 : 1 / 2);   // where the bold sentence is kept on screen
 export function paintFollow() {
   const f = S.follow, sh = $('#sheet');
   if (!f || !sh) return;
@@ -681,7 +715,7 @@ export function paintFollow() {
     // the whole page scrolls so the middle of the bold sentence sits in the middle of the visible
     // area (the screen below the header)
     const hh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hh')) || 64;
-    const mid = hh + (window.innerHeight - hh) / 2;
+    const mid = hh + (window.innerHeight - hh) * FOLLOW_AT();   // phones: a third of the way down, else the middle
     const want = window.scrollY + r.top + r.height / 2 - mid;
     // A text that fits the screen stays as it is (no extra room, no scrolling). A longer one gets just
     // enough room under it, added only when needed, for the last sentences to reach the middle too.
@@ -698,7 +732,7 @@ export function paintFollow() {
     glideScroll(window, Math.min(max, Math.max(0, want)));
   } else {
     const box = sh.getBoundingClientRect();
-    const target = sh.scrollTop + (r.top - box.top) + r.height / 2 - sh.clientHeight / 2;
+    const target = sh.scrollTop + (r.top - box.top) + r.height / 2 - sh.clientHeight * FOLLOW_AT();
     glideScroll(sh, Math.min(sh.scrollHeight - sh.clientHeight, Math.max(0, target)));
   }
 }
@@ -775,6 +809,12 @@ export function cancelEval() {
   closeModal('evaluatingOverlay');
   hideEvalDock(true);
 }
+/* Cancel pressed by the user: the recording is not offered again after a reload. cancelEval() alone keeps it,
+   because it also runs when the page closes or the user leaves Practice. */
+export function userCancelEval() {
+  dropRecording('evaluate');
+  cancelEval();
+}
 /* Drops a running evaluation without a request (log out): the server job ends on its own. */
 export function dropEval() {
   if (S.evaluation) { stopEvalTimers(S.evaluation); S.evaluation.ctrl.abort(); S.evaluation = null; }
@@ -832,21 +872,27 @@ export function runEvalReal(txt) {
   fd.append('audio', blob, fname); fd.append('script', txt.text);   // the server reads the baseline itself
   if (txt.id) fd.append('script_id', txt.id);
   if (txt.short) fd.append('topic', txt.short);
-  const ctrl = new AbortController(), ev = S.evaluation = { timers: [], counter: 0, ctrl, jobId: null, shown: 0, target: 0, stage: '', sttStarted: null, background: false, result: null };
+  // Kept in IndexedDB until the server has scored it, so a reload or a lost connection does not
+  // lose the recording (offerPendingRecording asks to send it again).
+  keepRecording('evaluate', { blob, mime: au.mime || '', name: fname, kind: au.kind, dur: au.dur, tab: S.pickerTab, txt: { text: txt.text, id: txt.id || null, title: txt.title || '', short: txt.short || '', topic: txt.topic || null } });
+  const ctrl = new AbortController(), ev = S.evaluation = { timers: [], counter: 0, ctrl, jobId: null, shown: 0, target: 0, waiting: null, stage: '', sttStarted: null, background: false, result: null };
   const active = () => S.evaluation === ev;
   const end = () => { stopEvalTimers(ev); if (active()) S.evaluation = null; closeModal('evaluatingOverlay', false); };
   const fail = j => {
     end(); hideEvalDock(true);
+    if (j && isNonRetriableEvalError(j.error_code)) dropRecording('evaluate');   // not offered again after a reload
     if (j && j.error_code === 'consent_required') return;   // api() already opened the Consent Modal
     if (j && j.error_code === 'baseline_required') { S.baseline = null; toast(T('eval.errBaselineRequired'), true); openBaselineGate(); return; }
     showEvalError(j && j.error_code && EVAL_ERR[j.error_code] ? T('eval.' + EVAL_ERR[j.error_code]) : ((j && j.message) || T('eval.errServer')));
   };
   const paintPercent = () => {
-    const label = T('eval.percentLabel', { n: ev.shown });
+    // While the job waits in the server's line, the line position replaces the percent.
+    const label = ev.waiting ? T('eval.waiting', { n: ev.waiting }) : T('eval.percentLabel', { n: ev.shown });
     $('#evPercent').textContent = label;
-    $('#evDockPercent').textContent = ev.shown + '%';
+    $('#evDockPercent').textContent = ev.waiting ? label : ev.shown + '%';
+    $('#evDock').classList.toggle('is-waiting', !!ev.waiting);
     $$('#evBar, #evDockBar').forEach(bar => { bar.setAttribute('aria-valuenow', ev.shown); $('.ev-fill', bar).style.width = ev.shown + '%'; });
-    const bucket = Math.floor(ev.shown / CONFIG.EVAL_JOB.announcePct);
+    const bucket = ev.waiting ? 'w' + ev.waiting : Math.floor(ev.shown / CONFIG.EVAL_JOB.announcePct);
     if (bucket !== ev.liveBucket || ev.stage !== ev.liveStage) {
       $('#evLive').textContent = [ev.stage ? T('eval.stages.' + ev.stage) : '', label].filter(Boolean).join(' - ');
       ev.liveBucket = bucket; ev.liveStage = ev.stage;
@@ -895,7 +941,18 @@ export function runEvalReal(txt) {
     if (ev.jobId) api('/api/evaluate/' + encodeURIComponent(ev.jobId), { method: 'DELETE' }).catch(() => {});
     ctrl.abort(); fail({ message: T('eval.errTimeout') });
   };
-  ev.timers.push(setTimeout(timeout, CONFIG.EVAL_JOB.maxWaitS * 1000));
+  // maxWaitS counts the upload and the run, not the time spent waiting in the server's line:
+  // the timer stops while the job waits and starts again in full when it begins to run.
+  let timeoutTimer = 0;
+  const armTimeout = () => { clearTimeout(timeoutTimer); timeoutTimer = setTimeout(timeout, CONFIG.EVAL_JOB.maxWaitS * 1000); ev.timers.push(timeoutTimer); };
+  const setWaiting = position => {
+    const was = ev.waiting;
+    ev.waiting = position || null;
+    if (ev.waiting && !was) clearTimeout(timeoutTimer);
+    else if (!ev.waiting && was) armTimeout();
+    if (ev.waiting !== was) paintPercent();
+  };
+  armTimeout();
   ev.timers.push(setTimeout(goBackground, CONFIG.EVALUATE_BACKGROUND_AFTER_MS));
   ev.counter = setInterval(tick, CONFIG.EVAL_COUNT_STEP_MS);
   paint({ progress: 0, stages: [] }); paintPercent();
@@ -906,6 +963,7 @@ export function runEvalReal(txt) {
       if (res.status === 401) { end(); hideEvalDock(true); return; }
       if (res.status === 404) { fail(null); return; }
       if (!res.ok || !job) { fail(job); return; }
+      setWaiting(job.status === 'queued' ? job.queue_position : null);
       paint(job);
       if (job.status === 'done') { ev.result = job.result; ev.target = 100; }   // tick() finishes once the count reaches 100
       else if (job.status === 'failed') fail(job);
@@ -929,6 +987,7 @@ export function finishEvalReal(j, txt, background) {
     ses = Object.assign({ id: j.saved && j.session_id ? j.session_id : 'local-' + S.nextId++, audioUrl: URL.createObjectURL(S.audio.blob || S.audio.file), fresh: true, remote: !!j.saved }, base);
     if (j.saved) S.sessions.push(ses);   // D-06: only saved sessions are in History (they come back after F5)
   }
+  dropRecording('evaluate');   // the server has the result: nothing left to send
   document.dispatchEvent(new CustomEvent('psc:evaluation-complete', { detail: { status: m.sc.status, overall: m.sc.overall, session_id: ses.id } }));
   S.audio = null;
   const open = () => { S.currentSession = ses; go('report'); };
@@ -938,6 +997,36 @@ export function finishEvalReal(j, txt, background) {
   openConfirmDialog(T('eval.readyT'), T('eval.readyD', { title: txt.short || '' }), T('eval.readyView'), open, { cancelLabel: T('common.close'), primary: true });
   note();
   if (S.screen === 'home') safeRun(RENDER.home);   // the new session shows in History at once
+}
+/* ---- recordings waiting for an upload (local_cache.recordings) ---- */
+export function keepRecording(kind, data) {
+  if (S.user) localCache.recordings.put(S.user.id, kind, data);
+}
+export function dropRecording(kind) {
+  if (S.user) localCache.recordings.remove(S.user.id, kind);
+}
+/* After log in or a reload: a practice recording that never got its score (the page closed or
+   the connection dropped during the upload) is offered again instead of being lost. */
+export function offerPendingRecording() {
+  if (!S.user || S.evaluation) return Promise.resolve(false);
+  const user = S.user;
+  return localCache.recordings.get(user.id, 'evaluate').then(rec => {
+    if (!rec || S.user !== user || S.evaluation) return false;
+    openConfirmDialog(T('eval.pendingT'), T('eval.pendingD', { title: rec.txt.short || T('history.untitled') }), T('eval.pendingOk'), () => {
+      if (practiceSourceLock) { toast(practiceSourceLock.message); return; }   // a scheduled check-in holds Practice: the record is kept
+      S.audio = rec.kind === 'file' ? { kind: 'file', name: rec.name, dur: rec.dur ?? null, file: rec.blob, mime: rec.mime } : { kind: 'rec', dur: rec.dur, blob: rec.blob, mime: rec.mime };
+      S.choosing = false;
+      // The picked script is restored too: step 3 shows it and Try again (runEval) reads it from S.texts.
+      const tab = recoveryTab(rec);
+      S.pickerTab = tab; S.texts[tab] = recoveryText(rec);
+      if (tab === 'own' && !$('#ownText').value.trim()) $('#ownText').value = rec.txt.text;   // never over text typed since log in
+      // a saved Own script keeps its link at the next Use this script
+      if (tab === 'own' && rec.txt.id && !S.ownSaved) S.ownSaved = { id: rec.txt.id, title: S.texts.own.title, text: rec.txt.text };
+      go('practice');
+      requireConsent(() => runEvalReal(rec.txt));
+    }, { primary: true, cancelLabel: T('eval.pendingDrop'), onCancel: () => dropRecording('evaluate') });
+    return true;
+  });
 }
 /* Runs a screen render and logs its error, so the pop-up that follows or precedes it still works. */
 function safeRun(fn) {

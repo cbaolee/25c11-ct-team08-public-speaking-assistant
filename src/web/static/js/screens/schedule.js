@@ -9,6 +9,7 @@ import { dayKey, parseDay, addDays, expandOccurrences, occurrenceStatus, validat
 import { remainingCount } from '../schedule/schedule_store.js';
 import { ensureRange, invalidate, cacheEpoch, getSchedule as getCachedSchedule } from '../schedule/schedule_data.js';
 import { createEvent, editOccurrence, deleteFromOccurrence as apiDelete, toServerPayload, changedFields } from '../schedule/schedule_api.js';
+import { chooseVersion } from '../sync.js';
 import { monthGrid, formatDurationWords, closesTone, carouselStep, edgeFades, streakLabel, to12h, to24h, MINUTE_STEPS, moveDay, defaultTime, sessionsSummary, resultLink, wrapWheel, clampWheel, wheelWindow, occurrenceStyle, styleVars, sessionTimeLabel, lengthLabel, cardTags, cardScriptLine, chipsThatFit, weekDays, weekForMonthView, monthForWeekView, otherView, weekRangeLabel, wheelStep, reminderLine } from '../schedule/schedule_view.js';
 import { startCheckIn, configureCheckIn } from '../schedule/schedule_checkin.js';
 import { canCheckIn, canEditSchedule, canEditDetails } from '../schedule/schedule_model.js';
@@ -49,10 +50,19 @@ function pruneCache() { if (S.user?.id) { const store = storage(), cache = readA
 export function getSchedule() { return getCachedSchedule(); }
 let lastRequested, loadCounter = 0, todayCounter = 0, todayRequested, todayResolved, loadingUser, loadedUsers = new Set(), todayErrors = new Set();
 const stamp = () => `${S.user?.id}|${cacheEpoch()}`;
+const scheduleErrorKey = code => code === 'rate_limited' ? 'schedule.errRateLimited' : code === 'network' ? 'schedule.errNetwork' : 'schedule.errServer';
 function showScheduleError(code, retry) {
-  $('schErrorText').textContent = T(code === 'rate_limited' ? 'schedule.errRateLimited' : code === 'network' ? 'schedule.errNetwork' : 'schedule.errServer');
+  $('schErrorText').textContent = T(scheduleErrorKey(code));
   $('schError').hidden = false;
   $('schErrorRetry').onclick = () => { $('schError').hidden = true; retry(); };
+}
+function clearModalError() {
+  const el = $('schModalError');
+  if (el) { el.textContent = ''; el.classList.remove('show'); }
+}
+function showModalError(code) {
+  const el = $('schModalError');
+  if (el) { el.textContent = T(scheduleErrorKey(code)); el.classList.add('show'); }
 }
 function visibleRange() {
   const keys = view === 'week' ? weekDays(dayKey(month)) : monthGrid(month.getFullYear(), month.getMonth());
@@ -390,12 +400,25 @@ function showFieldErrors(errors) {
   return fields;
 }
 async function applyServerError(result, retry) {
-  if (result.code === 'validation_failed' && result.fields) { const fields = showFieldErrors(result.fields); if (!fields.some(([key]) => Object.hasOwn(result.fields, key))) showScheduleError('server', retry); return; }
+  const modalOpen = $('schEventModal')?.classList.contains('show');
+  if (result.code === 'validation_failed' && result.fields) {
+    const fields = showFieldErrors(result.fields);
+    if (!fields.some(([key]) => Object.hasOwn(result.fields, key))) {
+      if (modalOpen) showModalError('server'); else showScheduleError('server', retry);
+    }
+    return;
+  }
   if (result.code === 'schedule_locked') { showFieldErrors({ start: 'locked' }); invalidate(); todayRequested = null; await loadVisible(); applyScheduleLock(); return; }
   if (result.code === 'details_locked') { showFieldErrors({ start: 'too_late' }); return; }
   if (result.code === 'schedule_limit') { showFieldErrors({}); $('schStartError').textContent = T('schedule.limitReached'); $('schStartError').classList.add('show'); return; }
+  if (result.code === 'version_conflict') {   // changed in another tab or device while this form was open
+    const choice = await chooseVersion(T('schedule.conflictWhat'));
+    if (choice === 'mine' && editing && result.latest) { editing.event.version = result.latest.version; retry(); return; }
+    toast(T('sync.theirsKept')); closeModal('schEventModal'); invalidate(); todayRequested = null; await loadVisible(); render(); return;
+  }
   if (result.code === 'event_not_found') { toast(T('schedule.eventGone')); closeModal('schEventModal'); invalidate(); todayRequested = null; await loadVisible(); return; }
-  showScheduleError(result.code, retry);
+  if (modalOpen) showModalError(result.code);
+  else showScheduleError(result.code, retry);
 }
 let lockTimer = null;
 function applyScheduleLock() {
@@ -414,6 +437,7 @@ function openEvent(key, occ = null, event = null) {
   const minimum = dayKey(Date.now()), chosen = key && key >= minimum ? key : minimum;
   datePicker.set(chosen, minimum); timePicker.set(defaultTime(Date.now(), chosen));
   untilPicker.set('', chosen); $('schDays').hidden = true;
+  clearModalError();
   ['Start', 'Length', 'Category', 'Script', 'Color', 'Note', 'Repeat', 'Days', 'Until', 'Count'].forEach(k => { $('sch' + k + 'Error').textContent = ''; $('sch' + k + 'Error').classList.remove('show'); });
   ['schDate', 'schTime', 'schLength', 'schNote', 'schRepeat', 'schUntil'].forEach(id => $(id).removeAttribute('aria-invalid'));
   $('schEventTitle').textContent = T(editing ? 'schedule.editEvent' : 'schedule.newEvent');
@@ -486,6 +510,7 @@ function init() {
     if (!editing) return;
     const { occ, event } = editing;
     openConfirmDialog(T(event.recurrence.kind === 'none' ? 'schedule.deleteSingleQuestion' : 'schedule.deleteFollowingQuestion'), '', T('schedule.delete'), async () => {
+      clearModalError();
       if (!canEditDetails(occ, Date.now())) { $('schStartError').textContent = T('schedule.editTooLate'); $('schStartError').classList.add('show'); return; }
       const result = await apiDelete(event.id, occ.day);
       if (!result.ok) { await applyServerError(result, () => $('schDelete').click()); return; }
@@ -572,7 +597,7 @@ function init() {
     if (result.step) shiftPeriod(result.step);
   }, { passive: false });
   $('schForm').onsubmit = async e => {
-    e.preventDefault(); const input = currentInput();
+    e.preventDefault(); clearModalError(); const input = currentInput();
     if (editing && editing.event.recurrence.kind === 'none') input.recurrence = editing.event.recurrence;
     const recurrenceChanged = editing && JSON.stringify(input.recurrence) !== editing.initialRecurrence;
     const result = validateEvent(editing ? { ...input, timezone: editing.event.timezone } : input, Date.now()), errors = result.errors;
@@ -580,13 +605,18 @@ function init() {
     else if (editing && !canEditSchedule(editing.occ, Date.now()) && (input.date !== editing.occ.day || input.time !== editing.event.time || input.all_day !== editing.event.all_day || recurrenceChanged)) errors.start = 'locked';
     const fields = showFieldErrors(errors);
     if (Object.keys(errors).length) { const first = fields.find(([key]) => errors[key]); if (first?.[0] === 'start' && !$('schDate').disabled) $('schDate').focus(); else if (first && ['schRepeat', 'schColor', 'schScript'].includes(first[3])) $(first[3]).querySelector('[aria-checked="true"]').focus(); else if (first?.[3] === 'schDayChecks') $('schDayChecks').querySelector('button').focus(); else if (first?.[3]) $(first[3]).focus(); return; }
-    if (editing && editing.event.recurrence.kind !== 'none') { if (input.date === editing.occ.day) delete input.date; if (!recurrenceChanged) delete input.recurrence; }
+    const isRecurringEdit = editing && editing.event.recurrence.kind !== 'none';
+    if (isRecurringEdit) {
+      if (input.date === editing.occ.day) delete input.date;
+      if (!recurrenceChanged) delete input.recurrence;
+    }
     const wasEditing = !!editing;
     const changes = editing ? changedFields(editing.event, input) : null;
+    if (isRecurringEdit && recurrenceChanged) changes.recurrence = input.recurrence;
     if (editing && !Object.keys(changes).length) { if (openPopover) openPopover(false); closeModal('schEventModal'); return; }
     const submit = $('schForm').querySelector('[type="submit"]'); submit.disabled = true;
     let response;
-    try { response = editing ? await editOccurrence(editing.event.id, editing.occ.day, changes) : await createEvent(toServerPayload(input, Intl.DateTimeFormat().resolvedOptions().timeZone)); }
+    try { response = editing ? await editOccurrence(editing.event.id, editing.occ.day, changes, editing.event.version) : await createEvent(toServerPayload(input, Intl.DateTimeFormat().resolvedOptions().timeZone)); }
     finally { submit.disabled = false; }
     if (!response.ok) { await applyServerError(response, () => $('schForm').requestSubmit()); return; }
     invalidate(); todayRequested = null; if (openPopover) openPopover(false); closeModal('schEventModal'); await loadVisible(); render(); if (S.modal.includes('schDayDrawer')) openDay(selectedDay); toast(T(wasEditing ? 'schedule.updated' : 'schedule.created'));

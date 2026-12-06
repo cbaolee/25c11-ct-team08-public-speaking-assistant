@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import os
@@ -5,12 +6,15 @@ import re
 import shutil
 import tempfile
 import threading
+import tomllib
 from contextlib import asynccontextmanager
 from pathlib import Path
 from time import perf_counter
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
+import anyio
+import anyio.to_thread
 import httpx
 from fastapi import (
     BackgroundTasks,
@@ -18,6 +22,7 @@ from fastapi import (
     FastAPI,
     File,
     Form,
+    Header,
     Query,
     Request,
     Response,
@@ -85,6 +90,7 @@ from src.app.key_pool import KeyPool
 from src.app.rate_limit import SlidingWindowLimiter
 from src.app.routes import auth as auth_routes
 from src.app.routes import baselines, coach, practice
+from src.app.routes import feedback as feedback_routes
 from src.app.routes import profile as profile_routes
 from src.app.routes import schedule as schedule_routes
 from src.app.script_guards import (
@@ -102,6 +108,12 @@ from src.app.script_limits import (
     validate_generate_input,
 )
 from src.app.uploads import BodySizeLimitMiddleware, safe_upload_path, save_upload_limited
+from src.app.write_safety import (
+    IdempotencyMiddleware,
+    IdempotentReplay,
+    check_if_match,
+    idempotent_write,
+)
 from src.audio_processing.contracts import AudioRejected, SttUnavailable, VadParams
 from src.audio_processing.evaluate_jobs import EvaluateJobStore, RateLimited, run_evaluate_job
 from src.audio_processing.pipeline import evaluate_session
@@ -144,6 +156,19 @@ from src.text_processing.script_validation import (
 )
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
+PYPROJECT_FILE = Path(__file__).resolve().parents[2] / "pyproject.toml"
+
+
+def read_app_version(path: Path = PYPROJECT_FILE) -> str:
+    """Version from pyproject.toml, shown in feedback reports; "unknown" if it cannot be read."""
+    try:
+        with path.open("rb") as handle:
+            return str(tomllib.load(handle)["project"]["version"])
+    except (OSError, KeyError, tomllib.TOMLDecodeError):
+        return "unknown"
+
+
+APP_VERSION = read_app_version()
 
 logger = logging.getLogger(__name__)
 
@@ -160,6 +185,17 @@ def _warmup_script_pipeline() -> None:
         logger.debug("Background script pipeline warm-up skipped.", exc_info=True)
 
 
+def set_threadpool_tokens(tokens: int) -> None:
+    """Set how many blocking calls AnyIO runs at once in its worker threads.
+
+    Must run inside the event loop (the limiter belongs to the running loop).
+    """
+    if not isinstance(tokens, int) or isinstance(tokens, bool) or tokens < 1:
+        raise RuntimeError("[server] threadpool_tokens must be a positive integer")
+    anyio.to_thread.current_default_thread_limiter().total_tokens = tokens
+    logger.info("Threadpool limit set to %d", tokens)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     """Refuse to start when a required key is missing (fail at startup, not mid-demo)."""
@@ -168,6 +204,7 @@ async def lifespan(_: FastAPI):
         logger.critical("Missing required settings in .env: %s", ", ".join(missing))
         raise RuntimeError("Missing required settings in .env: " + ", ".join(missing))
     validate_list_limits(max_list_page_size, max_saved_scripts)
+    set_threadpool_tokens(CONSTANTS["server"]["threadpool_tokens"])
     if not os.getenv("PYTEST_CURRENT_TEST"):
         threading.Thread(target=_warmup_script_pipeline, daemon=True).start()
     yield
@@ -175,6 +212,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 app.add_middleware(BodySizeLimitMiddleware, max_bytes=max_request_bytes)
+app.add_middleware(IdempotencyMiddleware)
 
 # Only the app's own scripts run. Styles allow 'unsafe-inline' for the style="" attributes in
 # index.html. Audio and pictures come from signed Supabase Storage URLs (core and shards).
@@ -220,6 +258,7 @@ class RevalidatedStaticFiles(StaticFiles):
 app.mount("/static", RevalidatedStaticFiles(directory=WEB_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=WEB_DIR / "templates")
 app.include_router(auth_routes.router)
+app.include_router(feedback_routes.router)
 app.include_router(profile_routes.router)
 app.include_router(schedule_routes.router)
 app.include_router(schedule_routes.cron_router)
@@ -364,6 +403,13 @@ async def web_config() -> dict[str, Any]:
         },
         "coach": {"max_focus_items": CONSTANTS["coach"]["max_focus_items"]},
         "retention": {"insufficient_days": CONSTANTS["retention"]["insufficient_days"]},
+        "feedback": {
+            key: CONSTANTS["feedback"][key]
+            for key in ("message_min_chars", "message_max_chars", "sends_per_hour",
+                        "send_cooldown_s", "send_timeout_ms")
+        },
+        "app_version": APP_VERSION,
+        "app_env": settings.app_env,
     }
 
 
@@ -376,6 +422,12 @@ async def index(request: Request):
 async def audio_rejected_handler(request: Request, exc: AudioRejected):
     """422 `{error_code, message}` when probe or decode refuses the audio file."""
     return JSONResponse(status_code=422, content={"error_code": exc.code, "message": exc.message})
+
+
+@app.exception_handler(IdempotentReplay)
+async def idempotent_replay_handler(_: Request, exc: IdempotentReplay):
+    """Answer a repeated write (or a bad key) without running the route again."""
+    return exc.response
 
 
 @app.exception_handler(RecordingConsentRequiredError)
@@ -585,54 +637,128 @@ async def get_session(
     user: Annotated[CurrentUser, Depends(get_current_user)],
     repos: Annotated[Repos, Depends(get_repos)],
 ):
-    """Return the full session payload or a compact summary for older sessions."""
-    try:
-        row = await run_in_threadpool(repos.sessions.get_session, user.id, session_id)
-    except StorageError:
-        logger.exception("Could not load session %s", session_id)
+    """Return the full session payload or a compact summary for older sessions.
+
+    The row, the series file and the signed audio URL are fetched at the same time: the file paths
+    are always built from the user id and the session id, so they are known before the row arrives.
+    The two file results are used only when the row exists and stores those same paths; otherwise
+    they are dropped (a compact session has no files, so its two file calls simply fail).
+    """
+    series_path = build_object_path(user.id, session_id, ".series.json")
+    audio_path = build_object_path(user.id, session_id, ".webm")
+    row_result, series_result, audio_result = await asyncio.gather(
+        run_in_threadpool(repos.sessions.get_session, user.id, session_id),
+        run_in_threadpool(repos.files.download_file, user.id, settings.series_bucket, series_path),
+        run_in_threadpool(
+            repos.files.create_signed_url,
+            user.id,
+            settings.audio_bucket,
+            audio_path,
+            settings.signed_url_ttl_s,
+        ),
+        return_exceptions=True,
+    )
+    if isinstance(row_result, StorageError):
+        logger.error("Could not load session %s", session_id, exc_info=row_result)
         return JSONResponse(
             status_code=503,
             content={"error": "session_storage_unavailable"},
         )
+    if isinstance(row_result, BaseException):
+        raise row_result
+    row = row_result
     if row is None:
         return JSONResponse(status_code=404, content={"error": "session_not_found"})
 
     data = row.model_dump(mode="json", exclude={"user_id", "audio_path", "series_path"})
 
     if not row.is_compact and row.series_path:
-        try:
-            series_json = json.loads(
-                (
-                    await run_in_threadpool(
-                        repos.files.download_file,
-                        user.id,
-                        settings.series_bucket,
-                        row.series_path,
-                    )
-                ).decode("utf-8")
+        if row.series_path != series_path:   # stored under another path: fetch that one instead
+            series_result = await _run_or_error(
+                repos.files.download_file, user.id, settings.series_bucket, row.series_path
             )
+        try:
+            if isinstance(series_result, BaseException):
+                raise series_result
+            series_json = json.loads(series_result.decode("utf-8"))
             data["result"] = merge_series(row.result, series_json)
-        except (StorageError, json.JSONDecodeError):
+        except (StorageError, json.JSONDecodeError) as exc:
             # Files may be gone if a retention run stopped halfway; still return scores.
-            logger.exception("Could not load series JSON for session %s", session_id)
+            logger.error("Could not load series JSON for session %s", session_id, exc_info=exc)
             data["media_available"] = False
     if not row.is_compact and row.audio_path:
-        try:
-            data["audio_url"] = await run_in_threadpool(
+        if row.audio_path != audio_path:
+            audio_result = await _run_or_error(
                 repos.files.create_signed_url,
                 user.id,
                 settings.audio_bucket,
                 row.audio_path,
                 settings.signed_url_ttl_s,
             )
-        except StorageError:
-            logger.exception("Could not create signed URL for session %s", session_id)
+        if isinstance(audio_result, StorageError):
+            logger.error(
+                "Could not create signed URL for session %s", session_id, exc_info=audio_result
+            )
             data["media_available"] = False
+        elif isinstance(audio_result, BaseException):
+            raise audio_result
+        else:
+            data["audio_url"] = audio_result
     data.setdefault("media_available", bool(not row.is_compact and row.audio_path))
     return data
 
 
-@app.delete("/api/sessions/{session_id}")
+@app.get("/api/sessions/{session_id}/audio")
+async def get_session_audio(
+    session_id: UUID,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    repos: Annotated[Repos, Depends(get_repos)],
+):
+    """Return a new short-lived signed URL for a session's recording.
+
+    The browser keeps the report details in its cache, so it only needs a fresh URL when the old
+    one has expired. The session is looked up for the caller only. `Cache-Control: no-store`
+    keeps the URL out of browser and proxy caches.
+    404 `session_audio_not_found`: no such session for this user, or no audio stored for it.
+    503 `session_storage_unavailable`: database or storage could not be reached.
+    """
+    no_store = {"Cache-Control": "no-store"}
+    try:
+        row = await run_in_threadpool(repos.sessions.get_session, user.id, session_id)
+        if row is None or row.is_compact or not row.audio_path:
+            return JSONResponse(
+                status_code=404,
+                content={"error": "session_audio_not_found"},
+                headers=no_store,
+            )
+        url = await run_in_threadpool(
+            repos.files.create_signed_url,
+            user.id,
+            settings.audio_bucket,
+            row.audio_path,
+            settings.signed_url_ttl_s,
+        )
+    except StorageError:
+        logger.exception("Could not create signed URL for session %s", session_id)
+        return JSONResponse(
+            status_code=503,
+            content={"error": "session_storage_unavailable"},
+            headers=no_store,
+        )
+    return JSONResponse(
+        content={"url": url, "expires_in": settings.signed_url_ttl_s}, headers=no_store
+    )
+
+
+async def _run_or_error(func, *args):
+    """Run a blocking call in the thread pool and return its result or the exception it raised."""
+    try:
+        return await run_in_threadpool(func, *args)
+    except Exception as exc:  # noqa: BLE001 - the caller decides which errors it can handle
+        return exc
+
+
+@app.delete("/api/sessions/{session_id}", dependencies=[Depends(idempotent_write)])
 async def delete_session(
     session_id: UUID,
     user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -1922,7 +2048,7 @@ def _script_rejected(
     )
 
 
-@app.post("/api/scripts", status_code=201)
+@app.post("/api/scripts", status_code=201, dependencies=[Depends(idempotent_write)])
 async def create_saved_script_endpoint(
     payload: SaveScriptPayload,
     response: Response,
@@ -2011,12 +2137,13 @@ class EditScriptPayload(BaseModel):
     body: str | None = None
 
 
-@app.patch("/api/scripts/{script_id}")
+@app.patch("/api/scripts/{script_id}", dependencies=[Depends(idempotent_write)])
 async def edit_saved_script_endpoint(
     script_id: UUID,
     payload: EditScriptPayload,
     user: Annotated[CurrentUser, Depends(get_current_user)],
     repos: Annotated[Repos, Depends(get_repos)],
+    if_match: Annotated[str | None, Header(alias="If-Match")] = None,
 ) -> Any:
     """Edit a saved script's title and/or body; new text passes the same checks as a new script."""
     patch = ScriptPatch()
@@ -2036,8 +2163,12 @@ async def edit_saved_script_endpoint(
         checked.append(clean_body)
     try:
         # A missing script (or another user's) answers 404 before any moderation call.
-        if await run_in_threadpool(repos.scripts.get_script, user.id, script_id) is None:
+        current = await run_in_threadpool(repos.scripts.get_script, user.id, script_id)
+        if current is None:
             return _script_not_found()
+        conflict = check_if_match(if_match, current.version, _script_payload(current))
+        if conflict is not None:
+            return conflict
         if patch.content_hash is not None:
             twin = await run_in_threadpool(
                 repos.scripts.find_script_by_hash, user.id, patch.content_hash
@@ -2072,7 +2203,7 @@ async def edit_saved_script_endpoint(
     return _script_payload(row)
 
 
-@app.delete("/api/scripts/{script_id}")
+@app.delete("/api/scripts/{script_id}", dependencies=[Depends(idempotent_write)])
 async def delete_saved_script_endpoint(
     script_id: UUID,
     user: Annotated[CurrentUser, Depends(get_current_user)],

@@ -56,18 +56,29 @@ class EvaluateJob:
 
 
 class EvaluateJobStore:
+    """Jobs of all users. At most `global_limit` jobs run at once on the whole server; the others
+    wait in one first-in, first-out line (status "queued" with a `queue_position`, 1 = next)."""
+
     def __init__(
         self,
         *,
         clock: Callable[[], float] = time.monotonic,
         ttl: float | None = None,
         limit: int | None = None,
+        global_limit: int | None = None,
     ):
+        config = CONSTANTS["evaluate_job"]
         self.clock = clock
-        self.ttl = CONSTANTS["evaluate_job"]["job_ttl_s"] if ttl is None else ttl
-        self.limit = CONSTANTS["evaluate_job"]["max_running_per_user"] if limit is None else limit
+        self.ttl = config["job_ttl_s"] if ttl is None else ttl
+        self.limit = config["max_running_per_user"] if limit is None else limit
+        self.global_limit = config["max_running_global"] if global_limit is None else global_limit
+        if self.global_limit < 1:
+            raise ValueError("max_running_global must be at least 1")
         self._jobs: dict[str, EvaluateJob] = {}
+        self._waiting: list[str] = []   # job ids in arrival order, not running yet
+        self._running = 0
         self._lock = threading.Lock()
+        self._slot_free = threading.Condition(self._lock)
 
     def _cleanup(self) -> None:
         now = self.clock()
@@ -76,6 +87,30 @@ class EvaluateJobStore:
             for k, v in self._jobs.items()
             if v.finished_at is None or now - v.finished_at < self.ttl
         }
+
+    def acquire_slot(self, job: EvaluateJob) -> None:
+        """Block the job's worker until the job is first in line and a slot is free.
+
+        Raises EvaluationCancelled (and leaves the line) when the user cancels while waiting.
+        """
+        with self._slot_free:
+            while not job.cancel_requested and not (
+                self._waiting and self._waiting[0] == job.job_id
+                and self._running < self.global_limit
+            ):
+                self._slot_free.wait()
+            if job.job_id in self._waiting:
+                self._waiting.remove(job.job_id)
+            if job.cancel_requested:
+                self._slot_free.notify_all()   # the next job may now be first in line
+                raise EvaluationCancelled()
+            self._running += 1
+            job.status = "running"
+
+    def release_slot(self) -> None:
+        with self._slot_free:
+            self._running -= 1
+            self._slot_free.notify_all()
 
     def count_active(self, user_id: str) -> int:
         with self._lock:
@@ -97,6 +132,7 @@ class EvaluateJobStore:
                 raise RateLimited()
             job = EvaluateJob(str(uuid4()), user_id, workdir, self.clock())
             self._jobs[job.job_id] = job
+            self._waiting.append(job.job_id)
             return job
 
     def get(self, job_id: str, user_id: str) -> dict | None:
@@ -106,20 +142,22 @@ class EvaluateJobStore:
             return self._snapshot(job) if job and job.user_id == user_id else None
 
     def cancel(self, job_id: str, user_id: str) -> dict | None:
-        with self._lock:
+        with self._slot_free:
             self._cleanup()
             job = self._jobs.get(job_id)
             if job is None or job.user_id != user_id:
                 return None
             if job.status in {"queued", "running"} and job.stage != "save":
                 job.cancel_requested = True
+                self._slot_free.notify_all()   # wakes the worker if the job is still waiting
             return self._snapshot(job)
 
-    @staticmethod
-    def _snapshot(job: EvaluateJob) -> dict:
+    def _snapshot(self, job: EvaluateJob) -> dict:
+        waiting = job.job_id in self._waiting and not job.cancel_requested
         return {
             "job_id": job.job_id,
             "status": job.status,
+            "queue_position": self._queue_position(job) if waiting else None,
             "stage": job.stage,
             "progress": job.progress,
             "stages": [s.copy() for s in job.stages],
@@ -128,11 +166,16 @@ class EvaluateJobStore:
             "message": job.message,
         }
 
-    def mark_running(self, job: EvaluateJob) -> None:
-        with self._lock:
-            if job.cancel_requested:
-                raise EvaluationCancelled()
-            job.status = "running"
+    def _queue_position(self, job: EvaluateJob) -> int:
+        """1 = this job runs next. Cancelled jobs still in the list are not counted."""
+        ahead = 0
+        for job_id in self._waiting:
+            if job_id == job.job_id:
+                return ahead + 1
+            other = self._jobs.get(job_id)
+            if other is not None and not other.cancel_requested:
+                ahead += 1
+        return ahead + 1
 
     def cancelled(self, job: EvaluateJob) -> bool:
         with self._lock:
@@ -203,9 +246,14 @@ class EvaluateJobStore:
 def run_evaluate_job(
     store: EvaluateJobStore, job: EvaluateJob, evaluate: Callable, save: Callable
 ) -> None:
-    """Run a job synchronously in a background worker and always remove its upload."""
+    """Run a job synchronously in a background worker and always remove its upload.
+
+    The worker first waits for a server-wide slot (see EvaluateJobStore.acquire_slot).
+    """
+    has_slot = False
     try:
-        store.mark_running(job)
+        store.acquire_slot(job)
+        has_slot = True
         result = evaluate(
             on_stage=lambda key: store.start(job, key), should_cancel=lambda: store.cancelled(job)
         )
@@ -233,4 +281,6 @@ def run_evaluate_job(
             message="Evaluation failed. Please try again.",
         )
     finally:
+        if has_slot:
+            store.release_slot()
         shutil.rmtree(job.workdir, ignore_errors=True)

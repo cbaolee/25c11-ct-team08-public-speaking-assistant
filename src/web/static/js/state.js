@@ -5,10 +5,13 @@ export const CONFIG = {
   PART_GOOD_MIN: 85,                   // a part score from here counts as good (Overview, key numbers, coach note)
   RETENTION: { insufficientDays: 7 }, // fallback mirrors app_constants.toml [retention] insufficient_days and SQL pg_cron
   COACH: { maxFocus: 3 },             // fallback mirrors app_constants.toml [coach] max_focus_items
+  FEEDBACK: { minChars: 1, maxChars: 1000, sendsPerHour: 5, cooldownS: 30, timeoutMs: 15000 }, // fallback mirrors app_constants.toml [feedback]
+  APP: { version: 'unknown', env: 'dev' }, // pyproject.toml version and APP_ENV, sent with feedback reports
   RETRY: { minRatio: 0.30, wordMax: 6, sentenceMax: 30, clipPad: 0.15 }, // fallback mirrors app_constants.toml [retry]
   OWN_MAX_WORDS: 1500,                 // max words in "write my own text"
   BASELINE_MIN_SECONDS: 10,            // shortest baseline accepted (the backend also rejects audio with too little speech)
-  MAX_AUDIO_SECONDS: 1920,              // practice recording stops itself here (server: [audio] max_audio_seconds)
+  MAX_PARALLEL_WRITES: 4,               // writes sent at once; more wait in write_queue.js ([web] max_parallel_writes)
+  MAX_AUDIO_SECONDS: 1920,             // practice recording stops itself here (server: [audio] max_audio_seconds)
   BASELINE_SECONDS: 30,                // length of the baseline recording (lower it for quick demos)
   SPEAKING_WPM_FOR_ESTIMATE: 145,      // midpoint of the 130-160 target, only used for "about 0:25" hints
   FOLLOW_LEAD_S: 1.0,                  // seconds before the highlight reaches the first sentence while recording
@@ -54,7 +57,7 @@ export const CONFIG = {
 export const S = {
   view: 'landing', screen: 'home', from: 'home', authMode: 'in',
   scrollPos: {}, scrollKey: null,   // where each screen was last scrolled to (nav.js go)
-  user: null, profile: null, consent: false, baseline: null, avatar: null,
+  user: null, profile: null, consent: false, baseline: null, baselineLoaded: false, avatar: null,
   texts: { mine: null, sample: null, own: null }, pickerTab: 'mine', sampleN: 0,
   chatFile: null, chatBusy: false,
   chatHistory: [],
@@ -63,7 +66,7 @@ export const S = {
   sessions: [], currentSession: null, nextId: 1,
   play: { t: 0, on: false, iv: null },
   evaluation: null, modal: [], confirmCb: null, afterConsent: null, pmFirst: false,
-  signupDraft: null, choosing: true, followWpm: 145, baselineGate: null, grec: null, follow: null, auth: null
+  signupDraft: null, choosing: true, followWpm: 145, baselineGate: null, grec: null, bpending: null, follow: null, auth: null
 };
 /* Screen renderers: each screens/*.js module registers RENDER.<screen> when it loads. */
 export const RENDER = {};

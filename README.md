@@ -38,6 +38,9 @@ An AI coach for English learners: turn your own material into a presentation scr
 | **Saved Scripts** | Keep up to 10 named scripts and edit them. |
 | **Schedule** | Plan practice sessions on a month or week calendar, one-off or repeating. Check in when a session opens, get one reminder email before it, and see today's sessions and your weekly streak on Home. |
 | **Account & Profile** | Sign up with email code, reset a forgotten password, set display name, accent, avatar, microphone and reading speed. |
+| **Fast and safe saving** | The app opens on the first screen while the rest loads, and a reload draws Home from your browser at once. Saves, renames and deletes show at once and keep trying in the background, recordings are kept until they reach the server, and an edit made elsewhere is never overwritten without asking. |
+| **Guide** | A walkthrough of every part of the app, one slide carousel per screen, and how each score is counted. |
+| **Report a problem** | Send a message to the team from the end of the Guide or from the flag on any screen or window. |
 
 ## Tech Stack
 
@@ -74,7 +77,7 @@ cp .env.example .env        # then fill in the keys below
 uv run uvicorn src.app.main:app --reload --port 8000
 ```
 
-Open <http://localhost:8000>. Browsers allow the microphone only on `localhost` or HTTPS.
+Open <http://localhost:8000>. Browsers allow the microphone only on `localhost` or HTTPS. To test on a phone, see [architecture.md › Testing on a phone](architecture.md#115-testing-on-a-phone).
 
 ### Minimum `.env`
 
@@ -86,6 +89,8 @@ Open <http://localhost:8000>. Browsers allow the microphone only on `localhost` 
 | `APP_ENV` | `dev` |
 
 Leave `SUPABASE_URL` empty to use in-memory storage (data is lost on restart; the email code is printed in the server log). Every other variable, the Supabase setup and the email setup are in [architecture.md › Configuration](architecture.md#10-configuration) and [› Operations](architecture.md#11-operations).
+
+Optional, for **Report a problem**: `FEEDBACK_DISCORD_WEBHOOK_URL`, the team channel's Discord webhook (Discord → Server Settings → Integrations → Webhooks → New Webhook → choose the channel → Copy Webhook URL). The server posts each report there (ADR-022). Left empty in `dev`, reports are not sent; it is required when `APP_ENV` is not `dev`. The URL is a secret.
 
 Never commit `.env`.
 
@@ -117,7 +122,7 @@ Code layout, data model and design decisions: [architecture.md](architecture.md)
 | Document | Content |
 | --- | --- |
 | [Architecture](architecture.md) | Parts, pipelines, data, security, configuration, operations |
-| [Decision records](docs/adr/) | ADR-001 … ADR-018 |
+| [Decision records](docs/adr/) | ADR-001 … ADR-022 (ADR-019 is reserved) |
 | [Technical challenge analysis](docs/challenge_analysis.md) | The three technical challenges and how they are solved |
 | [Naming conventions](docs/conventions/naming_conventions.md) | Code, branch, commit and PR names |
 | [Naming glossary](docs/conventions/naming_glossary.md) | Names of UI parts |

@@ -74,7 +74,8 @@ function open(words, kind, target, clicked, word) {
         try {
           const response = await readJson(await api('/api/practice/retry', { method: 'POST', body: fd, signal: request.signal }));
           if (token !== generation) return;
-          if (!response.ok || !response.j) { setResult(T(response.status === 429 ? 'wc.errRate' : response.status === 503 ? 'wc.errStt' : 'wc.errNet'), 'bad'); }
+          if (response.status === 403 && response.j?.error_code === 'consent_required') return;   // api() opens the Consent Modal
+          if (!response.ok || !response.j) { setResult((response.status === 422 && response.j?.message) || T(response.status === 429 ? 'wc.errRate' : response.status === 503 ? 'wc.errStt' : 'wc.errNet'), 'bad'); }
           else { const j = response.j, key = { correct: 'recognised', close: 'close', not_yet: 'heard', not_heard: 'notHeard' }[j.verdict] || 'notHeard'; setResult(T('wc.' + key, { x: j.heard_text || '', y: j.heard_text || '' }), j.verdict === 'correct' ? 'ok' : j.verdict === 'close' ? 'warn' : 'bad'); if (kind === 'sentence' && j.words) { const wrong = j.words.filter(w => w.status !== 'equal').map(w => w.ref_word).filter(Boolean); if (wrong.length) { result.append(el('div', 'wc-wrong-list', T('wc.stillWrong', { x: wrong.join(', ') }))); place(); } } }
         } catch (e) { if (token === generation) setResult(T('wc.errNet'), 'bad'); } finally { if (token === generation) { request = null; idle(); } }
       } });
@@ -82,7 +83,7 @@ function open(words, kind, target, clicked, word) {
   };
   place(); close.focus({ preventScroll: true });
 }
-export function openWordCoach(i, clicked) { const s = S.currentSession, w = s && s.an.words.find(x => x.i === i); if (!w || !['wrong', 'near', 'missing'].includes(w.status)) return; open([w], 'word', w.raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''), clicked, w); }
+export function openWordCoach(i, clicked) { const s = S.currentSession, w = s && s.an.words.find(x => x.i === i); if (!w || !['wrong', 'near', 'missing'].includes(w.status)) return; const target = w.raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''); if (target) open([w], 'word', target, clicked, w); }   // punctuation only: nothing to practise
 export function openSentenceCoach(si, clicked) { const s = S.currentSession, words = s && s.an.words.filter(w => w.si === si).sort((a, b) => a.i - b.i); if (words && words.length) open(words, 'sentence', words.map(w => w.raw).join(' '), clicked); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && panel() && !panel().hidden && !S.modal.length) { e.preventDefault(); closeWordCoach(); } });
 document.addEventListener('click', e => { const p = panel(); if (p && !p.hidden && !recorder && !p.contains(e.target) && !(anchor && anchor.contains(e.target)) && !e.target.closest('#consentModal')) closeWordCoach(); });

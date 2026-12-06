@@ -1,13 +1,15 @@
 import { api, readJson } from '../api.js';
 import { T } from '../i18n.js';
-import { userName } from '../modals/auth_panel.js';
-import { postBaseline } from '../modals/baseline_gate.js';
+import { localCache } from '../local_cache.js';
+import { applyProfile, userName } from '../modals/auth_panel.js';
+import { pendingBaseline, sendBaseline } from '../modals/baseline_gate.js';
 import { openConfirmDialog } from '../modals/confirm.js';
 import { paintAvatar, renderAccount } from '../nav.js';
 import { practiceLocked } from '../screens/practice.js';
 import { fillTopicSelect } from '../screens/script_studio.js';
 import { requireConsent, startRecorder } from '../recorder.js';
 import { CONFIG, RENDER, S } from '../state.js';
+import { chooseVersion, syncWrite } from '../sync.js';
 import { closeModal, openModal, toast, withBusy } from '../ui.js';
 import { $, esc, fmtDayLong, fmtTime } from '../utils.js';
 
@@ -18,7 +20,6 @@ let draft = null;
 let draftUserId = null;
 let editMode = false;
 let ageError = false;
-let savingProfile = false;
 let profileBound = false;
 
 function savedSnapshot() {
@@ -83,7 +84,7 @@ function paintEditChrome() {
   if (txt && changed.length > 0) {
     txt.textContent = changed.length === 1 ? T('profile.unsavedOne') : T('profile.unsavedMany', { n: changed.length });
   }
-  if (btn) btn.disabled = savingProfile || ageError || changed.length === 0;
+  if (btn) btn.disabled = ageError || changed.length === 0;
 }
 function validateAgeInput(raw) {
   const s = String(raw ?? '').trim();
@@ -209,8 +210,46 @@ function renderProfileRows(focusFirst = false) {
   paintEditChrome();
   if (focusFirst && firstControl) setTimeout(() => { if (document.body.contains(firstControl)) firstControl.focus(); }, 0);
 }
+function showProfile(profile) {
+  S.profile = profile;
+  S.user.name = userName(profile.displayName, S.user.email);
+  renderAccount();
+  fillTopicSelect();
+  if (RENDER[S.screen]) RENDER[S.screen]();
+}
+/* PATCH /api/profile with If-Match; on 409 version_conflict asks which copy to keep. */
+function sendProfile(body, version, user) {
+  return syncWrite({ method: 'PATCH', url: '/api/profile', body, ifMatch: version }).then(async result => {
+    if (!S.user || S.user !== user) return result;
+    if (result.ok && result.json) {
+      if (Number.isInteger(result.json.version) && S.profile) S.profile.version = result.json.version;
+      if (result.json.id === user.id) {
+        await localCache.savePart(user.id, 'profile', result.json);
+      } else {
+        const c = await localCache.readAll(user.id);
+        if (S.user === user && c && c.profile) {
+          await localCache.savePart(user.id, 'profile', {
+            ...c.profile,
+            ...body,
+            version: result.json.version ?? c.profile.version,
+          });
+        }
+      }
+    }
+    if (!result.conflict || !result.latest) return result;
+    return chooseVersion(T('sync.whatProfile')).then(async choice => {
+      if (!S.user || S.user !== user) return result;
+      if (choice === 'mine') return sendProfile(body, result.latest.version, user);
+      applyProfile(result.latest);
+      await localCache.savePart(user.id, 'profile', result.latest);
+      showProfile(S.profile);
+      toast(T('sync.theirsKept'));
+      return result;
+    });
+  });
+}
 export function saveProfileInline() {
-  if (!S.user || !draft || savingProfile || !editMode) return;
+  if (!S.user || !draft || !editMode) return;
   const ageInp = $('#pfInputAge');
   if (ageInp && !validateAgeInput(ageInp.value)) {
     const err = ageInp.parentElement && ageInp.parentElement.querySelector('.pf-inline-err');
@@ -222,25 +261,18 @@ export function saveProfileInline() {
   if (!draft.accent) { toast(T('pm.errAccent'), true); return; }
   const next = { displayName: draft.displayName || null, gender: draft.gender || null, age: draft.age, accent: draft.accent };
   const user = S.user;
-  savingProfile = true;
-  paintEditChrome();
-  withBusy(api('/api/profile', { method: 'PATCH', json: { display_name: next.displayName, gender: next.gender, age: next.age, target_accent: next.accent } }), T('busy.saving'))
-    .then(r => {
-      savingProfile = false;
-      if (S.user !== user) return;
-      if (!r.ok) { paintEditChrome(); if (r.status !== 401) toast(T('pm.saveErr'), true); return; }
-      S.profile = { ...S.profile, ...next };
-      S.user.name = userName(next.displayName, S.user.email);
-      renderAccount();
-      resetProfileDraft();
-      toast(T('pm.saved'));
-      fillTopicSelect();
-      if (RENDER[S.screen]) RENDER[S.screen]();
-    }).catch(() => {
-      savingProfile = false;
-      if (S.user !== user) return;
-      paintEditChrome();
-      toast(T('pm.saveErr'), true);
+  const before = { profile: S.profile, name: S.user.name };
+  resetProfileDraft();
+  showProfile({ ...S.profile, ...next });
+  toast(T('pm.saved'));
+  sendProfile({ display_name: next.displayName, gender: next.gender, age: next.age, target_accent: next.accent }, before.profile && before.profile.version, user)
+    .then(result => {
+      if (result.ok || result.cancelled || result.conflict) return;
+      if (!S.user || S.user !== user) return;
+      S.profile = before.profile;
+      S.user.name = before.name;
+      showProfile(S.profile);
+      if (result.status !== 401) toast(T('pm.saveErr'), true);
     });
 }
 export function setupProfileInline() {
@@ -291,7 +323,10 @@ RENDER.profile = function () {
   }
   closeAvatarMenu();
   paintWhoHeader();
-  $('#pfBaseline').textContent = S.baseline ? T('profile.rowBaselineDone', { date: fmtDayLong(S.baseline.ts) }) : T('profile.none');
+  const baselineCell = $('#pfBaseline');
+  if (!S.baselineLoaded) baselineCell.innerHTML = '<span class="skel skel-inline" aria-hidden="true"></span>';   // still loading in the background
+  else baselineCell.textContent = S.baseline ? T('profile.rowBaselineDone', { date: fmtDayLong(S.baseline.ts) }) : T('profile.none');
+  baselineCell.setAttribute('aria-busy', String(!S.baselineLoaded));
   renderProfileRows();
   renderBaseline();
 };
@@ -306,10 +341,11 @@ export function renderBaseline(sec, msg) {
   const busy = rec || !!S.bbusy;
   $('#baselineRecorder')._lock = busy; $('#baselineRecorderClose').disabled = busy; $('#profileBaselineAgain').disabled = busy;
   if (!S.baseline) resetBaselineAudio();
-  $('#profileBaselineStart').innerHTML = rec ? '<span class="rec-dot" aria-hidden="true"></span>' + esc(T('profile.stop')) : esc(T('profile.start'));
+  $('#profileBaselineStart').innerHTML = rec ? '<span class="rec-dot" aria-hidden="true"></span>' + esc(T('profile.stop')) : esc(T(S.bpending ? 'gate.sendAgain' : 'profile.start'));
   const st = $('#profileBaselineStatus');
   if (rec) { st.className = 'pill'; st.textContent = T('profile.recording'); }
   else if (msg) { st.className = 'pill warn'; st.textContent = msg; }
+  else if (!S.baselineLoaded) { st.className = 'pill'; st.innerHTML = '<span class="skel skel-inline" aria-hidden="true"></span>'; }
   else if (S.baseline) { st.className = 'pill ok'; st.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span></span>'; $('span', st).textContent = T('profile.saved', { date: fmtDayLong(S.baseline.ts) }); }
   else { st.className = 'pill'; st.textContent = T('profile.none'); }
 }
@@ -351,11 +387,15 @@ export function openBaselineRecorder() {
     resetBaselineAudio();
     renderBaseline(0);
     openModal('baselineRecorder', { focus: '#profileBaselineStart' });
+    pendingBaseline().then(rec => {   // a recording that did not get through last time: offer to send it
+      if (rec && !S.brec && !S.bbusy && !S.bpending) { S.bpending = rec; renderBaseline(0, T('gate.notSent')); }
+    });
   });
 }
 export function toggleBaseline() {
   if (S.brec) { S.brec.stop(false); return; }
   if (S.bbusy || practiceLocked()) return;   // no new recording while an evaluation runs in the background
+  if (S.bpending) { const kept = S.bpending; S.bpending = null; sendProfileBaseline(kept, kept.dur || 0); return; }   // Try again: same recording
   {
     resetBaselineAudio();   // stop playback and drop any pending URL before the mic opens
     S.brec = startRecorder({
@@ -364,19 +404,23 @@ export function toggleBaseline() {
         S.brec = null;
         const min = CONFIG.BASELINE_MIN_SECONDS;
         if (sec < min || !rec || !rec.blob) { renderBaseline(0, T('profile.tooShort', { n: min })); return; }
-        const tok = S.bbusy = {}, user = S.user;
-        renderBaseline(0, T('profile.analysing'));
-        postBaseline(rec, r => {
-          if (S.bbusy !== tok || S.user !== user) return;   // logged out meanwhile
-          S.bbusy = null;
-          if (!r.profile) { renderBaseline(0, r.msg); return; }   // nothing saved; an older baseline (if any) stays
-          resetBaselineAudio();   // old signed URL points at the replaced file
-          S.baseline = { ts: Date.now(), profile: r.profile }; renderBaseline(sec); toast(T('profile.toastSaved'));
-          closeModal('baselineRecorder'); if (S.screen === 'profile') RENDER.profile();
-        });
+        sendProfileBaseline(Object.assign({}, rec, { dur: sec }), sec);
       },
       onError: code => { S.brec = null; renderBaseline(0, T('practice.mic' + code.charAt(0).toUpperCase() + code.slice(1))); }
     });
     renderBaseline(0);
   }
+}
+/* Sends a baseline recording; a failure that a retry can fix keeps it, and Start becomes Try again. */
+function sendProfileBaseline(rec, sec) {
+  const tok = S.bbusy = {}, user = S.user;
+  renderBaseline(0, T('profile.analysing'));
+  sendBaseline(rec, r => {
+    if (S.bbusy !== tok || S.user !== user) return;   // logged out meanwhile
+    S.bbusy = null;
+    if (!r.profile) { if (r.retry) S.bpending = rec; renderBaseline(0, r.msg); return; }   // nothing saved; an older baseline (if any) stays
+    resetBaselineAudio();   // old signed URL points at the replaced file
+    S.baseline = { ts: Date.now(), profile: r.profile }; renderBaseline(sec); toast(T('profile.toastSaved'));
+    closeModal('baselineRecorder'); if (S.screen === 'profile') RENDER.profile();
+  });
 }

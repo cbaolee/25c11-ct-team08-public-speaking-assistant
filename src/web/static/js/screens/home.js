@@ -1,5 +1,6 @@
 import { chart } from '../charts.js';
 import { ADR, adviceList, fx, progressDelta, sh } from '../data.js';
+import { heroCta } from '../home_stats.js';
 import { T } from '../i18n.js';
 import { renderTodayPanel } from './schedule.js';
 import { renderHistory } from '../screens/history.js';
@@ -49,8 +50,8 @@ function renderHero(ss) {
   const last = ss[ss.length - 1], weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
   const week = S.sessions.filter(s => s.ts >= weekAgo).length, score = sh(last.sc.overall);
   $('#homeSummary').textContent = T(week === 0 ? 'home.summaryIdle' : week === 1 ? 'home.summaryWeekOne' : 'home.summaryWeek', { n: week, score });
-  const adv = adviceList(last.sc, 1, 101)[0];
-  $('#homeCta').innerHTML = '<button class="btn btn-primary btn-lg" type="button" data-go="practice">' + esc(T('home.ctaFocus', { area: adv.area.toLowerCase() })) + '</button>' + script;
+  const cta = heroCta(adviceList(last.sc, 1, 101)[0]);
+  $('#homeCta').innerHTML = '<button class="btn btn-primary btn-lg" type="button" data-go="practice">' + esc(T(cta.key, cta.vars)) + '</button>' + script;
   $('#homeMoreText').textContent = T('home.more');
 }
 /* Lights off while scrolling down to the progress section: 0 at the top of Home, 1 after

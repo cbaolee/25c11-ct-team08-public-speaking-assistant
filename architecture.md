@@ -73,6 +73,7 @@ src/app/
 ├── script_limits.py          Input checks and anti-spam limits of /api/generate-script (ADR-015)
 ├── script_guards.py          Gibberish and category guards of the script routes (ADR-017)
 ├── uploads.py                Safe upload paths, size-capped saving
+├── write_safety.py           Idempotency-Key and If-Match for the write routes (ADR-020)
 └── db/
     ├── models.py             Pydantic models, UserPreferences, errors, object paths, cursors
     ├── repositories.py       Repository interfaces (typing.Protocol)
@@ -100,7 +101,7 @@ src/text_processing/          Script Pipeline (4)
 └── contracts.py              Request, result and job types
 src/audio_processing/         Evaluate and Baseline Pipeline (5)
 ├── pipeline.py               evaluate_session(), analyze_baseline()
-├── evaluate_jobs.py          Background evaluate jobs, cancel, one job per user
+├── evaluate_jobs.py          Background evaluate jobs, cancel, one per user, server-wide line (ADR-021)
 ├── progress.py               Stage weights to a percent
 ├── probe.py, decode.py       Format and length checks; FFmpeg to 16 kHz mono master WAV
 ├── vad.py                    Silero VAD: speech segments, pauses, pause classes
@@ -115,13 +116,20 @@ src/audio_processing/         Evaluate and Baseline Pipeline (5)
 └── contracts.py              Internal data types
 src/web/
 ├── templates/index.html      Markup only; loads CSS and static/js/main.js
-├── static/css/               base, layout, components, screens, auth_otp, schedule
-├── static/img/               Logo, favicon, background
+├── static/css/               base, layout, components, screens, auth_otp, schedule, guide, mobile (phones, loaded last)
+├── static/img/               Logo, favicon, background, Guide pictures
 └── static/js/                ES modules, no bundler
     ├── main.js               Start-up, event binding, loadConfig() (GET /api/config → CONFIG)
+    ├── theme.js              Sets the light theme on <html> before the first paint
+    ├── scrollbar_tint.js     Page scrollbar that takes the colour of what is beside it
     ├── state.js              S (app state), CONFIG (fallback of every [web] key), RENDER
-    ├── api.js                fetch wrapper: Bearer token, refresh after 401
+    ├── api.js                fetch wrapper: Bearer token, refresh after 401, writes through write_queue
+    ├── write_queue.js        At most max_parallel_writes writes in flight
+    ├── local_cache.js        IndexedDB cache per user: Home data, report details, outbox, recordings
+    ├── outbox.js, sync.js    Background writes: idempotency key, retries, If-Match, 409 choice (ADR-020)
     ├── nav.js, top_bar.js    Screen switching, header
+    ├── nav_drawer.js         Phones: the main nav as a drawer opened by the menu button
+    ├── mobile_ui.js          Phones (720px and below): Details Fold, Detail Page, Composer, Mine Fold, Rec Float, Eval Dock, keyboard
     ├── ui.js, utils.js, i18n.js   Shared UI helpers, UI text
     ├── recorder.js, hero_mic.js, mic_device.js   Recording, microphone choice
     ├── charts.js             Report charts
@@ -129,13 +137,17 @@ src/web/
     ├── evaluate_client.js    Result mapping and follow-along maths
     ├── line_numbers.js       Line numbers beside script text
     ├── otp_utils.js, signup_form.js, reset_form.js, script_duplicate.js   Form helpers
+    ├── feedback.js           Feedback reports: buildReport, canSend (per-user limits in localStorage), sendReport
+    ├── feedback_delivery.js  deliverToTeam(payload) stub; delivery: owned by Backend (8.7)
+    ├── guide_snapshots.js    App parts drawn with sample data for the Guide slides
     ├── script_check.js       Script check findings that follow the text while editing
     ├── schedule/             schedule_api, schedule_data (in-memory cache), schedule_model, schedule_store,
     │                         schedule_view, schedule_checkin, schedule_script, schedule_link
     ├── screens/              landing, home, practice, report, history, profile, script_studio,
     │                         script_studio_state, saved_scripts, script_reader, script_check_view, schedule,
-    │                         coach_mode, word_coach
-    └── modals/               auth_panel, reset_panel, baseline_gate, settings_modal, profile_modal, confirm
+    │                         coach_mode, word_coach, guide (Guide TOC, Feature Carousel, Report Flags)
+    └── modals/               auth_panel, reset_panel, baseline_gate, settings_modal, profile_modal, confirm,
+                              feedback_form (Feedback Form in the Guide and in the Report Modal)
 tests/                        pytest: API, pipelines (tests/audio_processing), repositories (tests/db);
                               tests/web: node tests of the browser helpers; tests/fixtures: result JSON
 ```
@@ -149,6 +161,8 @@ tests/                        pytest: API, pipelines (tests/audio_processing), r
 | Repository calls are synchronous; async endpoints run them in `run_in_threadpool` | Network I/O and Pillow never block the event loop |
 | Long work (evaluate, script generation) runs as a job: `202` + `job_id`, then the client polls | Requests stay short; the UI can show progress and cancel |
 | Start-up stops when required settings are missing or `max_list_page_size < max_saved_scripts` | Fail early instead of mid-demo |
+| Write routes accept `Idempotency-Key`; PATCH routes of profile, scripts and Schedule accept `If-Match` (`write_safety.py`) | A retried write never runs twice; an edit never silently overwrites a newer one ([ADR-020](docs/adr/ADR-020.md)) |
+| AnyIO's thread pool has `[server] threadpool_tokens` threads | Long jobs do not keep short requests waiting ([ADR-021](docs/adr/ADR-021.md)) |
 
 ### 3.1 Endpoints
 
@@ -162,9 +176,10 @@ tests/                        pytest: API, pipelines (tests/audio_processing), r
 | `POST /api/baseline` | Analyse a voice sample; on `ok`, store it as the current baseline |
 | `GET /api/baseline`, `GET /api/baseline/audio` | Current baseline (or `null`); signed URL of its recording |
 | `POST /api/evaluate` | Start an evaluate job against the stored baseline |
-| `GET`, `DELETE /api/evaluate/{job_id}` | Job status and result; cancel |
+| `GET`, `DELETE /api/evaluate/{job_id}` | Job status (`queue_position` while it waits in line) and result; cancel |
 | `GET /api/sessions?limit=&cursor=` | Session summaries, newest first, with `next_cursor` |
 | `GET`, `DELETE /api/sessions/{id}` | One session (full result and audio URL, or compact summary); delete files then row |
+| `GET /api/sessions/{id}/audio` | A new signed URL of the session's recording, for a Report shown from the browser cache |
 | `POST /api/sessions/{id}/coach-note` | Coach note for a saved session (5.4) |
 | `POST /api/practice/retry` | Word Coach: score one retried word |
 | `GET /api/topics` | Template topics for Script Studio |
@@ -178,6 +193,8 @@ tests/                        pytest: API, pipelines (tests/audio_processing), r
 | `PATCH`, `DELETE /api/schedule/events/{id}/occurrences/{day}` | Edit or delete one session, or that session and the ones after it |
 | `POST /api/schedule/checkins`, `POST /api/schedule/checkins/{event_id}/{day}/complete` | Check in; mark the session done after a scored practice |
 | `POST /internal/schedule/reminders/run` | Reminder job, called by pg_cron with `X-Cron-Secret` |
+
+Idempotency (`Idempotency-Key`): `POST`, `PATCH`, `DELETE /api/scripts*`, `DELETE /api/sessions/{id}`, `PATCH /api/profile`, `POST /api/schedule/events`, `PATCH`, `DELETE /api/schedule/events/{id}/occurrences/{day}`, `POST /api/schedule/checkins*`. A repeat with the same key gets the stored answer with `Idempotent-Replayed: true`. Answers of 5xx and 429 are not kept, so a retry runs. `If-Match` (a row `version`): `PATCH /api/scripts/{id}`, `PATCH /api/profile`, `PATCH /api/schedule/events/{id}/occurrences/{day}`; saved script summaries and Schedule events carry `version`.
 
 Schedule rules ([ADR-016](docs/adr/ADR-016.md), `src/app/schedule/rules.py`, the same values in `schedule_model.js`): dates and times follow the event's own time zone; a session can be checked in from its start for `checkin_window_h` (6) hours, never past midnight; date, time and repeat lock once the reminder time passes, the other details and Delete lock at the start; at most `max_events_per_user` events; one reminder email `reminder_lead_min` (30) minutes before, 08:00 for an all-day session, unless `email_reminders` is off.
 
@@ -199,6 +216,7 @@ The SQL function `merge_profile_preferences` merges in one `update`, so two clos
 | Status | Body | When |
 | --- | --- | --- |
 | 400 | `{"error": "invalid_cursor"}` | Malformed cursor |
+| 400 | `{"error_code": "invalid_idempotency_key" \| "invalid_if_match"}` | Key not 8–100 of `A-Z a-z 0-9 _ -`; `If-Match` not a version |
 | 401 | `{"detail": "not_authenticated"}` | No valid current user |
 | 401 | `{"error_code": "invalid_refresh_token"}` | `/api/auth/refresh` without a valid cookie; the cookie is cleared |
 | 403 | `{"error_code": "wrong_password"}` | Wrong current password (password change, account deletion) |
@@ -207,9 +225,12 @@ The SQL function `merge_profile_preferences` merges in one `update`, so two clos
 | 403 | `{"error_code": "schedule_locked" \| "details_locked"}` | Schedule edit after the reminder time, or edit/delete after the start |
 | 404 | `{"error_code": "event_not_found"}` | Unknown Schedule event or another user's event |
 | 404 | `{"error": "session_not_found"}` | Unknown session or another user's session |
+| 404 | `{"error": "session_audio_not_found"}` | No recording for this session (compact, or another user's) |
 | 409 | `{"error_code": "baseline_required"}` | Evaluate without a baseline |
 | 409 | `{"error_code": "script_limit_reached", "limit", "count"}` | New saved script at the cap |
 | 409 | `{"error_code": "script_duplicate_body" \| "script_duplicate_title", "duplicate_id", "duplicate_title"}` | Same text or title as a saved script |
+| 409 | `{"error_code": "version_conflict", "latest"}` | `If-Match` is older than the stored row; `latest` is the row as stored, nothing changed |
+| 409 | `{"error_code": "request_in_progress"}` + `Retry-After: 1` | The first request with this `Idempotency-Key` is still running |
 | 409 | `{"error_code": "schedule_limit" \| "not_started" \| "window_closed" \| "not_checked_in"}` | Too many events; check-in before the start or after the window; done without a check-in |
 | 413 | `{"error_code": "avatar_too_large"}` | Avatar above `avatar_max_bytes` |
 | 422 | `{"error_code": "consent_required"}` | Sign up without recording consent |
@@ -217,6 +238,7 @@ The SQL function `merge_profile_preferences` merges in one `update`, so two clos
 | 422 | `{"error_code": "avatar_invalid"}` | Not PNG/JPEG/WebP, or a side above `avatar_max_side_px` |
 | 422 | `{"error_code": "gibberish_input" \| "category_mismatch", ...}` | Junk chat input, or material that clearly belongs to another category ([ADR-017](docs/adr/ADR-017.md)) |
 | 422 | `{"error_code": "content_rejected", "findings", ...}` | Moderation refused the request; `findings` point to the blocked sentences |
+| 422 | `{"error_code": "idempotency_key_reused"}` | The `Idempotency-Key` was used for another request (method, path or body) |
 | 422 | Validation error | Bad `preferences` value |
 | 429 | `{"error_code": "rate_limited"}` | Too many codes or tries for one email or user (7.3), or an evaluate job of the caller is already running |
 | 429 | `{"error_code": "rate_limited", "retry_after_s", "reason"}` + `Retry-After` | Script generation limits: `cooldown`, `generate_quota`, `regenerate_quota`, `job_running` (ADR-015) |
@@ -321,7 +343,8 @@ Scores are shown with one decimal, rounded half-up after removing float noise.
 | --- | --- |
 | Practice recording | 1,920 s (32 min); the browser stops itself at `max_audio_seconds` and keeps the take |
 | Upload | 100 MB; a too-large file gets a hint to send MP3 or M4A |
-| Timeouts | `decode_timeout_s` 90, `stt_connect_timeout_s` 30, `stt_read_timeout_s` 120, client wait `max_wait_s` 360 |
+| Jobs at once | `max_running_global` 1 on the server, `max_running_per_user` 1; others wait in line ([ADR-021](docs/adr/ADR-021.md)) |
+| Timeouts | `decode_timeout_s` 90, `stt_connect_timeout_s` 30, `stt_read_timeout_s` 120, client wait `max_wait_s` 360 from the start of the run |
 | Measured (32-min recording, 4,000-word script) | 138 s with Deepgram, 118 s with Gladia, then 29 s Opus encoding before saving |
 
 ## 6. Accounts
@@ -346,7 +369,7 @@ Unconfirmed accounts are deleted 60 minutes after the last code by a pg_cron job
 
 ```mermaid
 flowchart TB
-    Routes["Endpoints"] -->|Depends(get_repos)| Repos["Repos<br/>profiles · baselines · scripts · sessions · files · accounts · rate_limits · schedule"]
+    Routes["Endpoints"] -->|"Depends(get_repos)"| Repos["Repos<br/>profiles · baselines · scripts · sessions · files · accounts · rate_limits · schedule · idempotency"]
     Repos -.implements.-> Proto["Protocols<br/>repositories.py"]
     Factory["get_repos()"] -->|SUPABASE_URL set| Supa["Supabase*Repo<br/>SupabaseAudioStore"]
     Factory -->|no URL, APP_ENV=dev| Mem["Memory*Repo<br/>MemoryAudioStore"]
@@ -384,15 +407,18 @@ erDiagram
 
 | Table | Holds | Rules |
 | --- | --- | --- |
-| `profiles` | One row per user | `id` = `auth.users.id`; delete cascades; `avatar_path`, `preferences` |
+| `profiles` | One row per user | `id` = `auth.users.id`; delete cascades; `avatar_path`, `preferences`, `version` |
 | `baselines` | Voice baseline measures | One row per user, always `is_current` |
-| `scripts` | Saved scripts | `title`, `body`, `content_hash`; cap `max_saved_scripts`; unique `(user_id, lower(title))` and `(user_id, content_hash)` |
+| `scripts` | Saved scripts | `title`, `body`, `content_hash`, `version`; cap `max_saved_scripts`; unique `(user_id, lower(title))` and `(user_id, content_hash)` |
 | `sessions` | Practice results | Score columns, `result` JSON, `script_snapshot`; `is_compact`, `mistakes`; in the user's shard |
 | `accounts` | Shard of each user | Core only; `shard_ref` set on the first session save; service key only |
 | `auth_rate_limits` | Attempt counters | Core only; key = SHA-256 of email or user id; rows older than a day deleted hourly; service key only; also holds the script generation (ADR-015) and Schedule write buckets |
-| `schedule_events` | Practice events and their repeat settings | Core only; local dates and times follow the event's IANA time zone; deleting cascades to check-ins and reminders |
+| `schedule_events` | Practice events and their repeat settings | Core only; local dates and times follow the event's IANA time zone; deleting cascades to check-ins and reminders; `version` |
 | `schedule_checkins` | First check-in of each session | Core only; `session_id` has no foreign key because the session may be in a shard |
 | `schedule_reminders` | Reminder claim of each session | Core only; one row per session prevents a second email; ends as `sent`, `failed` or `skipped` |
+| `idempotency_keys` | First answer of each write key | Core only; primary key `(user_id, key)`; `request_hash` (SHA-256 of method, path, body), `status` `pending` or `done`, `response_status`, `response`; rows older than 24 hours deleted hourly; service key only |
+
+`version` starts at 1 and the trigger `bump_row_version` adds 1 on every update, so the app never sets it ([ADR-020](docs/adr/ADR-020.md)).
 
 ### 7.3 SQL functions
 
@@ -402,6 +428,7 @@ erDiagram
 | `replace_current_baseline` | `0008` | Switches the current baseline, inserts the new one, deletes old rows | One transaction: a failed insert keeps the old baseline |
 | `hit_rate_limit` | `0011` | Adds a hit to `(bucket, key)` in a fixed window, returns whether under the limit | One upsert: parallel requests cannot all slip under |
 | `split_schedule_event` | `0014` (first in `0012`) | Ends a series before a day and starts a new one from it, keeping reminder claims | Editing a session and the ones after it in one transaction |
+| `bump_row_version` (trigger) | `0015` | Adds 1 to `version` on every update of `profiles`, `scripts`, `schedule_events` | A client cannot set a version it did not read |
 
 All are executable by `service_role` only and take `user_id` as a parameter where needed, because the service key bypasses RLS.
 
@@ -474,6 +501,8 @@ sequenceDiagram
 
 - A save error never hides the score ([ADR-002](docs/adr/ADR-002.md)).
 - The **Evaluating Overlay** shows progress. After 5 s the job continues in the background: the user goes Home and the **Eval Dock** shows the bar, the steps and Cancel. New recordings are locked until the job ends. When it is done, a dialog offers the report.
+- While other jobs run, the job waits in the server's line and both show "Waiting · #n in line" ([ADR-021](docs/adr/ADR-021.md)).
+- The recording is kept in IndexedDB until the result arrives. After a reload or a closed page, the app offers **Send again** or **Delete it**.
 
 ### 8.2 Baseline
 
@@ -482,20 +511,86 @@ sequenceDiagram
 3. `replace_current_baseline` swaps rows in one transaction; on failure the new audio is deleted and the old baseline stays.
 4. The old audio is deleted; old sessions keep their result with `baseline_id` null.
 5. `POST /api/evaluate` always reads the baseline from the database.
+6. The recording is kept in IndexedDB until step 1 answers. A network error, time-out or server error keeps it and the main button of the Baseline Gate or the Baseline Recorder becomes **Try again**; a problem with the audio itself drops it.
 
 ### 8.3 History
 
 - `GET /api/sessions/{id}` merges the series back into `result` and adds `audio_url` for full sessions; `media_available` is `false` for compact ones and the Report hides charts that need the series.
-- Delete removes files first, row second.
+- The browser keeps report details in IndexedDB per session; a later open uses them and asks only `GET /api/sessions/{id}/audio` when the signed URL has expired.
+- Delete removes files first, row second. In the browser the session leaves the list at once and comes back with a Toast if the server refuses.
 
 ### 8.4 Saved scripts
 
 - A script reaches `scripts` only through Save; practising sends the text without saving, and it survives as `sessions.script_snapshot`.
 - Deleting a script sets linked `sessions.script_id` to null; reports still open.
+- Rename and delete show at once and go through the outbox; a new script and a new text wait for the server, which checks them first.
 
 ### 8.5 Log in
 
-The **Busy Overlay** covers the password check. A correct password cross-fades into the **App Loader**, which loads profile, history, baseline, saved scripts and fonts; Home is drawn once after all of them. A page reload calls `POST /api/auth/refresh` with the cookie under the App Loader; without a valid cookie the Landing page shows. A reminder link (`/?checkin=<event id>@<day>`) is kept through Log in and the Baseline Gate, then opens that day in Schedule.
+The **Busy Overlay** covers the password check. A correct password cross-fades into the **App Loader**, which waits only for the profile, the first history page and the fonts; the baseline, the saved script list and the later history pages load in the background behind skeletons. A page reload calls `POST /api/auth/refresh` with the cookie under the App Loader; with an IndexedDB cache for that user, Home is drawn from it at once and every part loads again in the background. Without a valid cookie the Landing page shows. The Baseline Gate opens once the baseline has loaded. A reminder link (`/?checkin=<event id>@<day>`) is kept through Log in and the Baseline Gate, then opens that day in Schedule.
+
+### 8.6 Background writes
+
+```mermaid
+sequenceDiagram
+    participant UI as Screen
+    participant O as Outbox (IndexedDB)
+    participant Q as Write queue (4)
+    participant API as Write route
+    UI->>UI: show the change at once
+    UI->>O: write + Idempotency-Key (+ If-Match)
+    O->>Q: send
+    Q->>API: request
+    alt 2xx
+        API-->>O: answer, the write leaves the outbox
+    else network error, 5xx, 429, request_in_progress
+        O->>O: wait 1, 2, 4 ... 30 s, send again with the same key
+    else 409 version_conflict
+        API-->>UI: latest row, Keep mine or Keep the other one
+    else other 4xx
+        API-->>UI: undo the change, Toast
+    end
+```
+
+After a reload the outbox sends what is left. Log out drops unsent writes ([ADR-020](docs/adr/ADR-020.md)).
+
+### 8.7 Report a problem
+
+The Feedback Form (end of the Guide) and the Report Modal (opened by a Report Flag) share `modals/feedback_form.js`. A report goes to `POST /api/feedback`; the server posts it to the team's Discord channel through an Incoming Webhook (ADR-022). Nothing is stored in the database, and the webhook URL (`FEEDBACK_DISCORD_WEBHOOK_URL`) never reaches the browser.
+
+```mermaid
+sequenceDiagram
+    participant F as Feedback Form
+    participant R as feedback.js
+    participant A as POST /api/feedback
+    participant D as Discord webhook
+    F->>R: buildReport(message, screen, where, ticked items)
+    alt empty or too long
+        R-->>F: error under the text box
+    end
+    F->>R: canSend(user_id) (localStorage, quick answer only)
+    alt sends_per_hour or send_cooldown_s reached
+        R-->>F: rate_limited, seconds left
+    end
+    F->>F: lock Send, spinner (no overlay)
+    R->>A: report + Idempotency-Key, send_timeout_ms
+    A->>A: validate (422), limits in auth_rate_limits (429)
+    A->>D: one embed, allowed_mentions none, ?wait=true, delivery_timeout_s
+    alt Discord 2xx
+        A-->>F: 200, Toast, the send time is kept in localStorage
+    else Discord error or timeout
+        A-->>F: 503 / 504, Try again, the text stays
+    end
+```
+
+| Part | Value |
+| --- | --- |
+| Request | `{ message, context: { screen, where?, app_version, lang, ua, sent_at }, session_id?, script_title? }`; `where` is the "Sent with" text, the optional fields only when the user ticked them. No email, audio, token or script text; `email` is refused (422) |
+| Answers | 200 `{ ok: true }` (dev without webhook: `delivered: false`), 422 `validation_failed` with `fields`, 429 `rate_limited` with `retry_after_s`, 503 `feedback_unavailable` / `feedback_unconfigured`, 504 `feedback_timeout` |
+| Limits | Server: `feedback_cooldown` and `feedback_hour` per hashed user, `feedback_global` for the app (`hit_rate_limit`, fail open). Every accepted request counts, even when Discord fails. The client checks the same per-user limits first, counting only sends that worked |
+| Retry | One `Idempotency-Key` per report, kept on Try again while the text and ticks are the same (ADR-020), so Discord gets one message |
+| Discord message | Embed "Bug report": message, Where, Screen, App version, Lang, User agent, Sent at (client), Received at (server), User ref (12 hex of SHA-256 of `user_id`), Session ID and Script title when ticked. User text is escaped for Markdown, links are wrapped in `<…>`; values are cut to Discord's limits |
+| Logs | Status code and Discord `code` only; never the report or the webhook URL (httpx request lines with the webhook are filtered out) |
 
 ## 9. Security and browser state
 
@@ -504,7 +599,7 @@ The **Busy Overlay** covers the password check. A correct password cross-fades i
 | Identity | `get_current_user` verifies the Bearer token; access token only in page memory, refresh token only in the HttpOnly cookie |
 | CSRF | Refresh cookie `SameSite=Strict`, path `/api/auth`; `/refresh` and `/logout` refuse a foreign `Origin`; other routes need the Bearer header |
 | Browser | Content-Security-Policy on HTML (own scripts, Google Fonts, media from `*.supabase.co`, no framing); `nosniff`, `Referrer-Policy: same-origin` |
-| Abuse | Account attempts, script generation and Schedule writes counted per hashed email or user in `auth_rate_limits`; Word Coach retries and script checks limited in memory; one evaluate job and one script job per user; gibberish and category guards before any LLM call |
+| Abuse | Account attempts, script generation, Schedule writes and feedback reports counted per hashed email or user in `auth_rate_limits` (feedback also app-wide, ADR-022); Word Coach retries and script checks limited in memory; one evaluate job and one script job per user; gibberish and category guards before any LLM call |
 | Consent | Sign up requires recording consent; recording routes return 403 while it is off; past reports stay readable |
 | Application | The service key bypasses RLS, so every query filters by `user_id` in code |
 | Database | Owner-only RLS on core tables; `accounts` and shard tables have RLS with no policy; functions for `service_role` only |
@@ -526,9 +621,15 @@ Browser storage:
 | `localStorage` | `psa.chatSession.<user_id>` | Script Studio session state (topic, step) | New chat, log out, account deletion |
 | `localStorage` | `psa.schedule.view.v1.<user_id>` | Month or Week view | Log out, account deletion |
 | `localStorage` | `psa.schedule.ai.v1.<user_id>` | AI script generated at check-in, per session | Session done, window closed, log out, account deletion |
+| `localStorage` | `psa.feedback.sent.<user_id>` | Send times of feedback reports in the last hour | Older than one hour |
+| `localStorage` | `psa.recFloat.v1`, `psa.evDock.v1` | Phones: where Rec Float and the Eval Dock were last dragged (share of the screen) | Never (position only) |
 | `sessionStorage` | `psa.schedule.deeplink` | Reminder link waiting for log in | Once the day opens |
+| IndexedDB `psa-cache` | `<user_id>:profile`, `:sessions`, `:baseline`, `:scripts` | Home data drawn on a reload | Replaced by each load; log out, account deletion |
+| IndexedDB `psa-cache` | `<user_id>:detail:<session_id>` | Report details, audio URL with its expiry | Session deleted; log out, account deletion |
+| IndexedDB `psa-cache` | `<user_id>:outbox:<key>` | Writes not yet answered | Final answer; log out, account deletion |
+| IndexedDB `psa-cache` | `<user_id>:recording:evaluate`, `:recording:baseline` | Recording not yet uploaded (Blob) | Result received, Delete it, log out, account deletion |
 
-Per-user keys keep two accounts on one browser apart; every `localStorage` access is in `try/catch`.
+Per-user keys keep two accounts on one browser apart; every `localStorage` access is in `try/catch`. IndexedDB records carry `CACHE_SCHEMA_VERSION`; without IndexedDB (private mode) the app loads from the network.
 
 ## 10. Configuration
 
@@ -545,6 +646,7 @@ Per-user keys keep two accounts on one browser apart; every `localStorage` acces
 | `SCHEDULE_CRON_SECRET` | empty | Secret of the reminder job; empty answers 503 |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | empty, `587` | App SMTP for reminder emails; port 465 is TLS, any other needs STARTTLS; empty host in dev only logs |
 | `APP_URL` | empty | Origin used in the reminder link; empty sends no link |
+| `FEEDBACK_DISCORD_WEBHOOK_URL` | empty | Discord webhook for Report a problem (ADR-022), secret; must start with `https://discord.com/api/webhooks/`. Empty in dev: reports are logged by length only; empty otherwise answers 503 |
 | `APP_ENV` | `dev` | `dev` allows in-memory repos and accounts |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` | empty | Core project, URL without `/rest/v1/`; empty in dev = memory |
 | `SUPABASE_SHARDS` | empty | JSON object shard URL → service key (7.6) |
@@ -557,7 +659,7 @@ Per-user keys keep two accounts on one browser apart; every `localStorage` acces
 
 Key pool (`key_pool.py`): HTTP 429/402 locks a key for `exhausted_cooldown_s` (600 s); 401/403 skips it until restart; then the next key or provider is tried.
 
-`app_constants.toml` sections: `[storage]`, `[audio]`, `[script]`, `[api_keys]`, `[web]`, `[auth]`, `[schedule]`, `[retry]`, `[coach]`, `[evaluate_job]`, `[retention]`, `[script_validation]`, `[script_limits]`, `[script_guard]`.
+`app_constants.toml` sections: `[storage]`, `[audio]`, `[script]`, `[api_keys]`, `[web]` (includes `max_parallel_writes`), `[server]` (`threadpool_tokens`), `[auth]`, `[schedule]`, `[retry]`, `[coach]`, `[evaluate_job]`, `[retention]`, `[script_validation]`, `[script_limits]`, `[script_guard]`, `[feedback]` (feedback report length and limits; `delivery_timeout_s` and `global_per_minute` stay on the server, the rest also reach the browser).
 
 ## 11. Operations
 
@@ -585,6 +687,7 @@ Core project, in this order:
 | 11 | `0012_schedule.sql` | required | `schedule_events`, `schedule_checkins`, `schedule_reminders`, `split_schedule_event` |
 | 12 | `0013_schedule_reminder_cron.sql` | required, after the reminder endpoint is deployed | pg_cron job that calls the reminder endpoint every five minutes through `pg_net` |
 | 13 | `0014_split_keeps_reminders.sql` | required | `split_schedule_event` keeps reminder claims |
+| 14 | `0015_idempotency_and_versions.sql` | required, before a client that sends `Idempotency-Key` | `idempotency_keys`, hourly cleanup, `version` and its trigger on `profiles`, `scripts`, `schedule_events` |
 
 Shard project, in this order: `migration_shard/0001_sessions.sql` (once), `migration_shard/0002_purge_insufficient_sessions.sql` (required). Then add the shard to `SUPABASE_SHARDS` and restart. Never run core migrations on a shard or the reverse.
 
@@ -608,13 +711,34 @@ The SMTP password stays in the Supabase dashboard only.
 
 Schedule reminder emails do not go through Supabase Auth: the app sends them itself with `SMTP_*` and `APP_URL` (`src/app/schedule/mailer.py`, template `docs/email_templates/practice_reminder.html` and `.txt`).
 
+### 11.4 Feedback webhook
+
+Report a problem posts to a Discord channel (ADR-022):
+
+1. In Discord: Server Settings → Integrations → Webhooks → New Webhook, pick the channel (a test channel first), Copy Webhook URL.
+2. Put it in `.env` as `FEEDBACK_DISCORD_WEBHOOK_URL` and restart the server. Never commit it or paste it in an issue.
+3. Send a report from the Guide and check that the message arrives.
+
+A leaked URL lets anyone post to the channel: delete the webhook in Discord and create a new one.
+
+### 11.5 Testing on a phone
+
+`http://<PC IP>:8000` does not work on a phone (the microphone needs HTTPS or `localhost`, and the refresh cookie is `Secure`), so open the local server through a Cloudflare quick tunnel:
+
+1. Install once: `winget install --id Cloudflare.cloudflared`.
+2. Start the server: `uv run uvicorn src.app.main:app --reload --port 8000`.
+3. In another terminal: `cloudflared tunnel --url http://localhost:8000`.
+4. Open the printed `https://<random>.trycloudflare.com` link on the phone.
+
+Anyone with the link can open the app while the tunnel runs: share it only within the team and stop it (Ctrl+C) after testing.
+
 ## 12. Testing
 
 | Command | Covers |
 | --- | --- |
 | `uv run pytest` | Unit tests with in-memory repos and dependency overrides; no network or keys |
 | `uv run pytest -m integration` | Real Supabase: repositories, SQL functions, buckets, shards |
-| `node --test tests/web/<file>.test.js` | Browser helpers: `evaluate_client`, `evaluate_job`, `otp_utils`, `coach_mode`, `script_duplicate`, `script_check`, `mic_device`, `signup_form`, `reset_form`, `script_studio_state`, and the Schedule modules (`schedule_model`, `schedule_store`, `schedule_view`, `schedule_checkin`, `schedule_script`, `schedule_rules_parity`, `schedule_api`, `schedule_data`, `schedule_link`) |
+| `node --test tests/web/<file>.test.js` | Browser helpers: `evaluate_client`, `evaluate_job`, `otp_utils`, `coach_mode`, `script_duplicate`, `script_check`, `mic_device`, `signup_form`, `reset_form`, `script_studio_state`, and the Schedule modules (`schedule_model`, `schedule_store`, `schedule_view`, `schedule_checkin`, `schedule_script`, `schedule_rules_parity`, `schedule_api`, `schedule_data`, `schedule_link`), and `local_cache`, `write_queue`, `outbox`, `feedback`, `feedback_delivery` |
 | `uv run ruff check .` | Lint and import order |
 
 CI (`.github/workflows/ci.yml`) runs `uv sync --locked`, Ruff, pytest and the node tests on every PR.
@@ -641,3 +765,6 @@ CI (`.github/workflows/ci.yml`) runs `uv sync --locked`, Ruff, pytest and the no
 | [ADR-016](docs/adr/ADR-016.md) | Real Schedule on the core project, server-side check-in and done, one reminder email per session |
 | [ADR-017](docs/adr/ADR-017.md) | Gibberish guard, category guard and Generate at Turn 1 |
 | [ADR-018](docs/adr/ADR-018.md) | Script check on Use this script |
+| [ADR-020](docs/adr/ADR-020.md) | Client cache and write outbox |
+| [ADR-021](docs/adr/ADR-021.md) | Evaluate queue and thread limit |
+| [ADR-022](docs/adr/ADR-022.md) | Report a problem goes to Discord through the server |

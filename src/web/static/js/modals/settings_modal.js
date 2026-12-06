@@ -9,6 +9,7 @@ import { levelAnim } from '../recorder.js';
 import { dropFollowWpm, fitFollowWpm, followLimits, paintFollowWpm } from '../screens/practice.js';
 import { clearChatHistory } from '../screens/script_studio.js';
 import { CONFIG, S } from '../state.js';
+import { syncWrite } from '../sync.js';
 import { openModal, toast, withBusy } from '../ui.js';
 import { $, $$, clearErr, esc, showErr } from '../utils.js';
 
@@ -86,15 +87,18 @@ function saveSpeed() {
   const lo = Number($('#speedMin').value), hi = Number($('#speedMax').value), err = $('#speedErr');
   if (!(lo < hi)) { showErr(err, T('speed.errOrder')); $('#speedMin').focus(); return; }
   clearErr(err);
-  const auto = $('#speedAuto').checked, before = S.wpmRange;
+  const auto = $('#speedAuto').checked, before = { range: S.wpmRange, wpm: S.followWpm, auto: S.autoSpeed };
   S.wpmRange = { min: lo, max: hi };
   const wpm = fitFollowWpm(S.followWpm);
-  S.wpmRange = before;
-  withBusy(api('/api/profile', { method: 'PATCH', json: { preferences: { follow_wpm_min_choose: lo, follow_wpm_max_choose: hi, follow_wpm: wpm, follow_auto_speed: auto } } }), T('busy.saving')).then(r => {
-    if (!r.ok) throw new Error('speed ' + r.status);
-    S.wpmRange = { min: lo, max: hi }; S.followWpm = wpm; S.autoSpeed = auto; paintFollowWpm();
-    toast(T('speed.ok')); showList(true);
-  }).catch(() => showErr(err, T('speed.err')));
+  // Shown at once; sent in the background (preferences are merged key by key on the server, so
+  // no If-Match is needed) and undone if the server refuses.
+  S.followWpm = wpm; S.autoSpeed = auto; paintFollowWpm();
+  toast(T('speed.ok')); showList(true);
+  syncWrite({ method: 'PATCH', url: '/api/profile', body: { preferences: { follow_wpm_min_choose: lo, follow_wpm_max_choose: hi, follow_wpm: wpm, follow_auto_speed: auto } } }).then(result => {
+    if (result.ok || result.cancelled || !S.user) return;
+    S.wpmRange = before.range; S.followWpm = before.wpm; S.autoSpeed = before.auto; paintFollowWpm();   // undo
+    toast(T('speed.err'), true);
+  });
 }
 function resetSpeed() {
   speedOptions($('#speedMin'), CONFIG.FOLLOW_WPM_MIN_CHOOSE); speedOptions($('#speedMax'), CONFIG.FOLLOW_WPM_MAX_CHOOSE);
@@ -103,6 +107,7 @@ function resetSpeed() {
 
 /* ---- Audio: choose the real microphone (mic_device.js, ADR-011); Save keeps it in this browser ---- */
 export let audioTestStop = null;
+let audioTestTimer = 0;
 const micLabels = () => ({ def: T('audio.micDefault'), nth: n => T('audio.micN', { n }) });
 function audioPaneOpen() { return current === 'audio' && $('#settingsModal').classList.contains('show'); }
 /* Fill the list; keep the device picked in the list if it is still there, else the saved one, else the default. */
@@ -131,12 +136,21 @@ export function testMic() {
   if (audioTestStop) return;
   $('#audioTestNote').textContent = T('audio.testing');
   audioTestStop = levelAnim($('#audioLevel'), null, e => {   // mic could not be opened: stop the test and say why (no "working" message)
-    if (audioTestStop) { audioTestStop(); audioTestStop = null; }
+    stopAudioTest();
     const n = e && e.name;
     $('#audioTestNote').textContent = T('practice.mic' + (n === 'NotAllowedError' || n === 'SecurityError' ? 'Denied' : n === 'unsupported' ? 'Unsupported' : 'Nodevice'));
     if (window.MicDevice.isMissingDevice(e)) fillMics(false);   // the picked device was unplugged
-  }, { micId: $('#audioMic').value, onOpen: () => { if (audioPaneOpen()) fillMics(true); } });   // permission given: names can now be shown
-  setTimeout(() => { if (audioTestStop) { audioTestStop(); audioTestStop = null; $('#audioTestNote').textContent = T('audio.testOk'); } }, 1800);
+  }, {
+    micId: $('#audioMic').value,
+    onOpen: () => {
+      if (audioPaneOpen()) fillMics(true);   // permission given: names can now be shown
+      clearTimeout(audioTestTimer);
+      audioTestTimer = setTimeout(() => {
+        audioTestTimer = 0;
+        if (audioTestStop) { stopAudioTest(); $('#audioTestNote').textContent = T('audio.testOk'); }
+      }, 1800);
+    }
+  });
 }
 function saveAudio() {
   stopAudioTest();
@@ -144,10 +158,15 @@ function saveAudio() {
   toast(T('audio.ok')); showList(true);
 }
 /* Stop the microphone test if it is running (also used by the Baseline Gate). */
-export function stopAudioTest() { if (audioTestStop) { audioTestStop(); audioTestStop = null; } }
+export function stopAudioTest() {
+  clearTimeout(audioTestTimer);
+  audioTestTimer = 0;
+  if (audioTestStop) { audioTestStop(); audioTestStop = null; }
+}
 
 /* ---- Change password: needs the current password (re-auth, ADR-011); the session stays ---- */
 const PASS_ERR = { wrong_password: 'pass.errWrong', same_password: 'pass.errSame', rate_limited: 'pass.errRate', weak_password: 'auth.errWeak' };
+const maxPassword = () => (CONFIG.AUTH && CONFIG.AUTH.maxPasswordLength) || (CONFIG.auth && CONFIG.auth.max_password_length) || (window.SignupForm && window.SignupForm.MAX_PASSWORD_LENGTH) || 72;
 function clearPassFields() { ['#mpCurrent', '#mpNew', '#mpNew2'].forEach(id => { $(id).value = ''; }); }
 function fillPassword() {
   $('#mpUser').value = S.user.email || ''; clearPassFields(); clearErr($('#mpErr'));
@@ -175,6 +194,7 @@ function showCodeForm(on) {
 async function sendCode() {
   if (codeBusy || !S.user) return;
   codeBusy = true; $('#mpForgot').disabled = true; $('#mpCodeResend').disabled = true;
+  clearErr($($('#mpWithCode').hidden ? '#mpErr' : '#mpCodeErr'));
   try {
     const { ok, status } = await withBusy(sendResetCode(S.user.email), T('busy.sending'));
     if (!ok && status !== 429) { showErr($($('#mpWithCode').hidden ? '#mpErr' : '#mpCodeErr'), T('auth.errServer')); $('#mpCodeResend').disabled = false; return; }
@@ -184,19 +204,32 @@ async function sendCode() {
     if (!ok) showErr($('#mpCodeErr'), T('auth.errRateLimited'));
     codeSentAt = Date.now(); stopCodeCountdown(); updateCodeCountdown(); codeTimer = setInterval(updateCodeCountdown, 1000);
     $('#mpCode').focus();
-  } catch (_) { showErr($('#mpErr'), T('auth.errServer')); }
+  } catch (_) {
+    const inCode = !$('#mpWithCode').hidden;
+    showErr($(inCode ? '#mpCodeErr' : '#mpErr'), T('auth.errServer'));
+    if (inCode) $('#mpCodeResend').disabled = false;
+  }
   finally { codeBusy = false; $('#mpForgot').disabled = false; }
 }
 async function saveWithCode() {
   if (codeBusy || !S.user) return;
-  const err = $('#mpCodeErr'), email = S.user.email;
+  const err = $('#mpCodeErr'), email = S.user.email, max = maxPassword();
   const form = { code: $('#mpCode').value, password: $('#mpCodeNew').value, password2: $('#mpCodeNew2').value };
-  const problem = window.ResetForm.resetFormError(form, otpLength(), MIN_PASSWORD);
-  if (problem) { showErr(err, T(problem, { n: otpLength() })); $(problem === 'reset.errCode' ? '#mpCode' : '#mpCodeNew').focus(); return; }
+  const problem = window.ResetForm.resetFormError(form, otpLength(), MIN_PASSWORD, max);
+  if (problem) {
+    showErr(err, T(problem, { n: otpLength(), max }));
+    $(problem === 'reset.errCode' ? '#mpCode' : problem === 'pass.errMismatch' ? '#mpCodeNew2' : '#mpCodeNew').focus();
+    return;
+  }
   codeBusy = true; $('#mpCodeSave').disabled = true; clearErr(err);
   try {
-    const { ok, j } = await withBusy(resetPassword(email, form.code, form.password), T('busy.saving'));
-    if (!ok) { const code = j && j.error_code; showErr(err, RESET_ERR[code] ? T(RESET_ERR[code]) : (j && j.message) || T('auth.errServer')); return; }
+    const { ok, status, j } = await withBusy(resetPassword(email, form.code, form.password), T('busy.saving'));
+    if (!ok) {
+      const code = j && j.error_code;
+      const tooLong = window.SignupForm && window.SignupForm.isPasswordTooLongError(status, j);
+      showErr(err, tooLong ? T('auth.errTooLong', { max }) : RESET_ERR[code] ? T(RESET_ERR[code]) : (j && j.message) || T('auth.errServer'));
+      return;
+    }
     showCodeForm(false);
     logout(true);   // the server already ended this session
     openAuth('in');
@@ -208,10 +241,12 @@ async function saveWithCode() {
   finally { codeBusy = false; $('#mpCodeSave').disabled = false; }
 }
 export function savePass() {
-  const cur = $('#mpCurrent').value, a = $('#mpNew').value, b = $('#mpNew2').value, err = $('#mpErr');
+  const cur = $('#mpCurrent').value, a = $('#mpNew').value, b = $('#mpNew2').value, err = $('#mpErr'), max = maxPassword();
   if (!cur || !a || !b) { showErr(err, T('pass.errEmpty')); $(!cur ? '#mpCurrent' : !a ? '#mpNew' : '#mpNew2').focus(); return; }
-  if (a !== b) { showErr(err, T('pass.errMismatch')); $('#mpNew2').focus(); return; }
+  if (cur.length > max) { showErr(err, T('auth.errTooLong', { max })); $('#mpCurrent').focus(); return; }
   if (a.length < MIN_PASSWORD) { showErr(err, T('auth.errWeak')); $('#mpNew').focus(); return; }
+  if (a.length > max) { showErr(err, T('auth.errTooLong', { max })); $('#mpNew').focus(); return; }
+  if (a !== b) { showErr(err, T('pass.errMismatch')); $('#mpNew2').focus(); return; }
   if (a === cur) { showErr(err, T('pass.errSame')); $('#mpNew').focus(); return; }
   $('#passSave').disabled = true;
   withBusy(api('/api/auth/password', { method: 'PUT', json: { current_password: cur, new_password: a } }), T('busy.saving')).then(readJson).then(({ ok, status, j }) => {
@@ -219,7 +254,8 @@ export function savePass() {
     if (status === 401) return;   // session ended: api() already logged out
     if (!ok) {
       const code = j && j.error_code;
-      showErr(err, T(PASS_ERR[code] || 'auth.errServer'));
+      const tooLong = window.SignupForm && window.SignupForm.isPasswordTooLongError(status, j);
+      showErr(err, tooLong ? T('auth.errTooLong', { max }) : T(PASS_ERR[code] || 'auth.errServer'));
       if (code === 'wrong_password') { $('#mpCurrent').value = ''; $('#mpCurrent').focus(); }
       return;
     }
@@ -239,14 +275,16 @@ function fillDelete() {
 }
 function cancelDelete() { $('#delPassword').value = ''; showList(true); }
 function confirmDelete() {
-  const err = $('#delErr'), pw = $('#delPassword').value;
+  const err = $('#delErr'), pw = $('#delPassword').value, max = maxPassword();
   if (!pw) return;
+  if (pw.length > max) { showErr(err, T('auth.errTooLong', { max })); $('#delPassword').focus(); return; }
   $('#delConfirm').disabled = true;
   deleteAccount(pw).then(readJson).then(({ ok, status, j }) => {
     if (status === 401) return;   // session ended: api() already logged out
     if (!ok) {
       const code = j && j.error_code;
-      showErr(err, T(DEL_ERR[code] || 'del.failed'));
+      const tooLong = window.SignupForm && window.SignupForm.isPasswordTooLongError(status, j);
+      showErr(err, tooLong ? T('auth.errTooLong', { max }) : T(DEL_ERR[code] || 'del.failed'));
       if (code === 'wrong_password') { $('#delPassword').value = ''; $('#delPassword').focus(); }
       else $('#delConfirm').disabled = !$('#delPassword').value;
       return;
@@ -283,7 +321,14 @@ export function setupSettings() {
   $('#mpCodeResend').onclick = sendCode;
   $('#mpCodeSave').onclick = saveWithCode;
   $('#mpCodeCancel').onclick = () => showCodeForm(false);
-  $('#mpCode').addEventListener('input', () => { $('#mpCode').value = window.OtpUtils.normalizeOtp($('#mpCode').value, otpLength()); });
+  const mpCode = $('#mpCode');
+  mpCode.addEventListener('input', () => { mpCode.value = window.OtpUtils.normalizeOtp(mpCode.value, otpLength()); mpCode.removeAttribute('aria-invalid'); clearErr($('#mpCodeErr')); });
+  mpCode.addEventListener('paste', e => {
+    e.preventDefault();
+    const start = mpCode.selectionStart ?? mpCode.value.length, end = mpCode.selectionEnd ?? mpCode.value.length;
+    const value = mpCode.value.slice(0, start) + (e.clipboardData ? e.clipboardData.getData('text') : '') + mpCode.value.slice(end);
+    mpCode.value = window.OtpUtils.normalizeOtp(value, otpLength()); mpCode.removeAttribute('aria-invalid'); clearErr($('#mpCodeErr'));
+  });
   $('#pmChk').addEventListener('change', showPermWarning);
   $('#passSave').onclick = savePass;
   $('#speedSave').onclick = saveSpeed;

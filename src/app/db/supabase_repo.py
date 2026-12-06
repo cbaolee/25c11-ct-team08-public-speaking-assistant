@@ -20,6 +20,7 @@ from src.app.db.models import (
     SESSION_METRIC_PATHS,
     BaselineRow,
     ConflictError,
+    IdempotencyRecord,
     NewBaseline,
     NewScheduleEvent,
     NewScript,
@@ -51,7 +52,7 @@ MAX_BEYOND_ROWS = 1000
 STORAGE_LIST_PAGE = 100  # objects per Storage list call (and per remove call)
 MAX_STORAGE_LIST_CALLS = 1000  # guard against a listing that never ends
 
-SCRIPT_SUMMARY_COLUMNS = "id,title,body,created_at"
+SCRIPT_SUMMARY_COLUMNS = "id,title,body,created_at,version"  # version: 0015
 # PostgREST JSON paths ("alias:result->section->key") read the chart numbers inside result
 SESSION_SUMMARY_COLUMNS = ",".join(
     [
@@ -264,6 +265,7 @@ class SupabaseScriptRepo:
                 title=row["title"],
                 word_count=len(row["body"].split()),
                 created_at=row["created_at"],
+                version=row.get("version", 1),
             )
             for row in resp.data
         ]
@@ -460,6 +462,46 @@ SCHEDULE_PAGE = 1000  # PostgREST returns at most this many rows per call by def
 SCHEDULE_REMINDER_COLUMNS = (
     "event_id,occ_day,status,attempted_at,sent_at,schedule_events!inner(user_id)"
 )
+
+
+class SupabaseIdempotencyRepo:
+    """public.idempotency_keys on the core project (db/migration_main/0015)."""
+
+    def __init__(self, client: Client) -> None:
+        self._client = client
+
+    def _table(self):
+        return self._client.table("idempotency_keys")
+
+    def _get(self, user_id: UUID, key: str) -> IdempotencyRecord | None:
+        query = self._table().select("*").eq("user_id", str(user_id)).eq("key", key).limit(1)
+        row = _first(_execute(query).data)
+        return IdempotencyRecord.model_validate(row) if row else None
+
+    def claim(self, user_id: UUID, key: str, request_hash: str) -> IdempotencyRecord | None:
+        row = {"user_id": str(user_id), "key": key, "request_hash": request_hash}
+        try:
+            _execute(self._table().insert(row))
+            return None
+        except ConflictError:
+            # The primary key (user_id, key) makes the insert the lock: only one request wins.
+            existing = self._get(user_id, key)
+            if existing is None:  # purged between the two calls: treat the key as taken
+                raise StorageError("Idempotency key could not be read") from None
+            return existing
+
+    def complete(self, user_id: UUID, key: str, response_status: int, response: Any) -> None:
+        values = {"status": "done", "response_status": response_status, "response": response}
+        _execute(self._table().update(values).eq("user_id", str(user_id)).eq("key", key))
+
+    def release(self, user_id: UUID, key: str) -> None:
+        _execute(
+            self._table()
+            .delete()
+            .eq("user_id", str(user_id))
+            .eq("key", key)
+            .eq("status", "pending")
+        )
 
 
 class SupabaseScheduleRepo:

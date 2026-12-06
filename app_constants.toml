@@ -53,6 +53,8 @@ stt_read_timeout_s = 120
 # The character cap stops a few huge "words".
 max_script_words = 4000
 max_script_chars = 40_000
+# Target speaking pace for multi-section free-topic script generation (words per minute)
+script_target_wpm = 140
 # Uploaded PDF limits: smallest and largest file in bytes (1 KB, 25 MB), most pages
 min_pdf_size_bytes = 1024
 max_pdf_size_bytes = 26_214_400
@@ -131,6 +133,12 @@ suggest_query_max_chunks = 3
 eta_buffer_s = 10
 generate_stage_base_s = 4.0
 generate_stage_per_min_s = 0.8
+# Groq section timeout, overall free-topic job deadline (seconds), and per-section max_tokens cap
+# (includes headroom for reasoning tokens on gpt-oss models so JSON output is never truncated)
+section_timeout_s = 45.0
+generation_job_deadline_s = 120.0
+section_max_tokens_multiplier = 4.5
+section_max_tokens_buffer = 1200
 
 [script.chat_turn_step_durations]
 validating_input = 0.5
@@ -155,6 +163,10 @@ exhausted_cooldown_s = 600
 
 [web]
 # Sent to the browser by GET /api/config. No secrets here.
+# Writes (POST, PUT, PATCH, DELETE) the browser sends at the same time. More wait in line in
+# the browser, and a small notice says how many are waiting. Must equal MAX_PARALLEL_WRITES in
+# state.js. A starting value, not measured.
+max_parallel_writes = 4
 # Range a user may pick from in Settings > Reading speed, in words per minute
 follow_wpm_min = 60
 follow_wpm_max = 240
@@ -260,6 +272,12 @@ retry_backoff_s = 2      # wait before that extra attempt
 max_completion_tokens = 1024  # includes reasoning tokens; Cerebras checks quota against it before running
 reasoning_effort = "low"      # supported by both Cerebras models in use
 
+[server]
+# Worker threads AnyIO gives to blocking calls (run_in_threadpool, sync routes). The default is
+# 40; one Evaluate job holds a thread for minutes, so short requests (log in, Save) could wait
+# behind it. A starting value, not measured.
+threadpool_tokens = 100
+
 [evaluate_job]
 # Measured with a 32-minute recording (two different scripts, 4000-word script) on a dev
 # laptop: Deepgram 138 s (decode 5, VAD 34, STT 54 incl. 24 s Opus encode, align 23,
@@ -267,6 +285,10 @@ reasoning_effort = "low"      # supported by both Cerebras models in use
 # about 170 s plus a Deepgram failure, the coach note and the storage upload.
 job_ttl_s = 900
 max_running_per_user = 1
+# Jobs running at once on the whole server. One job uses most of a CPU core for minutes, so
+# more jobs wait in a first-in, first-out line ("Waiting · #n in line"). max_wait_s on the
+# client counts from when a job starts running, not from when it joins the line.
+max_running_global = 1
 poll_interval_ms = 700
 max_wait_s = 360  # must equal EVAL_JOB.maxWaitS in state.js
 stt_estimate_tau_s = 20  # client-side estimate inside the stt stage (not measured progress)
@@ -286,6 +308,18 @@ save = 5
 
 [retention]
 insufficient_days = 7
+
+[feedback]
+# Reports go from the browser to POST /api/feedback; the server posts them to the team's
+# Discord webhook (ADR-022). Limits are checked by hit_rate_limit and on the client for a quick answer.
+# Provisional values, not measured.
+message_min_chars = 1     # characters, after trimming spaces
+message_max_chars = 1000  # characters
+sends_per_hour = 5        # reports per user per hour (server: hit_rate_limit; client: localStorage)
+send_cooldown_s = 30      # seconds, shortest gap between two reports
+send_timeout_ms = 15000   # milliseconds the client waits for POST /api/feedback before showing Try again
+delivery_timeout_s = 8    # seconds the server waits for Discord; below send_timeout_ms. Provisional
+global_per_minute = 20    # reports per minute for the whole app, to stay under Discord's webhook limit. Provisional
 
 [script_validation]
 # Provisional values, not measured (issue #123, ADR-018). Calibrate in M7.

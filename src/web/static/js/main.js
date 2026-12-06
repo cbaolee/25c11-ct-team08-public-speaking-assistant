@@ -21,11 +21,14 @@ import './screens/practice.js';
 import './screens/schedule.js';
 import './screens/report.js';
 import './screens/profile.js';
+import './screens/guide.js';
+import './scrollbar_tint.js';
 import './modals/profile_modal.js';
 import './modals/settings_modal.js';
 import { api, dropOldStoredTokens, refreshAuth } from './api.js';
 import { T, TOPICS, applyText } from './i18n.js';
-import { onAuthSubmit, openAuth, setAuthMode, showAppLoader, startSession, updateSignupButton } from './modals/auth_panel.js';
+import { localCache } from './local_cache.js';
+import { applyProfile, onAuthSubmit, openAuth, setAuthMode, showAppLoader, startSession, updateSignupButton } from './modals/auth_panel.js';
 import { openResetStep } from './modals/reset_panel.js';
 import { logout, onGateAgree, onGatePause } from './modals/baseline_gate.js';
 import { openConfirmDialog } from './modals/confirm.js';
@@ -34,7 +37,7 @@ import { openSettings, setupSettings } from './modals/settings_modal.js';
 import { go, moveNavPill, moveSegPills, paintAvatar, renderAccount, showView, syncHeader, syncScrollThumb } from './nav.js';
 import { deleteSession, openReport } from './screens/history.js';
 import { kickFollow, setStageAuth, syncHero, syncStage } from './screens/landing.js';
-import { cancelEval, togglePause, onSheetClick, cancelMineEdit, goStep, loadFollowWpm, onAudioFile, onFollowWpm, paintFollowWpm, pickSample, renderPractice, runEval, saveMineEdit, saveOwn, setupMineTitle, toggleMineList, selectPickerTab, toggleEvalDock, toggleRecording, updateOwnCount, useScript } from './screens/practice.js';
+import { cancelEval, dropRecording, togglePause, onSheetClick, cancelMineEdit, goStep, loadFollowWpm, onAudioFile, onFollowWpm, paintFollowWpm, pickSample, renderPractice, runEval, saveMineEdit, saveOwn, setupMineTitle, toggleMineList, selectPickerTab, toggleEvalDock, toggleRecording, updateOwnCount, useScript, userCancelEval } from './screens/practice.js';
 import { closeStudioSavedMenu, confirmScriptName, onSavedListClick, paintNameCount, toggleStudioSavedMenu } from './screens/saved_scripts.js';
 import { closeReader, onMenuClick, reopenLastDraft, saveEdit, setupReaderTitle, setupStudioResizer, toggleEdit, toggleMenu } from './screens/script_reader.js';
 import { closeAvatarMenu, listenBaseline, onBaselineAudioError, openBaselineRecorder, setupProfileInline, toggleBaseline } from './screens/profile.js';
@@ -44,6 +47,8 @@ import { CONFIG, RENDER, S } from './state.js';
 import { initHeroMic } from './hero_mic.js';
 import { watchLineNumbers } from './line_numbers.js';
 import { closeUserMenu, onUserButtonClick, setupUserMenuHover } from './top_bar.js';
+import { setupNavDrawer } from './nav_drawer.js';
+import { setupMobileUi } from './mobile_ui.js';
 import { FOCUSABLE, closeModal, focusHeading, openModal, setupPwEyes, setupSelects, toast, usable, withBusy } from './ui.js';
 import { $, $$, clearErr, esc, showErr } from './utils.js';
 
@@ -53,14 +58,19 @@ export function loadConfig() {
   return fetch('/api/config').then(r => (r.ok ? r.json() : null)).then(c => {
     if (!c) return;
     CONFIG.auth = c.auth ?? CONFIG.auth;
+    CONFIG.AUTH = { maxPasswordLength: c.auth?.max_password_length ?? CONFIG.AUTH?.maxPasswordLength ?? 72 };
     const job = c.evaluate_job || {};
     CONFIG.EVAL_JOB = { pollMs: job.poll_interval_ms ?? CONFIG.EVAL_JOB.pollMs, maxWaitS: job.max_wait_s ?? CONFIG.EVAL_JOB.maxWaitS, weights: job.stage_weights ?? CONFIG.EVAL_JOB.weights, tauS: job.stt_estimate_tau_s ?? CONFIG.EVAL_JOB.tauS, closeDelayMs: job.done_close_delay_ms ?? CONFIG.EVAL_JOB.closeDelayMs, announcePct: job.announce_step_pct ?? CONFIG.EVAL_JOB.announcePct };
     CONFIG.RETENTION = { insufficientDays: (c.retention || {}).insufficient_days ?? CONFIG.RETENTION.insufficientDays };
     CONFIG.COACH = { maxFocus: (c.coach || {}).max_focus_items ?? CONFIG.COACH.maxFocus };
+    const fb = c.feedback || {};
+    CONFIG.FEEDBACK = { minChars: fb.message_min_chars ?? CONFIG.FEEDBACK.minChars, maxChars: fb.message_max_chars ?? CONFIG.FEEDBACK.maxChars, sendsPerHour: fb.sends_per_hour ?? CONFIG.FEEDBACK.sendsPerHour, cooldownS: fb.send_cooldown_s ?? CONFIG.FEEDBACK.cooldownS, timeoutMs: fb.send_timeout_ms ?? CONFIG.FEEDBACK.timeoutMs };
+    CONFIG.APP = { version: c.app_version ?? CONFIG.APP.version, env: c.app_env ?? CONFIG.APP.env };
     const retry = c.retry || {};
     CONFIG.RETRY = { minRatio: retry.sentence_min_error_ratio ?? CONFIG.RETRY.minRatio, wordMax: retry.word_max_seconds ?? CONFIG.RETRY.wordMax, sentenceMax: retry.sentence_max_seconds ?? CONFIG.RETRY.sentenceMax, clipPad: retry.clip_pad_s ?? CONFIG.RETRY.clipPad };
     CONFIG.OWN_MAX_WORDS = c.own_max_words ?? CONFIG.OWN_MAX_WORDS;
     CONFIG.MAX_AUDIO_SECONDS = c.max_audio_seconds ?? CONFIG.MAX_AUDIO_SECONDS;
+    CONFIG.MAX_PARALLEL_WRITES = c.max_parallel_writes ?? CONFIG.MAX_PARALLEL_WRITES;
     CONFIG.BASELINE_SECONDS = c.baseline_seconds ?? CONFIG.BASELINE_SECONDS;
     CONFIG.BASELINE_MIN_SECONDS = c.baseline_min_seconds ?? CONFIG.BASELINE_MIN_SECONDS;
     CONFIG.SPEAKING_WPM_FOR_ESTIMATE = c.speaking_wpm_for_estimate ?? CONFIG.SPEAKING_WPM_FOR_ESTIMATE;
@@ -101,6 +111,28 @@ export function loadConfig() {
     CONFIG.PART_GOOD_MIN = c.part_good_min ?? CONFIG.PART_GOOD_MIN;
   }).catch(() => {});
 }
+export async function syncProfileAfterAvatar(user, j) {
+  if (!S.user || S.user !== user) return;
+  if (Number.isInteger(j?.version) && S.profile) {
+    S.profile.version = j.version;
+    const c = await localCache.readAll(user.id);
+    if (S.user === user && c && c.profile) {
+      await localCache.savePart(user.id, 'profile', { ...c.profile, avatar_url: j.avatar_url ?? null, version: j.version });
+    }
+    return;
+  }
+  try {
+    const res = await api('/api/profile');
+    if (!res.ok || !S.user || S.user !== user) return;
+    const p = await res.json().catch(() => null);
+    if (S.user === user && p && p.id === user.id) {
+      applyProfile(p);
+      await localCache.savePart(user.id, 'profile', p);
+      paintAvatar($('#avTop'));
+      if (S.screen === 'profile' && RENDER.profile) RENDER.profile();
+    }
+  } catch (_) {}
+}
 export function init() {
   applyText();
   document.title = T('app.name');
@@ -120,7 +152,9 @@ export function init() {
     if (d) {
       const id = d.getAttribute('data-del');
       openConfirmDialog(T('history.delT'), T('history.delD'), T('history.delOk'), () => {
-        deleteSession(id).then(() => { RENDER.home(); toast(T('history.deleted')); focusHeading(); }, () => toast(T('history.delErr'), true));
+        // Gone from the screen at once; put back (with a message) only if the server refuses.
+        deleteSession(id).then(ok => { if (!ok) { RENDER.home(); toast(T('history.delErr'), true); } });
+        RENDER.home(); toast(T('history.deleted')); focusHeading();
       });
       return;
     }
@@ -132,7 +166,7 @@ export function init() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       const top = S.modal[S.modal.length - 1];
-      if (top) { e.preventDefault(); if (top === 'evaluatingOverlay') cancelEval(); else if (!$('#' + top)._lock) closeModal(top); return; }
+      if (top) { e.preventDefault(); if (top === 'evaluatingOverlay') userCancelEval(); else if (!$('#' + top)._lock) closeModal(top); return; }
       if (!$('#userMenu').hidden) { closeUserMenu(true); return; }
     }
     if (e.key === 'Tab' && S.modal.length) {
@@ -169,11 +203,14 @@ export function init() {
   setupPwEyes();
   setupSelects();
   setupUserMenuHover();
+  setupNavDrawer();
+  setupMobileUi();
   $('#userBtn').onclick = onUserButtonClick;
   $('#userMenu').addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const a = b.getAttribute('data-act'); closeUserMenu(true);
     if (a === 'profile') go('profile');
+    else if (a === 'guide') go('guide');
     else if (a === 'settings') openSettings();
     else if (a === 'logout') logout();
   });
@@ -229,13 +266,13 @@ export function init() {
   $('#voiceUploadTab').onclick = () => { if (S.rec) return; S.voiceTab = 'up'; renderPractice(); };
   $('#recBtn').onclick = toggleRecording;
   $$('#steps [data-step]').forEach(b => { b.onclick = () => goStep(+b.getAttribute('data-step')); });
-  $('#recClear').onclick = () => openConfirmDialog(T('practice.discardT'), T('practice.discardD'), T('practice.discardOk'), () => { S.audio = null; renderPractice(); $('#recBtn').focus(); });
+  $('#recClear').onclick = () => openConfirmDialog(T('practice.discardT'), T('practice.discardD'), T('practice.discardOk'), () => { S.audio = null; dropRecording('evaluate'); renderPractice(); $('#recBtn').focus(); });
   $('#dropBtn').onclick = () => $('#fileIn').click();
   $('#fileIn').onchange = onAudioFile;
   $('#evalBtn').onclick = runEval;
-  $('#ovCancel').onclick = cancelEval;
+  $('#ovCancel').onclick = userCancelEval;
   $('#evDockHead').onclick = toggleEvalDock;
-  $('#evDockCancel').onclick = cancelEval;
+  $('#evDockCancel').onclick = userCancelEval;
   window.addEventListener('pagehide', () => { if (S.evaluation) cancelEval(); });
   new MutationObserver(() => { if (S.evaluation && !S.evaluation.background && S.screen !== 'practice') cancelEval(); }).observe($('#screenPractice'), { attributes: true, attributeFilter: ['class'] });
   $('#meRetry').onclick = () => { closeModal('errorDialog', false); runEval(); };
@@ -247,28 +284,44 @@ export function init() {
 
   // history (bottom of Home) / profile
   $('#delAll').onclick = () => openConfirmDialog(T('history.delAllT'), T('history.delAllD'), T('history.delAllOk'), () => {
-    const ids = S.sessions.map(x => x.id);   // one DELETE per session, one after another
-    ids.reduce((p, id) => p.then(() => deleteSession(id)), Promise.resolve())
-      .then(() => { RENDER.home(); toast(T('history.deletedAll')); focusHeading(); }, () => { RENDER.home(); toast(T('history.delErr'), true); });
+    // One DELETE per session, sent in the background (at most max_parallel_writes at once).
+    const ids = S.sessions.map(x => x.id);
+    Promise.all(ids.map(deleteSession)).then(results => { if (results.includes(false)) { RENDER.home(); toast(T('history.delErr'), true); } });
+    RENDER.home(); toast(T('history.deletedAll')); focusHeading();
   });
   $('#mcfOk').onclick = () => { const cb = S.confirmCb; S.confirmCb = null; closeModal('confirmDialog'); if (cb) cb(); };
   setupProfileInline();
   $('#avChange').onclick = () => { closeAvatarMenu(); $('#avFile').click(); };
   $('#avFile').onchange = e => {
     const f = e.target.files && e.target.files[0]; e.target.value = '';
-    if (!f) return;
+    const user = S.user;
+    if (!f || !user) return;
     const fd = new FormData(); fd.append('file', f);
-    withBusy(api('/api/profile/avatar', { method: 'PUT', body: fd }), T('busy.saving')).then(r => r.json().catch(() => null).then(j => {
+    withBusy(api('/api/profile/avatar', { method: 'PUT', body: fd }).then(r => r.json().catch(() => null).then(async j => {
+      if (!S.user || S.user !== user) return;
       if (!r.ok) { toast((j && j.message) || T('profile.errImage'), true); return; }
-      S.avatar = j.avatar_url; paintAvatar($('#avTop')); RENDER.profile(); toast(T('profile.okAvatar'));
-    })).catch(() => toast(T('profile.errAvatarSave'), true));
+      S.avatar = j ? j.avatar_url : null; paintAvatar($('#avTop')); if (RENDER.profile) RENDER.profile();
+      await syncProfileAfterAvatar(user, j);
+      if (!S.user || S.user !== user) return;
+      toast(T('profile.okAvatar'));
+    })), T('busy.saving')).catch(() => { if (S.user && S.user === user) toast(T('profile.errAvatarSave'), true); });
   };
-  $('#avRemove').onclick = () => { closeAvatarMenu(); if (!S.avatar) return; openConfirmDialog(T('profile.removeT'), T('profile.removeD'), T('profile.removeOk'), () => {
-    withBusy(api('/api/profile/avatar', { method: 'DELETE' }), T('busy.saving')).then(r => r.json().catch(() => null).then(j => {
-      if (!r.ok) { toast((j && j.message) || T('profile.errAvatarRemove'), true); return; }
-      S.avatar = null; paintAvatar($('#avTop')); RENDER.profile(); toast(T('profile.okRemoved'));
-    })).catch(() => toast(T('profile.errAvatarRemove'), true));
-  }); };
+  $('#avRemove').onclick = () => {
+    closeAvatarMenu();
+    if (!S.avatar) return;
+    openConfirmDialog(T('profile.removeT'), T('profile.removeD'), T('profile.removeOk'), () => {
+      const user = S.user;
+      if (!user) return;
+      withBusy(api('/api/profile/avatar', { method: 'DELETE' }).then(r => r.json().catch(() => null).then(async j => {
+        if (!S.user || S.user !== user) return;
+        if (!r.ok) { toast((j && j.message) || T('profile.errAvatarRemove'), true); return; }
+        S.avatar = null; paintAvatar($('#avTop')); if (RENDER.profile) RENDER.profile();
+        await syncProfileAfterAvatar(user, j);
+        if (!S.user || S.user !== user) return;
+        toast(T('profile.okRemoved'));
+      })), T('busy.saving')).catch(() => { if (S.user && S.user === user) toast(T('profile.errAvatarRemove'), true); });
+    });
+  };
   $('#profileBaselineStart').onclick = toggleBaseline;
   $('#profileBaselineAgain').onclick = openBaselineRecorder;
   $('#profileBaselineListen').onclick = listenBaseline;
@@ -323,4 +376,4 @@ export function init() {
   try { stashCheckinLink(window.location, window.history, window.sessionStorage); } catch (_) {}
   refreshAuth().then(ok => { if (ok) startSession(false); else showAppLoader(false); }, () => showAppLoader(false));
 }
-loadConfig().then(init);
+if (!globalThis.__PSA_SKIP_BOOT__) loadConfig().then(init);
