@@ -41,7 +41,7 @@ import { cancelEval, dropRecording, togglePause, onSheetClick, cancelMineEdit, g
 import { closeStudioSavedMenu, confirmScriptName, onSavedListClick, paintNameCount, toggleStudioSavedMenu } from './screens/saved_scripts.js';
 import { closeReader, onMenuClick, reopenLastDraft, saveEdit, setupReaderTitle, setupStudioResizer, toggleEdit, toggleMenu } from './screens/script_reader.js';
 import { closeAvatarMenu, listenBaseline, onBaselineAudioError, openBaselineRecorder, setupProfileInline, toggleBaseline } from './screens/profile.js';
-import { bindTxTips, onTxClick, openDetails, openPart, seekTo, seekWord, startPlayback, stopPlayback } from './screens/report.js';
+import { bindTxTips, closePartDetail, onTxClick, openDetails, openPart, seekTo, seekWord, setTxFilter, startPlayback, stopPlayback, togglePlaySpeed } from './screens/report.js';
 import { fitComposer, onChatAction, onComposerFile, renderChatFile, sendChat, toggleComposerFold } from './screens/script_studio.js';
 import { CONFIG, RENDER, S } from './state.js';
 import { initHeroMic } from './hero_mic.js';
@@ -338,15 +338,25 @@ export function init() {
   new ResizeObserver(syncScrollThumb).observe(document.body);   // short pages: no scrollbar thumb (see nav.js)
   window.addEventListener('resize', syncScrollThumb);
   syncScrollThumb();
-  $('#repScoreCard').addEventListener('click', e => { if (e.target.closest('[data-details]')) openDetails(); });
+  $('#repScoreCard').addEventListener('click', e => {
+    const partBtn = e.target.closest('[data-open-part]');
+    if (partBtn) { openPart(partBtn.getAttribute('data-open-part')); return; }
+    if (e.target.closest('[data-details]')) openDetails();
+  });
+  if ($('#repDetailBack')) $('#repDetailBack').addEventListener('click', () => closePartDetail());
+  if ($('#txFilters')) $('#txFilters').addEventListener('click', e => {
+    const b = e.target.closest('[data-tx-filter]');
+    if (b) setTxFilter(b.getAttribute('data-tx-filter'));
+  });
+  if ($('#playSpeed')) $('#playSpeed').addEventListener('click', togglePlaySpeed);
   $('#mpartTabs').addEventListener('click', e => { const b = e.target.closest('[data-part]'); if (b) openPart(b.getAttribute('data-part')); });
   $('#mpartBody').addEventListener('click', e => {
     const c = e.target.closest('[data-wi]'); if (!c || !S.currentSession) return;
     const i = +c.getAttribute('data-wi');
-    closeModal('componentDetail', false);
+    setTxFilter('all');
     seekWord(i);
     const el = $('#transcriptView [data-i="' + i + '"]');
-    if (el) { el.scrollIntoView({ block: 'center' }); if (el.focus) el.focus({ preventScroll: true }); }
+    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (el.focus) el.focus({ preventScroll: true }); }
   });
 
   // modals
