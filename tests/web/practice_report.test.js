@@ -32,7 +32,7 @@ test('completion dispatches before coach wait, then displays report', async () =
   assert.equal(h.stage.dataset.state, 'done');
   assert.equal(h.S.practiceReport.txt, txt);
   assert.deepEqual(h.events.slice(-3), ['end', 'render', 'toast']);
-  h.ctx.practiceAgain(); assert.equal(h.S.practiceReport, null); assert.equal(h.S.texts.own, txt); assert.equal(h.S.choosing, false);
+  assert.equal(h.S.practiceReport.session.script_snapshot, 'hello');
 });
 test('foreground completion while away is shown when Practice is rendered again', async () => {
   const h = setup('remote'), txt = { text: 'hello' };
@@ -108,13 +108,9 @@ test('new script discards stale practice report before handoff', () => {
   vm.createContext(ctx); vm.runInContext(code.replace('export ', ''), ctx); ctx.runScriptAction({ text: 'new', title: 'New' }, 'practice');
   assert.equal(S.texts.mine.text, 'new'); assert.equal(S.practiceReport, null);
 });
-test('report navigation selects practice again only for the same session', () => {
+test('report navigation practices the currently displayed session', () => {
   const main = fs.readFileSync('src/web/static/js/main.js', 'utf8');
-  const line = main.split('\n').find(x => x.includes("g.closest('#repHeadActions') && g.getAttribute('data-go') === 'practice' && S.practiceReport"));
-  let again = 0, discarded = 0; const session = {};
-  const ctx = { g: { closest: () => true, getAttribute: () => 'practice' }, S: { currentSession: session, practiceReport: { session } }, practiceAgain: () => again++, discardPracticeReport: () => discarded++ };
-  vm.createContext(ctx); vm.runInContext(line, ctx); ctx.S.currentSession = {}; vm.runInContext(line, ctx);
-  assert.equal(again, 1); assert.equal(discarded, 1);
+  assert.match(main, /g\.closest\('#repHeadActions'\).*practiceAgain\(S\.currentSession\)/);
 });
 test('foreground completion errors close overlay and show an error', async () => {
   const start = practice.indexOf('  const complete = () => {'); const end = practice.indexOf('  const tick = () => {', start);

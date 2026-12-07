@@ -40,7 +40,7 @@ import { openSettings, setupSettings } from './modals/settings_modal.js';
 import { go, moveNavPill, moveSegPills, paintAvatar, renderAccount, showView, syncHeader, syncScrollThumb } from './nav.js';
 import { deleteSession, openReport } from './screens/history.js';
 import { kickFollow, setStageAuth, syncHero, syncStage } from './screens/landing.js';
-import { minimizeEval, cancelEval, discardPracticeReport, dropRecording, practiceAgain, togglePause, onSheetClick, toggleMineEdit, goStep, loadFollowWpm, onAudioFile, onFollowWpm, paintFollowWpm, pickSample, renderPractice, runEval, saveMineEdit, saveOwn, setupMineTitle, toggleMineList, selectPickerTab, toggleEvalDock, toggleRecording, updateOwnCount, useScript, userCancelEval } from './screens/practice.js';
+import { minimizeEval, cancelEval, discardPracticeReport, dropRecording, practiceAgain, recordAgainUnscored, togglePause, onSheetClick, toggleMineEdit, goStep, loadFollowWpm, onAudioFile, onFollowWpm, paintFollowWpm, pickSample, renderPractice, runEval, saveMineEdit, saveOwn, setupMineTitle, toggleMineList, selectPickerTab, toggleEvalDock, toggleRecording, updateOwnCount, useScript, userCancelEval } from './screens/practice.js';
 import { closeStudioSavedMenu, confirmScriptName, onSavedListClick, paintNameCount, toggleStudioSavedMenu } from './screens/saved_scripts.js';
 import { closeReader, onMenuClick, reopenLastDraft, saveEdit, setupReaderTitle, setupStudioResizer, toggleEdit, toggleMenu } from './screens/script_reader.js';
 import { closeAvatarMenu, listenBaseline, onBaselineAudioError, openBaselineRecorder, setupProfileInline, toggleBaseline } from './screens/profile.js';
@@ -154,7 +154,7 @@ export function init() {
   document.addEventListener('click', e => {
     const g = e.target.closest('[data-go]');
     if (g) {
-      if (g.closest('#repHeadActions') && g.getAttribute('data-go') === 'practice' && S.practiceReport) { if (S.practiceReport.session === S.currentSession) practiceAgain(); else discardPracticeReport(); }
+      if (g.closest('#repHeadActions') && g.getAttribute('data-go') === 'practice') practiceAgain(S.currentSession);
       closeUserMenu(); go(g.getAttribute('data-go'), { scrollTo: g.getAttribute('data-scroll') });   // data-scroll: open the screen at that element
       return;
     }
@@ -280,8 +280,9 @@ export function init() {
   $('#voiceRecordTab').onclick = () => { if (S.rec || S.evaluation) return; S.voiceTab = 'rec'; renderPractice(); };
   $('#voiceUploadTab').onclick = () => { if (S.rec || S.evaluation) return; S.voiceTab = 'up'; renderPractice(); };
   $('#recBtn').onclick = toggleRecording;
-  $('#practiceReportAgain').onclick = practiceAgain;
-  $$('#steps [data-step]').forEach(b => { b.onclick = () => goStep(+b.getAttribute('data-step')); });
+  $('#practiceReportAgain').onclick = () => practiceAgain();
+  $('#unscoredAgain').onclick = recordAgainUnscored;
+  $('#returnPrepare').onclick = () => goStep(1);
   $('#recClear').onclick = () => { if (S.evaluation) return; openConfirmDialog(T('practice.discardT'), T('practice.discardD'), T('practice.discardOk'), () => { S.audio = null; dropRecording('evaluate'); renderPractice(); $('#recBtn').focus(); }); };
   $('#dropBtn').onclick = () => $('#fileIn').click();
   $('#fileIn').onchange = onAudioFile;

@@ -42,7 +42,7 @@ function begin(occ, at, script) {
     setPracticeSourceLock({ kind: occ.script.kind, message: T('schedule.fixedScript') });
     // The handoff renders before the lock is installed.
     document.querySelectorAll('[data-src]').forEach(b => { b.disabled = true; });
-    document.querySelector('[data-step="1"]').disabled = true;
+    document.querySelector('#returnPrepare').disabled = true;
   } else go('practice');
   paintBanner();
 }

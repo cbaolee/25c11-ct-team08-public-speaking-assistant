@@ -118,15 +118,15 @@ test('failure while away announces error without opening the error panel', async
 test('real completion while away saves report and announces it', async () => {
   const h = harness([]), src = fs.readFileSync('src/web/static/js/screens/practice.js', 'utf8');
   const code = src.slice(src.indexOf('export async function finishEvalReal'), src.indexOf('export function discardPracticeReport')).replace('export ', '');
-  const notices = []; Object.assign(h.ctx, { EvaluateClient: { mapResult: () => ({ an: { dur: 1 }, sc: { status: 'insufficient_audio' } }) }, document: { dispatchEvent() {} }, CustomEvent: class {}, dropRecording() {}, coachNoteMode: () => 'none', showEvalNotice: (...a) => notices.push(a), $$: () => [] });
-  Object.assign(h.ctx.S, { screen: 'home', user: {}, nextId: 1 }); vm.runInContext(code, h.ctx);
+  const notices = []; Object.assign(h.ctx, { EvaluateClient: { mapResult: () => ({ an: { dur: 1 }, sc: { status: 'ok' } }) }, document: { dispatchEvent() {} }, CustomEvent: class {}, dropRecording() {}, URL: { createObjectURL: () => 'blob' }, coachNoteMode: () => 'none', showEvalNotice: (...a) => notices.push(a), $$: () => [] });
+  Object.assign(h.ctx.S, { screen: 'home', user: {}, nextId: 1, sessions: [] }); vm.runInContext(code, h.ctx);
   await h.ctx.finishEvalReal({}, { text: 'x' }, false); assert.ok(h.ctx.S.practiceReport); assert.equal(notices[0][0], false); assert.deepEqual(h.screens, []);
 });
 
 test('minimizing while coach feedback is pending still ends and hides dock', async () => {
   const h = harness([]), src = fs.readFileSync('src/web/static/js/screens/practice.js', 'utf8');
   const code = src.slice(src.indexOf('export async function finishEvalReal'), src.indexOf('export function discardPracticeReport')).replace('export ', '');
-  let resolveCoach, ended = 0; Object.assign(h.ctx, { EvaluateClient: { mapResult: () => ({ an: { dur: 1 }, sc: { status: 'insufficient_audio' } }) }, document: { dispatchEvent() {} }, CustomEvent: class {}, dropRecording() {}, coachNoteMode: () => 'remote', prefetchCoachNote: () => new Promise(r => { resolveCoach = r; }), $$: () => [] });
-  h.ctx.CONFIG.COACH = { reportWaitS: 1 }; Object.assign(h.ctx.S, { user: {}, nextId: 1, evaluation: { background: false } }); vm.runInContext(code, h.ctx);
+  let resolveCoach, ended = 0; Object.assign(h.ctx, { EvaluateClient: { mapResult: () => ({ an: { dur: 1 }, sc: { status: 'ok' } }) }, document: { dispatchEvent() {} }, CustomEvent: class {}, dropRecording() {}, URL: { createObjectURL: () => 'blob' }, coachNoteMode: () => 'remote', prefetchCoachNote: () => new Promise(r => { resolveCoach = r; }), $$: () => [] });
+  h.ctx.CONFIG.COACH = { reportWaitS: 1 }; Object.assign(h.ctx.S, { user: {}, nextId: 1, sessions: [], evaluation: { background: false } }); vm.runInContext(code, h.ctx);
   const done = h.ctx.finishEvalReal({}, { text: 'x' }, false, () => { ended++; h.nodes.get('#evDock').hidden = true; }); h.ctx.minimizeEval(); assert.equal(h.nodes.get('#evDock').hidden, false); resolveCoach(); await done; assert.equal(ended, 1); assert.equal(h.nodes.get('#evDock').hidden, true);
 });

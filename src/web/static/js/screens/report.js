@@ -456,7 +456,22 @@ export function closePartDetail(focus = true) {
     if (btn && btn.focus) btn.focus({ preventScroll: true });
   }
 }
+export function tailDeletedIndexes(items) {
+  const refs = (items || []).filter(item => item.ref_index != null);
+  const last = refs.reduce((n, item) => item.start_s != null ? Math.max(n, item.ref_index) : n, -Infinity);
+  return new Set(refs.filter(item => item.status === 'del' && item.ref_index > last).map(item => item.ref_index));
+}
+export function isTailWord(session, i) {
+  const items = session?.raw?.alignment || (session?.an?.words || []).map(w => ({ ref_index: w.i, status: w.status === 'missing' ? 'del' : w.status, start_s: w.start }));
+  return tailDeletedIndexes(items).has(i);
+}
+function showTailAudioError() {
+  const tx = $('#transcriptView'); let error = $('#reportTailAudioError');
+  if (!error) { error = document.createElement('p'); error.id = 'reportTailAudioError'; error.setAttribute('role', 'alert'); error.style.color = 'var(--bad)'; tx.before(error); }
+  error.textContent = T('report.noTailAudio');
+}
 export function seekWord(i) {
+  if (isTailWord(S.currentSession, i)) { showTailAudioError(); return; }
   const words = S.currentSession.an.words, w = words[i];
   let t = w.start;
   if (t == null) { const prev = words.slice(0, w.i).reverse().find(x => x.end != null); t = prev ? prev.end : 0; }

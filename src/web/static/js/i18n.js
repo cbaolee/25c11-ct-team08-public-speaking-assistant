@@ -183,7 +183,7 @@ export const TEXT = {
   check: { kindUnsafe: 'Possibly unsafe content' },
   practice: {
     title: 'Practice', sub: 'Get your text, read it aloud, then record or upload your audio.', stepsLabel: 'Progress',
-    step1: 'Prepare', step2: 'Record',
+    step1: 'Prepare', step2: 'Record', returnPrepare: 'Return to prepare',
     tabsLabel: 'Text to read', tabMine: 'My script', tabSample: 'Sample', tabOwn: 'Write my own',
     sheetLabel: 'Text to read aloud',
     makeScript: 'Generate a script',
@@ -271,6 +271,7 @@ export const TEXT = {
   },
 
   eval: {
+    unscored: { title: 'We could not score this recording', again: 'Record again', low_voiced_ratio: 'We could not hear enough speech. Please record again closer to the microphone.', empty_transcript: 'We could not recognise any words. Please record again in a quieter place.', off_script: 'Your recording did not match enough of the script (Accuracy or Meaning match below 20). Read the script aloud and try again.', generic: 'We could not score this recording. Please record again.' },
     stages: { upload: 'Upload', decode: 'Decode audio', vad: 'Find speech', stt: 'Transcribe', align: 'Match words', fluency: 'Pace and pauses', pitch: 'Pitch and loudness', semantic: 'Meaning match', save: 'Save', coach: 'AI feedback' },
     percentLabel: '{n}% done', waiting: 'Waiting · #{n} in line', pendingT: 'A recording was not scored', pendingD: 'Your recording for "{title}" did not reach the server. Send it again now?', pendingOk: 'Send again', pendingDrop: 'Delete it', stepSkipped: 'Skipped', estimateNote: 'Transcription progress is estimated.',
     title: 'Analysing your recording',
@@ -303,6 +304,7 @@ export const TEXT = {
   },
 
   report: {
+    noTailAudio: 'We could not get your audio for this part.',
     title: 'Evaluation report', again: 'Practice again', history: 'View history',
     meta: '{title}{accent}', accentPart: ' · {accent}',
     txSr: 'Hover or focus a marked word to see what went wrong. Click any word or time to jump to that moment in the recording.', transcript: 'Transcript',

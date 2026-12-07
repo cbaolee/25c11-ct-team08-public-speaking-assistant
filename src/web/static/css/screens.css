@@ -292,10 +292,6 @@ table.t tr:last-child td { border-bottom: 0; }
 /* ---------- round 2: red log-out, clickable steps, overview ---------- */
 .btn-danger { border-color: var(--bad); background: var(--bad-soft); color: var(--bad); }
 .btn-danger:hover:not(:disabled) { background: var(--bad); border-color: var(--bad); color: #fff; }
-.steps button { display: flex; align-items: center; gap: 10px; font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: default; }
-.steps button:enabled { cursor: pointer; }
-.steps button:focus-visible { outline-offset: 6px; border-radius: var(--r-pill); }
-.steps li:has(button:enabled):hover { border-color: var(--accent-line); background: var(--accent-soft); }
 /* Overview card: solid blue, one row of tiles, assessment only (no score repeat) */
 /* Overview (left of the Report): a soft blue card. Verdict first, then the AI coach note, three
    short cards (best / improve / next), then the key numbers with a green or amber state. */
@@ -1094,7 +1090,6 @@ body:has(#screenScriptStudio.active .studio.has-draft) main { max-width: min(152
 @media (max-width: 720px) {
   .steps { flex-wrap: nowrap; gap: 6px; }
   .steps li { flex: none; gap: 6px; padding: 4px 10px 4px 4px; font-size: 13px; white-space: nowrap; }
-  .steps button { gap: 6px; }
   .steps .n { width: 22px; height: 22px; font-size: 12px; }
   .picker-bar { flex-wrap: wrap; }
   .picker-bar .seg { display: flex; flex-wrap: nowrap; width: 100%; }

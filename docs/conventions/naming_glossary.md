@@ -126,3 +126,9 @@ Dropdown (Reader Menu, Saved Menu, drop list): bấm nút để mở, bấm lạ
 | **navNotice** | Navigation notice for evaluation results. |
 | **eval_done_notice_ms** | Evaluation notice duration in milliseconds. |
 | **ovMinimize** | Evaluation panel minimize button. |
+
+| Return to prepare | Button returning Practice to text preparation. |
+| `practiceAgainSource` | Chooses the source for another practice. |
+| `unscoredPanel` | Dialog for an unscored recording. |
+| `tailDeletedIndexes` | Finds unread tail reference indexes. |
+| `eval.unscored`, `report.noTailAudio` | Messages for unscored recordings and missing tail audio. |

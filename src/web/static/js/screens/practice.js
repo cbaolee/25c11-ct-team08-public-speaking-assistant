@@ -161,13 +161,14 @@ export function pickSample() {
 export function pickSavedScript(id, byUser) {   // byUser: clicked in the list (stays on step 1); the automatic first pick must not move the stepper
   const req = api('/api/scripts/' + encodeURIComponent(id));
   return (byUser ? withBusy(req, T('busy.loading')) : req).then(r => (r.ok ? r.json() : null)).then(s => {
-    if (!s) return;
+    if (!s) return false;
     clearMarks();
     if (mineEditId && mineEditId !== s.id) cancelMineEdit();   // another script picked: the open edit is dropped
     S.texts.mine = { id: s.id, title: s.title, short: s.title, text: s.body, topic: null };
     renderSavedLists();
     if (S.screen === 'practice') { if (byUser) S.choosing = true; renderPractice(); }
-  }).catch(() => {});
+    return true;
+  }).catch(() => false);
 }
 /* "Write my own": the text in the box, as the script to practise. Null (with the error shown) when it cannot be used. */
 function ownTextOrError() {
@@ -210,7 +211,7 @@ export function saveOwn() {
 }
 export function renderPractice() {
   const txt = S.texts[S.pickerTab], report = !!S.practiceReport && !S.evaluation;
-  $('#practicePanel').hidden = report; $('#practiceReport').hidden = !report;
+  $('#practicePanel').hidden = report; $('#practiceReport').hidden = !report; $('#steps').hidden = report;
   $('#screenPractice').classList.toggle('is-report', report);
   if (report) {
     endLeaving(); S.currentSession = S.practiceReport.session;
@@ -227,8 +228,8 @@ export function renderPractice() {
   });
   $('#mineCount').hidden = S.pickerTab !== 'mine';
   const au = S.audio;
-  // Step 1 prepares the text; step 2 records it. Both steps are available from the report.
-  const cur = S.choosing || !txt ? 1 : 2, reach = [true, !!txt];
+  // Step 1 prepares the text; step 2 records it.
+  const cur = S.choosing || !txt ? 1 : 2;
   $('#pStep1').hidden = cur !== 1; $('#pStep2').hidden = cur === 1; $('#pStep1Go').hidden = cur !== 1;
   // from step 2: script on the left (the page scrolls it), Voice Input + speed pinned on the right
   $('#practiceWork').classList.toggle('split', cur !== 1);
@@ -272,7 +273,7 @@ export function renderPractice() {
   $('#dropText').textContent = au && au.kind === 'file' ? au.name : T('practice.dropText');
   $('#evalBtn').disabled = !!S.evaluation || !(txt && au && !S.rec);
   ['#voiceRecordTab', '#voiceUploadTab', '#dropBtn', '#fileIn'].forEach(id => { $(id).disabled = !!S.evaluation; });
-  $('[data-step="1"]').setAttribute('aria-disabled', String(!!S.evaluation));
+  $('#returnPrepare').disabled = !!S.evaluation || !!S.rec || !!practiceSourceLock;
   // one status line under the recorder (both tabs): what is happening, or what is still missing
   $('#recNote').textContent = S.rec ? T(S.rec.paused ? 'practice.pausedNote' : 'practice.recordingFollow')
     : !txt ? T('practice.hintNoText')
@@ -283,7 +284,6 @@ export function renderPractice() {
     const li = $('#st' + i);
     li.className = report || i < cur ? 'done' : i === cur ? 'cur' : '';
     if (!report && i === cur) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
-    $('button', li).disabled = !!S.rec || (!report && (!reach[i - 1] || i === cur || (i === 1 && !!practiceSourceLock)));
   });
   const changed = shownStep !== null && shownStep !== cur;
   if (report) $('#steps').classList.remove('pill-on'); else moveStepPill(changed);
@@ -452,6 +452,7 @@ export function setupMineTitle() {
 }
 RENDER.practice = function () {
   renderSavedLists(); paintFollowWpm(); renderPractice();
+  if (pendingUnscored) queueMicrotask(showUnscoredPanel);
   loadSavedScripts().then(() => { if (S.screen === 'practice' && S.pickerTab === 'mine' && !S.texts.mine) paintMinePreview(); });   // the empty-state text depends on the list
 };
 let lastOwnValue;
@@ -919,17 +920,34 @@ export function runEvalReal(txt) {
     fail(job);
   })).catch(() => { if (active()) fail({ message: T('eval.errNet') }); });
 }
+let pendingUnscored = null;
+function showUnscoredPanel() {
+  if (!pendingUnscored || S.screen !== 'practice') return;
+  const reason = pendingUnscored;
+  $('#unscoredMessage').textContent = T('eval.unscored.' + (['low_voiced_ratio', 'empty_transcript', 'off_script'].includes(reason) ? reason : 'generic'));
+  openModal('unscoredPanel', { lock: true, focus: '#unscoredAgain' });
+}
+export function recordAgainUnscored() {
+  pendingUnscored = null; dropRecording('evaluate'); S.audio = null; S.voiceTab = 'rec'; S.choosing = false;
+  closeModal('unscoredPanel', false); renderPractice(); $('#recBtn').focus();
+}
 /* Wait for coach feedback before showing or announcing the report. */
 export async function finishEvalReal(j, txt, background, end = () => {}) {
   const user = S.user, tab = S.pickerTab;
   const m = EvaluateClient.mapResult(j, txt.text), base = { ts: Date.now(), title: txt.short, topicKey: txt.topic, an: m.an, sc: m.sc, dur: m.an.dur, accent: S.profile ? S.profile.accent : null, demo: false, raw: j };
-  let ses;
-  if (m.sc.status !== 'ok') ses = Object.assign(j.saved && j.session_id ? { id: j.session_id, remote: true } : { id: 'local-' + S.nextId++ }, base);   // insufficient_audio: shown, not in History
-  else {
-    ses = Object.assign({ id: j.saved && j.session_id ? j.session_id : 'local-' + S.nextId++, audioUrl: URL.createObjectURL(S.audio.blob || S.audio.file), fresh: true, remote: !!j.saved }, base);
-    if (j.saved) S.sessions.push(ses);   // D-06: only saved sessions are in History (they come back after F5)
+  if (m.sc.status !== 'ok') {
+    document.dispatchEvent(new CustomEvent('psc:evaluation-complete', { detail: { status: m.sc.status, overall: m.sc.overall, session_id: j.session_id || null } }));
+    pendingUnscored = m.sc.reason || 'generic'; end();
+    if (S.user !== user) { pendingUnscored = null; return; }
+    S.choosing = false;
+    if (S.screen === 'practice' && !background) { renderPractice(); showUnscoredPanel(); }
+    else showEvalNotice(true);
+    return;
   }
-  dropRecording('evaluate');   // the server has the result: nothing left to send
+  const ses = Object.assign({ id: j.saved && j.session_id ? j.session_id : 'local-' + S.nextId++, audioUrl: URL.createObjectURL(S.audio.blob || S.audio.file), fresh: true, remote: !!j.saved }, base);
+  ses.script_id = txt.id || null; ses.script_snapshot = txt.text;
+  if (j.saved) S.sessions.push(ses);
+  dropRecording('evaluate');
   document.dispatchEvent(new CustomEvent('psc:evaluation-complete', { detail: { status: m.sc.status, overall: m.sc.overall, session_id: ses.id } }));
   S.audio = null;
   const mark = state => $$('.ev-step[data-client]').forEach(el => { el.dataset.state = state; $('.ev-icon', el).textContent = state === 'done' ? '\u2713' : state === 'running' ? '\u25cf' : '\u25cb'; $('.ev-status', el).textContent = state === 'skipped' ? T('eval.stepSkipped') : ''; });
@@ -947,12 +965,30 @@ export function discardPracticeReport() {
   S.practiceReport = null;
   delete $('#practiceReportHost').dataset.sid;
 }
-export function practiceAgain() {
-  const report = S.practiceReport;
+export function practiceAgainSource(session, savedScripts, samples, lock = null) {
+  if (lock) return { kind: 'locked' };
+  const text = session.script_snapshot || session.text || session.raw?.script_snapshot || '';
+  const id = session.script_id || session.raw?.script_id;
+  if (id && (savedScripts || []).some(s => s.id === id)) return { kind: 'saved', id, text };
+  if (!id) { const index = (samples || []).indexOf(text); if (index >= 0) return { kind: 'sample', id: index, text }; }
+  return { kind: 'own', text };
+}
+export async function practiceAgain(session = S.practiceReport?.session || S.currentSession) {
+  const report = S.practiceReport, fallback = report?.txt;
   discardPracticeReport();
-  if (report) { S.pickerTab = report.tab; S.texts[report.tab] = report.txt; }
-  S.choosing = false;
-  renderPractice();
+  S.audio = null; dropRecording('evaluate'); S.choosing = false;
+  if (!practiceSourceLock && session) {
+    const input = { ...session, script_id: session.script_id || fallback?.id, script_snapshot: session.script_snapshot || fallback?.text || session.an?.text || '' };
+    await loadSavedScripts();
+    let source = practiceAgainSource(input, S.savedScripts, SAMPLE_TEXTS);
+    if (source.kind === 'saved') {
+      if (!await pickSavedScript(source.id, false)) source = { kind: 'own', text: source.text };
+    }
+    if (source.kind === 'saved') S.pickerTab = 'mine';
+    else if (source.kind === 'sample') { S.pickerTab = 'sample'; S.sampleN = source.id; pickSample(); }
+    else { S.pickerTab = 'own'; $('#ownText').value = source.text; S.texts.own = { title: T('practice.ownTitle'), short: T('practice.ownTitle'), text: source.text, topic: null }; S.ownSaved = null; }
+  }
+  S.choosing = false; if (S.screen === 'practice') renderPractice();
 }
 /* ---- recordings waiting for an upload (local_cache.recordings) ---- */
 export function keepRecording(kind, data) {
