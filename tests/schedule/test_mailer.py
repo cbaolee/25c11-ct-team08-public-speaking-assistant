@@ -30,10 +30,10 @@ class FakeSMTP:
 @pytest.mark.parametrize(
     ("all_day", "length", "subject"),
     [
-        (False, 10, "Practice in 30 minutes: 10 min at 19:30"),
-        (False, None, "Practice in 30 minutes at 19:30"),
-        (True, 10, "Practice today (all day): 10 min"),
-        (True, None, "Practice today (all day)"),
+        (False, 10, "PS Assistant - You have a scheduled practice in 30 minutes"),
+        (False, None, "PS Assistant - You have a scheduled practice in 30 minutes"),
+        (True, 10, "PS Assistant - You have a scheduled practice today"),
+        (True, None, "PS Assistant - You have a scheduled practice today"),
     ],
 )
 def test_reminder(monkeypatch, all_day, length, subject):

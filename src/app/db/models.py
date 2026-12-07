@@ -5,6 +5,7 @@ import json
 from datetime import date, datetime, time
 from typing import Any, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
     BaseModel,
@@ -12,6 +13,7 @@ from pydantic import (
     Field,
     StrictBool,
     StrictInt,
+    StrictStr,
     field_validator,
     model_validator,
 )
@@ -86,6 +88,9 @@ class UserPreferences(BaseModel):
     follow_wpm_max_choose: StrictInt | None = None  # the user's slider maximum
     follow_auto_speed: StrictBool | None = None  # taps on the sentence being read set the speed
     email_reminders: StrictBool | None = None  # Schedule reminder emails; missing = on
+    email_weekly_report: StrictBool | None = None  # Weekly and Monthly Report Email; missing = off
+    # IANA name of the browser's time zone: the Weekly Report's week (missing: the default)
+    timezone: StrictStr | None = Field(default=None, min_length=1, max_length=64)
 
     @field_validator("follow_wpm", "follow_wpm_min_choose", "follow_wpm_max_choose")
     @classmethod
@@ -96,6 +101,17 @@ class UserPreferences(BaseModel):
         low, high, step = web["follow_wpm_min"], web["follow_wpm_max"], web["follow_wpm_step"]
         if not low <= value <= high or value % step != 0:
             raise ValueError(f"speed must be {low}-{high} in steps of {step}")
+        return value
+
+    @field_validator("timezone")
+    @classmethod
+    def _check_timezone(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as err:
+            raise ValueError("timezone must be an IANA time zone name") from err
         return value
 
     @model_validator(mode="after")
@@ -225,6 +241,26 @@ class SessionSummary(BaseModel):
     p_clarity: float | None = None
 
 
+class SessionStatsRow(BaseModel):
+    """The columns of a scored session that the Weekly Report reads (no script, no files)."""
+
+    id: UUID
+    created_at: datetime
+    topic: str | None = None
+    script_id: UUID | None = None
+    overall: float | None = None
+    components: dict | None = None
+    audio_duration_s: float | None = None
+    is_compact: bool = False
+    mistakes: list[dict] | None = None
+    result: dict = Field(default_factory=dict)
+
+
+SESSION_STATS_COLUMNS = (
+    "id,created_at,topic,script_id,overall,components,audio_duration_s,is_compact,mistakes,result"
+)
+
+
 class ScorePoint(BaseModel):
     session_id: UUID
     created_at: datetime
@@ -342,6 +378,107 @@ class ScheduleReminderRow(BaseModel):
     status: ReminderStatus
     attempted_at: datetime
     sent_at: datetime | None = None
+
+
+# ---------- Weekly Report (ADR-023, db/migration_main/0016_weekly_reports.sql) ----------
+
+WeeklyBasis = Literal["last_week", "recent_sessions", "none"]
+WeeklySource = Literal["cerebras", "rule", "none"]
+
+
+class WeeklyCandidate(BaseModel):
+    """A user whose last full week has no report yet (weekly_report_candidates())."""
+
+    user_id: UUID
+    timezone: str
+    week_start: date  # Monday of the reported week, local date in timezone
+
+
+class NewWeeklyReport(BaseModel):
+    """One report as the table stores it. basis "none": a week with no session at all."""
+
+    week_start: date
+    timezone: str = Field(min_length=1, max_length=64)
+    basis: WeeklyBasis
+    session_ids: list[UUID] = Field(default_factory=list)
+    stats: dict[str, Any] = Field(default_factory=dict)
+    narrative: dict[str, Any] | None = None
+    plan: dict[str, Any] | None = None
+    source: WeeklySource
+
+    @model_validator(mode="after")
+    def _same_checks_as_the_table(self) -> "NewWeeklyReport":
+        if self.week_start.isoweekday() != 1:
+            raise ValueError("week_start is a Monday")
+        is_empty = self.basis == "none"
+        if is_empty != (self.source == "none") or is_empty != (not self.session_ids):
+            raise ValueError("only a week without sessions has basis and source none")
+        return self
+
+
+# What a deleted report becomes (also in supabase_repo.py): kept, never shown, never rebuilt
+EMPTIED_REPORT: dict[str, Any] = {
+    "basis": "none",
+    "source": "none",
+    "narrative": None,
+    "plan": None,
+}
+
+
+class WeeklyReportRow(NewWeeklyReport):
+    id: UUID
+    user_id: UUID
+    created_at: datetime
+    emailed_at: datetime | None = None
+
+
+# ---------- Monthly and Overview Report (ADR-025, db/migration_main/0018_period_reports.sql) ---
+
+PeriodKind = Literal["monthly", "overview"]
+PeriodBasis = Literal["month", "all", "none"]
+
+
+class MonthlyCandidate(BaseModel):
+    """A user whose last full month has no Monthly Report yet (monthly_report_candidates())."""
+
+    user_id: UUID
+    timezone: str
+    month_start: date  # first day of the reported month, local date in timezone
+
+
+class NewPeriodReport(BaseModel):
+    """One Monthly or Overview Report as the table stores it. basis "none": a month without
+    sessions (Monthly Report only)."""
+
+    kind: PeriodKind
+    period_start: date
+    period_end: date
+    timezone: str = Field(min_length=1, max_length=64)
+    basis: PeriodBasis
+    session_ids: list[UUID] = Field(default_factory=list)
+    stats: dict[str, Any] = Field(default_factory=dict)
+    narrative: dict[str, Any] | None = None
+    plan: dict[str, Any] | None = None
+    source: WeeklySource
+
+    @model_validator(mode="after")
+    def _same_checks_as_the_table(self) -> "NewPeriodReport":
+        if self.period_start.day != 1 or self.period_end < self.period_start:
+            raise ValueError("period_start is the first day of a month, before period_end")
+        allowed = {"monthly": {"month", "none"}, "overview": {"all"}}[self.kind]
+        if self.basis not in allowed:
+            raise ValueError(f"basis {self.basis} does not fit kind {self.kind}")
+        is_empty = self.basis == "none"
+        if is_empty != (self.source == "none") or is_empty != (not self.session_ids):
+            raise ValueError("only a month without sessions has basis and source none")
+        return self
+
+
+class PeriodReportRow(NewPeriodReport):
+    id: UUID
+    user_id: UUID
+    created_at: datetime
+    emailed_at: datetime | None = None
 
 
 IdempotencyStatus = Literal["pending", "done"]

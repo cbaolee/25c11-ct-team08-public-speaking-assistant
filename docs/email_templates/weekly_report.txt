@@ -1,0 +1,9 @@
+$greeting
+
+$heading
+
+$period
+
+Average score: $score
+$summary_line$went_well_line$needs_work_line$bar_lines$practice_lines$plan_lines$button
+$footer

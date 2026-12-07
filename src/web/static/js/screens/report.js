@@ -100,6 +100,24 @@ function insufficientCoachNote(s) {
   const key = s.sc.reason === 'low_voiced_ratio' ? 'overview.insLow' : 'overview.insEmpty';
   return { source: 'rule', summary: T(key + 'Summary'), focus: [T(key + 'Focus1'), T(key + 'Focus2')], next_step: T(key + 'Next') };
 }
+function fetchCoachNote(s) {
+  if (!coachPending.has(s.id)) {
+    const pending = (async () => {
+      const { ok, j } = await readJson(await api('/api/sessions/' + encodeURIComponent(s.id) + '/coach-note', { method: 'POST' }));
+      if (!ok || !j || typeof j.summary !== 'string' || !Array.isArray(j.focus) || typeof j.next_step !== 'string') throw new Error('Invalid feedback');
+      coachCache.set(s.id, j);
+      return j;
+    })().finally(() => coachPending.delete(s.id));
+    coachPending.set(s.id, pending);
+  }
+  return coachPending.get(s.id);
+}
+/* Opening an old report: the Assistant's note loads with the report, so the page shows whole (waits at most maxMs) */
+export function prefetchCoachNote(s, maxMs = 8000) {
+  const mode = coachNoteMode(s);
+  if (mode === 'none' || mode === 'client-rule' || coachCache.has(s.id)) return Promise.resolve();
+  return Promise.race([fetchCoachNote(s).catch(() => {}), new Promise(r => setTimeout(r, maxMs))]);
+}
 export async function loadCoachNote(s) {
   const mode = coachNoteMode(s); if (mode === 'none') return;
   const el = $('#repCoachNote'); if (!el) return;
@@ -108,16 +126,7 @@ export async function loadCoachNote(s) {
   el.replaceChildren(); el.setAttribute('aria-busy', 'true');
   for (let i = 0; i < 3; i++) { const bar = document.createElement('span'); bar.className = 'skel cn-skel'; el.append(bar); }
   try {
-    if (!coachPending.has(s.id)) {
-      const pending = (async () => {
-        const { ok, j } = await readJson(await api('/api/sessions/' + encodeURIComponent(s.id) + '/coach-note', { method: 'POST' }));
-        if (!ok || !j || typeof j.summary !== 'string' || !Array.isArray(j.focus) || typeof j.next_step !== 'string') throw new Error('Invalid feedback');
-        coachCache.set(s.id, j);
-        return j;
-      })().finally(() => coachPending.delete(s.id));
-      coachPending.set(s.id, pending);
-    }
-    const j = await coachPending.get(s.id);
+    const j = await fetchCoachNote(s);
     if (S.currentSession === s && $('#repCoachNote') === el) renderCoachNote(el, j, s);
   } catch (_) {
     if (S.currentSession === s && $('#repCoachNote') === el) { if (s.sc.status === 'insufficient_audio') renderCoachNote(el, insufficientCoachNote(s), s); else { el.textContent = coachNote(s); el.removeAttribute('aria-busy'); } }
@@ -153,7 +162,7 @@ export function overviewHtml(s) {
     '<p class="ov-eyebrow">' + esc(T('overview.title')) + '</p>' +
     '<h2 class="ov-verdict' + (band ? ' ' + band : '') + '">' + esc(verdict) + '</h2>' +
     '<div class="ov-coach"><span class="ov-coach-av" aria-hidden="true">' + IC.ai + '</span><div class="ov-coach-in">' +
-      '<p class="ov-coach-who">' + esc(T('overview.coachWho')) + ' <span class="ov-coach-tag">' + esc(T('overview.coachTag')) + '</span></p>' +
+      '<p class="ov-coach-who">' + esc(T('overview.coachWho')) + '</p>' +
       '<div class="ov-coach-text" id="repCoachNote">' + esc(coachNote(s)) + '</div></div></div>' +
     '<ul class="ov-cards">' + cards.map(c => '<li class="ov-card ' + c[0] + (c[3] ? ' ' + c[3] : '') + '"><span class="ov-ic" aria-hidden="true">' + OV_IC[c[0]] + '</span><div><p class="ov-k">' + esc(c[1]) + '</p><p class="ov-v">' + c[2] + '</p></div></li>').join('') + '</ul>';
 }
@@ -201,7 +210,7 @@ RENDER.report = function () {
     '<div class="rep-score-row">' +   // score and progress share one line (the progress note wraps under it when long)
     (sc.overall != null ? '<div class="hero-score"><b class="num">' + sh(sc.overall) + '</b><span>' + esc(T('report.outOf')) + '</span></div>' : '<div class="hero-score"><b>' + esc(T('common.na')) + '</b></div>') +
     (pd.d == null ? '<p class="note">' + esc(T('report.deltaNeed', { n: pd.n })) + '</p>' : deltaPill(pd, false)) + '</div>' +
-    '<h3 style="margin-top:16px">' + esc(T('report.parts')) + '</h3>' + partsHtml(sc) +
+    '<h3 class="rep-parts-h" style="margin-top:16px">' + esc(T('report.parts')) + '</h3>' + partsHtml(sc) +
     (hasBase(sc) ? '' : '<p class="note" style="margin-top:12px">' + esc(T('report.noBaseline')) + '</p>');
   drawVolume(s);
   updatePlayer();

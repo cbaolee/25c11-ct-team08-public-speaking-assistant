@@ -325,6 +325,7 @@ export function closeReaderIfShowing(savedId) {
 /* ---- edit in place: the title and the text stay exactly where and how they look; only a caret appears ---- */
 function swapLabel(btn, label) {                     // Edit <-> Cancel: the button fades its new word in
   btn.textContent = label;
+  btn.dataset.mode = label === T('common.cancel') ? 'cancel' : 'edit';   // phones draw a pencil or an x from this
   popIn(btn, { y: 4, duration: 220 });
 }
 /* `after` runs once Edit is back (leaving edit mode): the saved tick appears then, not before. */
@@ -333,7 +334,7 @@ function setEditing(on, animate, after) {
   setEditable(title, on); setEditable(body, on);
   body.classList.toggle('reader-editing', on);
   clearErr($('#mrError'));
-  if (!animate) { save.hidden = !on; edit.hidden = false; edit.textContent = T(on ? 'common.cancel' : 'saved.edit'); if (after) after(); return; }
+  if (!animate) { save.hidden = !on; edit.hidden = false; edit.textContent = T(on ? 'common.cancel' : 'saved.edit'); edit.dataset.mode = on ? 'cancel' : 'edit'; if (after) after(); return; }
   popIn(body, { y: 6, duration: 300 });
   if (on) {
     swapLabel(edit, T('common.cancel'));
@@ -343,7 +344,7 @@ function setEditing(on, animate, after) {
   let left = 2;                                       // Save and Cancel both fade out, then Edit comes back
   const back = () => {
     if (--left) return;
-    edit.textContent = T('saved.edit'); edit.hidden = false;
+    edit.textContent = T('saved.edit'); edit.dataset.mode = 'edit'; edit.hidden = false;
     popIn(edit, { y: 4, duration: 220 });
     if (after) after();
   };
@@ -411,15 +412,22 @@ export function onMenuClick(e) {
 }
 export function toggleMenu() {
   const menu = $('#mrMenu'), open = !menu.classList.contains('open');
-  menu.classList.toggle('open', open);
+  if (!open) { closeMenu(); return; }
+  menu.classList.add('open');
   $('#mrMoreButton').setAttribute('aria-expanded', String(open));
   // phones: focus without scrolling, or the box jumps to show the menu while it is still sliding in
   if (open) { const first = $$('[data-ra]:not([hidden])', menu)[0]; if (first) first.focus(matchMedia('(max-width: 720px)').matches ? { preventScroll: true } : undefined); }
 }
 export function closeMenu() {
-  $('#mrMenu').classList.remove('open');
+  const menu = $('#mrMenu');
+  if (menu.contains(document.activeElement)) $('#mrMoreButton').focus({ preventScroll: true });   // focus left inside would keep it open on wide screens
+  menu.classList.remove('open');
   $('#mrMoreButton').setAttribute('aria-expanded', 'false');
 }
+/* A tap anywhere outside the menu and its button closes it */
+document.addEventListener('pointerdown', e => {
+  if ($('#mrMenu')?.classList.contains('open') && !e.target.closest('#mrMenu, #mrMoreButton')) closeMenu();
+}, true);
 
 /* The script actions, shared by the reader menu and the chat bubble buttons. */
 export function runScriptAction(sc, action) {
