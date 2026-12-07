@@ -304,12 +304,13 @@ table.t tr:last-child td { border-bottom: 0; }
 .ov-coach-av { flex: none; display: block; width: 40px; height: 40px; }
 .ov-coach-av svg { display: block; width: 40px; height: 40px; border-radius: 12px; }
 .ov-coach-who { margin: 0; font: 700 14px var(--sans); color: var(--accent); display: flex; align-items: center; gap: 8px; }
-.ov-coach-tag { font: 600 11px/1 var(--sans); padding: 3px 8px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-hover); }
 .ov-coach-text { margin: 4px 0 0; font-size: 16px; line-height: 1.55; color: var(--ink); }
 .cn-skel { height: 10px; margin: 8px 0; border-radius: var(--r-pill); }
 .cn-label { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .cn-list { margin: 6px 0; padding-left: 18px; line-height: 1.55; }
 .cn-next { margin-top: 6px; }
+/* Phone: the coach note text uses the full width, under the picture (only "Assistant" and the label sit next to it) */
+@media (max-width: 720px) { #repCoachNote > :not(.cn-label) { margin-left: -54px; } }
 .ov-cards { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
 .ov-card { display: flex; gap: 12px; align-items: flex-start; padding: 14px 14px; border-radius: 14px; background: #fff; color: var(--ink); }
 .ov-card.focus { grid-column: 1 / -1; }
@@ -634,8 +635,90 @@ body:has(#screenScriptStudio.active) main { padding-top: 0; padding-bottom: 0; }
 .home-later { text-align: center; color: rgba(255, 255, 255, .7); margin: 8px 0 24px; }
 .home-sec { font: 500 28px/1.2 var(--serif); color: #fff; margin: 8px 0 16px; }
 .home-data .chart-grid + .hist { margin-top: 24px; }
-.home-progress { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.1fr) minmax(0, 1.1fr); gap: 16px; margin-bottom: 32px; }
-@media (max-width: 1000px) { .home-progress { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .home-progress > .panel { grid-column: 1 / -1; } }
+.home-progress { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 2.2fr); gap: 16px; margin-bottom: 32px; }
+@media (max-width: 1000px) { .home-progress { grid-template-columns: minmax(0, 1fr); } }
+/* Report Card (report_card.js): the Weekly, Monthly or Overview Report next to the Latest Panel */
+.report-card h3 { margin: 0; }
+.wk-head { gap: 12px; flex-wrap: wrap; }
+.wk-period { margin: 4px 0 10px; }
+.wk-score { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 12px; }
+.wk-score .num { font: 600 40px/1 var(--serif); color: var(--ink); }
+.wk-score .pill { align-self: center; }
+.wk-summary { margin: 12px 0 0; }
+.wk-summary .rc-num { background: var(--accent-soft); color: inherit; font-weight: 600; padding: 0 3px; border-radius: 4px; }
+.wk-line { display: flex; gap: 8px; margin: 8px 0 0; }
+.wk-line > span:first-child { flex: none; width: 1.2em; text-align: center; }
+.wk-good > span:first-child { color: var(--warn-mark); }
+.wk-sub { font: 700 17px var(--sans); color: var(--ink); margin: 20px 0 10px; text-transform: none; }
+.wk-plan { list-style: none; margin: 8px 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.wk-plan li { padding: 4px 10px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); font: 600 13px var(--sans); }
+.wk-plan li.wk-past { opacity: .5; text-decoration: line-through; }
+.wk-added { color: var(--ok); }
+/* Trend Chart (left) and Score Bars (right) */
+.rc-charts { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.rc-trend-svg { display: block; width: 100%; height: auto; }
+.rc-trend-svg .rc-grid { stroke: var(--line); stroke-width: 1; }
+.rc-trend-svg .rc-tick { fill: var(--muted); font: 10px var(--sans); }
+.rc-trend-svg .rc-axis-t { fill: var(--muted); font: 600 10px var(--sans); }
+.rc-trend-svg .rc-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.rc-trend-svg .rc-dot { fill: var(--accent); stroke: var(--surface, #fff); stroke-width: 2; }
+.rc-trend-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rc-trend-h .wk-sub { margin-bottom: 10px; }
+.rc-axis-pick { width: auto; min-height: 0; padding: 3px 26px 3px 8px; font: 600 13px var(--sans); border: 1px solid var(--line); border-radius: 8px; background-color: var(--surface); color: var(--ink); margin-top: 10px; }
+.rc-cols { display: flex; justify-content: space-around; align-items: flex-end; gap: 10px; height: 150px; }
+.rc-col { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; flex: 1; max-width: 48px; }
+.rc-col-v { font-weight: 600; font-size: 14px; }
+.rc-col-t { position: relative; flex: 1; width: 100%; max-width: 28px; border-radius: 8px 8px 4px 4px; background: var(--line); overflow: hidden; }
+.rc-col-f { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 8px 8px 4px 4px; background: var(--accent); }
+.rc-col-l { font-weight: 700; }
+.rc-key { margin-top: 8px; font-size: 12px; }
+/* Practice next (left) and Recommended plan (right) */
+.rc-foot { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; align-items: start; }
+.rc-charts > :only-child { grid-column: 1 / -1; max-width: 420px; }
+@media (max-width: 760px) { .rc-charts { grid-template-columns: minmax(0, 1fr); } }
+/* The Trend Chart switch is for PC only: on a phone the chart shows the overall score */
+@media (max-width: 760px), (pointer: coarse) { .rc-axis-pick { display: none; } }
+/* Practice next as keys: label chip (blue), missed words (orange), value */
+.rc-keys { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.rc-keys li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rc-key-l { padding: 4px 12px; border-radius: 999px; background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--accent); font: 700 14px var(--sans); }
+.rc-word { padding: 3px 10px; border-radius: 999px; background: #ffedd5; border: 1px solid #fdba74; color: #9a3412; font: 600 13px var(--sans); }
+.rc-key-v { font-weight: 600; }
+/* History: dropdown (Evaluate report / Weekly report / Monthly report), report rows, a report sliding in */
+/* History head, PC: title, then the dropdown and the flag on the right; the note and Delete all under it */
+.hist-head { display: grid; grid-template-columns: 1fr auto auto; grid-template-areas: "title kind flag" "sub del del"; align-items: center; gap: 8px 10px; }
+.hist-head #histH { grid-area: title; margin: 0; }
+.hist-head #histKindWrap { grid-area: kind; }
+.hist-head #histFbBtn { grid-area: flag; justify-self: end; }
+.hist-head .hist-sub { grid-area: sub; margin: 0; }
+.hist-head #delAll { grid-area: del; justify-self: end; }
+.hist-back { margin: 8px 0 0; width: 36px; height: 36px; padding: 0; border-radius: 50%; border: 1.5px solid var(--accent); color: var(--accent); }
+.hist-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.hist-stage { position: relative; overflow: hidden; margin-top: 10px; }
+.hist-rep-list { display: grid; gap: 8px; }
+.hist-detail-p { margin: 0 0 6px; font-weight: 700; }
+.hist-rep { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.hist-rep-p { flex: 1; font-weight: 600; }
+.hist-rep .num { font: 600 20px var(--serif); }
+.hist-row, .hist-rep { cursor: pointer; }
+.hist-row:hover td, .hist-rep:hover { background: var(--accent-soft); }
+.hist-row:focus-visible, .hist-rep:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hist-del-pc { text-align: right; }
+.hist-dur-m, .hist-del-m { display: none; }
+.report-card .wk-head { padding-right: 44px; }   /* room for the Report Flag */
+@media (max-width: 720px) { .report-card .wk-head { justify-content: flex-start; } .report-card #reportCardH { display: none; } }   /* phone: the dropdown takes the title's place */
+.btn-ict svg { display: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 720px) {
+  /* History head, phone: title and flag; the dropdown under the title, Delete all on its right */
+  .hist-head { grid-template-columns: 1fr auto; grid-template-areas: "title flag" "kind del"; }
+  .hist-head .hist-sub { display: none; }
+  /* Evaluate report rows: length next to the date, Delete in the length's column */
+  .hist-dur-m, .hist-del-m { display: inline; }
+  #historyBody .hist-dur-pc, #historyBody td.hist-del-pc, .t th.hist-del-pc { display: none; }
+  .btn-ict { width: 36px; height: 36px; min-height: 36px; padding: 0; justify-content: center; }
+  .btn-ict svg { display: block; }
+  .btn-ict .bt { display: none; }
+}
 @media (max-width: 640px) { .home-progress { grid-template-columns: minmax(0, 1fr); } .home-hero { padding-top: 24px; } }
 
 /* Chat rows: picture outside the bubble, like an online chat app */
@@ -785,6 +868,8 @@ body:has(#screenScriptStudio.active) main { padding-top: 0; padding-bottom: 0; }
 #mineMeta { margin: 4px 0 10px; }
 #minePreview { max-height: 56vh; max-height: 56dvh; overflow-y: auto; }
 .saved-head { align-items: center; }
+.mine-head { display: none; }   /* phones only (mobile.css) */
+.mine-view:has(#mineTitle:empty) #mineEditCancel { display: none; }   /* no script picked: nothing to edit */
 .saved-list { list-style: none; margin: 0; padding: 2px; display: flex; flex-direction: column; gap: 8px; max-height: 56vh; max-height: 56dvh; overflow-y: auto; }
 .saved-list[hidden] { display: none; }
 /* each saved script is the same file card the assistant sends in the chat, plus Edit and Delete */
@@ -849,6 +934,7 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 .reader-head h2 { min-width: 0; overflow-wrap: anywhere; }
 .reader-tools { flex: none; gap: 8px; flex-wrap: nowrap; }
 .reader-tools .btn[hidden] { display: none; }
+.reader-tools .rd-right { display: contents; }   /* a group only on phones (mobile.css) */
 .reader-more-btn.iconbtn { width: 44px; height: 44px; padding: 0; }
 .reader-more-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .reader-error { margin: 0 50px; }
@@ -862,8 +948,14 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 .reader-menu button[data-ra="practice"] { background: var(--accent); color: #fff; margin-top: 4px; }
 .reader-menu button[data-ra="practice"]:hover { background: var(--accent-hover); }
 .reader-menu button[hidden] { display: none; }
-.reader-menu.open, .reader-menu:hover, .reader-menu:focus-within, .reader-box:has(.reader-more-btn:hover) .reader-menu {
+/* Touch screens keep :hover and :focus on the last tapped button, so there only .open shows the menu
+   (the menu button toggles it, a tap outside closes it) */
+.reader-menu.open {
   transform: none; opacity: 1; visibility: visible; transition: transform .32s cubic-bezier(.2, .7, .3, 1), opacity .25s, visibility 0s; }
+@media (hover: hover) and (min-width: 721px) {
+  .reader-menu:hover, .reader-menu:focus-within, .reader-box:has(.reader-more-btn:hover) .reader-menu {
+    transform: none; opacity: 1; visibility: visible; transition: transform .32s cubic-bezier(.2, .7, .3, 1), opacity .25s, visibility 0s; }
+}
 @media (max-width: 560px) { .reader-error { margin: 0 20px; } .box.reader-box textarea.body-input { margin: 4px 20px 24px; } .reader-menu { top: 72px; } }
 @media (prefers-reduced-motion: reduce) { .reader-menu { transition: none; } }
 
@@ -951,7 +1043,7 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 .wc-sent-btn { display: inline; margin-left: 6px; padding: 2px 7px; border: 1px solid transparent; border-radius: var(--r-pill); background: transparent; color: var(--muted); font: 12px var(--sans); cursor: pointer; }
 .wc-sent-btn:hover, .wc-sent-btn:focus-visible { border-color: var(--line); }
 #wordCoach button:focus-visible, .wc-sent-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (max-width: 640px) { #wordCoach { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: 100%; border-radius: var(--r-panel) var(--r-panel) 0 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); } }
+@media (max-width: 640px) { #wordCoach { left: 8px !important; right: 8px; top: auto !important; bottom: 0; width: auto; max-height: 60dvh; overflow-y: auto; border-radius: var(--r-panel); padding-bottom: max(16px, env(safe-area-inset-bottom)); } }
 @media (prefers-reduced-motion: reduce) { #wordCoach { animation: none; } }
 .wc-checking::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 2px solid var(--accent-line); border-top-color: var(--accent); border-radius: 50%; animation: wc-spin 700ms linear infinite; }
 @keyframes wc-spin { to { transform: rotate(360deg); } }

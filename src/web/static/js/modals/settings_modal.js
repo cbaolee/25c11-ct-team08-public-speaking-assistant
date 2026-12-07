@@ -23,6 +23,7 @@ let current = null;   // open detail screen, or null when the list is shown
 export function openSettings() {
   showList(false);
   $('#emailReminders').checked = S.profile?.emailReminders !== false;
+  $('#emailWeekly').checked = S.profile?.emailWeekly === true;
   openModal('settingsModal');
 }
 
@@ -313,6 +314,17 @@ export function setupSettings() {
       const response = await api('/api/profile', { method: 'PATCH', json: { preferences: { email_reminders: value } } });
       if (!response.ok) throw new Error('save failed');
       if (S.user === user) { S.profile.emailReminders = value; refreshScheduleView(); }
+    } catch (_) { if (S.user === user) { input.checked = previous; toast(T('settings.saveError'), true); } }
+    finally { input.disabled = false; }
+  };
+  // Weekly Report Email Switch: preferences.email_weekly_report, off until the user turns it on
+  $('#emailWeekly').onchange = async e => {
+    const input = e.currentTarget, user = S.user, previous = S.profile.emailWeekly === true, value = input.checked;
+    input.disabled = true;
+    try {
+      const response = await api('/api/profile', { method: 'PATCH', json: { preferences: { email_weekly_report: value } } });
+      if (!response.ok) throw new Error('save failed');
+      if (S.user === user) S.profile.emailWeekly = value;
     } catch (_) { if (S.user === user) { input.checked = previous; toast(T('settings.saveError'), true); } }
     finally { input.disabled = false; }
   };

@@ -124,7 +124,11 @@ export function renderAccount() {
   $('#guestBtns').hidden = on;
   $('#userBtn').hidden = !on;
   closeUserMenu();
-  if (on) { $('#uName').textContent = S.user.name; paintAvatar($('#avTop')); }
+  if (on) {
+    $('#uName').textContent = S.user.name;
+    $('#uNameShort').textContent = S.user.name.trim().split(/\s+/).pop();   // phones: the last word only (Thai Mac Tuong Vi -> Vi)
+    paintAvatar($('#avTop'));
+  }
   syncHeader();
 }
 /* Each screen remembers where the user had scrolled to, and going back to it returns there instead
@@ -150,7 +154,7 @@ export function go(name, opts) {
   if (name === 'practice' && practiceLocked()) return;   // an evaluation runs in the background: Practice waits for it
   if (S.scrollKey && !$('#viewApp').hidden) S.scrollPos[S.scrollKey] = window.scrollY;   // where the user leaves this screen
   const fromPos = screenPos(S.screen, S.from);   // measured before S.from changes
-  if ((name === 'report' || name === 'profile') && S.screen !== name) S.from = S.screen;
+  if ((name === 'report' || name === 'profile' || name === 'guide') && S.screen !== name) S.from = S.screen;
   const dir = screenPos(name, S.from) < fromPos ? -1 : 1;   // 1: old slides left, new comes from the right
   stopPlayback();
   S.screen = name;

@@ -14,6 +14,8 @@ Closes #
 
 <!-- Only for UI changes. Otherwise write "Not applicable". -->
 
+- [ ] Updated `docs/help_kb` if the UI changed (screens, buttons, popups; see ADR-024)
+
 ## AI usage declaration
 
 <!-- Pick exactly one of the first two lines. See docs/conventions/ai_use_log_conventions.md -->
