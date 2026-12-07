@@ -7,7 +7,7 @@ import { $$ } from './utils.js';
 export const TEXT = {
   app: { loading: 'Loading your practice…', name: 'Public Speaking Assistant', tagline: 'Read your script aloud. See exactly where to improve.' },
   busy: { saving: 'Saving…', writesWaiting: 'Saving… {n} more waiting', sending: 'Sending the code…', deleting: 'Deleting…', loading: 'Loading…', signingIn: 'Logging in…', signingUp: 'Creating your account…', verifying: 'Checking the code…' },
-  common: { skip: 'Skip to content', copyMessage: 'Copy message', copied: 'Copied', back: 'Back', cancel: 'Cancel', save: 'Save', done: 'Done', close: 'Close', play: 'Play', pause: 'Pause', delete: 'Delete', na: 'N/A' },
+  common: { skip: 'Skip to content', copyMessage: 'Copy message', copied: 'Copied', back: 'Back', cancel: 'Cancel', save: 'Save', saveChanges: 'Save changes', done: 'Done', close: 'Close', play: 'Play', pause: 'Pause', delete: 'Delete', na: 'N/A' },
   /* Same slugs and labels as CATEGORY_SLUG_MAP (src/text_processing/contracts.py) and data/templates/<slug>/ */
   topics: { cinematography: 'Cinematography', gender_studies: 'Gender Studies', information_technology: 'Information Technology', learning_experiences: 'Learning Experiences', sports: 'Sports', wildlife: 'Wildlife' },
   nav: { label: 'Main', open: 'Menu', exitHint: 'Press Back again to exit', home: 'Home', script: 'Script', practice: 'Practice', schedule: 'Schedule' },
@@ -219,9 +219,15 @@ export const TEXT = {
     discardT: 'Discard this audio?', discardD: 'The recording will be removed. You can record again.', discardOk: 'Discard audio'
   },
 
-  /* Script Reader: edit in place and the slide-out menu */
+  /* Script Reader / Draft Canvas: inline split-pane review, edit in place, and quick actions */
   reader: {
     more: 'More actions', editSaved: 'Changes kept in this chat.',
+    openDraft: 'Open draft', hideDraft: 'Hide draft panel',
+    kindDraft: 'Draft', kindSaved: 'Saved script',
+    updating: 'Writing a new version...',
+    viewing: 'Viewing', openCard: 'Open',
+    practiceShort: 'Practice',
+    resizeAria: 'Resize chat and draft panels',
     unsavedTitle: 'Your edits are not saved', unsavedMsg: 'This uses the script as it was before your edits. Save your edits first to use the new version.',
     useLast: 'Use the last saved version'
   },
@@ -311,10 +317,15 @@ export const TEXT = {
     title: 'Evaluation report', again: 'Practice again', history: 'View history',
     meta: '{title}{accent}', accentPart: ' · {accent}',
     txSr: 'Hover or focus a marked word to see what went wrong. Click any word or time to jump to that moment in the recording.', transcript: 'Transcript',
+    txHint: 'Click any marked word to open Word Coach and listen back.',
+    filterAria: 'Filter transcript highlights',
+    filterAll: 'All', filterWrong: 'Wrong', filterNear: 'Near', filterMissing: 'Skipped', filterPause: 'Pauses', filterFiller: 'Fillers',
+    speedAria: 'Playback speed',
     seek: 'Position in your recording', asideLabel: 'Score and next steps',
     overall: 'Overall score', outOf: '/ 100',
-    parts: 'Score breakdown',
+    parts: 'Score breakdown', partsHint: 'Select a category for details',
     pA: 'Accuracy', pF: 'Fluency and pacing', pP: 'Clarity and intonation', pS: 'Meaning match',
+    pAShort: 'Accuracy', pFShort: 'Fluency', pPShort: 'Clarity', pSShort: 'Meaning',
     wA: '40%', wF: '30%', wP: '20%', wS: '10%',
     dA: '{n} of {total} words wrong or missing',
     dF: 'Pace, pauses and filler words',
@@ -362,7 +373,9 @@ export const TEXT = {
 
   profile: {
     title: 'Profile', sub: 'Your details and your 30-second baseline voice.',
-    userInfo: 'Your details', editInfo: 'Edit details', changeAvatar: 'Change photo', removeAvatar: 'Remove photo',
+    userInfo: 'Your details', editInfo: 'Edit details', changeAvatar: 'Change photo', uploadPhoto: 'Upload new photo', addPhoto: 'Upload photo', photoActions: 'Change or remove photo', removeAvatar: 'Remove photo',
+    editRowAria: 'Edit {field}', unsavedOne: '1 unsaved change', unsavedMany: '{n} unsaved changes',
+    discardT: 'Discard unsaved changes?', discardD: 'You have unsaved changes to your profile details. Leave without saving?', discardOk: 'Discard',
     rowName: 'Name', rowGender: 'Gender', rowAge: 'Age', rowAccent: 'Target accent', rowBaseline: 'Baseline voice', rowBaselineDone: 'Recorded on {date}', rowNotSet: 'Not set',
     baselineTitle: 'Baseline voice', baselineNote: 'Read the passage naturally, as in a normal conversation. Your pitch and pauses are compared with this recording.',
     start: 'Start recording', stop: 'Stop recording', again: 'Record again', recording: 'Recording...',
@@ -404,7 +417,7 @@ export const TEXT = {
     test: 'Test microphone', testing: 'Say a few words...', testOk: 'The microphone is working.', ok: 'Audio settings saved.'
   },
   settings: { emailReminders: 'Email reminders', emailRemindersHelp: 'One email 30 minutes before each scheduled session (08:00 for all-day sessions).',
-    emailWeekly: 'Report email', emailWeeklyHelp: 'Your weekly report every Monday and your monthly report when a month ends, by email. Off unless you turn it on.', saveError: 'Could not save this setting. Try again.', title: 'Settings', back: 'Back', permissions: 'Permissions', audio: 'Audio', speed: 'Reading speed', password: 'Change password', delete: 'Delete account' },
+    emailWeekly: 'Report email', emailWeeklyHelp: 'Your weekly report every Monday and your monthly report when a month ends, by email. Off unless you turn it on.', saveError: 'Could not save this setting. Try again.', title: 'Settings', sub: 'Manage your practice preferences, audio, reading speed, and account security.', navLabel: 'Settings sections', groupPrefs: 'Preferences', groupAccount: 'Account', generalPerms: 'General & Permissions', generalPermsSub: 'Manage practice reminders and voice recording permission.', back: 'Back', permissions: 'Permissions', audio: 'Audio', speed: 'Reading speed', password: 'Password', delete: 'Delete account' },
   del: {
     title: 'Delete account', sub: 'This permanently deletes your account with all your recordings, your baseline, your scripts and your practice history. It cannot be undone.',
     password: 'Enter your current password to confirm', agree: 'Agree',
@@ -426,7 +439,8 @@ export const TEXT = {
     verdict_more: 'This take needs more practice. Fix one thing at a time.',
     na: 'No overall assessment: one part could not be scored.',
     strongest: 'Strongest', improve: 'Improve', focus: 'Focus next', allGood: 'All four parts are in good shape.',
-    gPace: 'Pace', gHes: 'Hesitations / min', gFiller: 'Filler words', gWrong: 'Wrong / skipped', gPitch: 'Pitch range', gWords: '{n} of {total}',
+    gPace: 'Pace', gHes: 'Hesitations', gFiller: 'Fillers', gWrong: 'Word errors', gPitch: 'Pitch range', gWords: '{n}/{total}',
+    tPace: 'Target: 130–160', tHes: 'Target: ≤ 1.0/min', tFiller: 'Target: ≤ 4%', tWrong: 'Low errors', tPitch: 'Target: ≥ 6 st',
     keyNumbers: 'Key numbers', onTarget: 'On target', workOn: 'Work on it',
     coachWho: 'Assistant',
     aiLabelNoScore: 'AI feedback on this recording',
@@ -465,7 +479,7 @@ export const TEXT = {
     wrongT: 'wrong word', nearT: 'close match', missT: 'skipped'
   },
   part: {
-    view: 'View details', title: 'Score details', toc: 'Contents', tabsLabel: 'Score parts', weight: 'Weight in the overall score: {w}',
+    view: 'View details', title: 'Score details', backToOverall: 'Back to overall', toc: 'Contents', tabsLabel: 'Score parts', weight: 'Weight in the overall score: {w}',
     band_good: 'Strong', band_mid: 'Fair', band_low: 'Needs work',
     assess: 'Assessment', measured: 'What we measured', suggest: 'Suggestions', review: 'Words to review',
     reviewHint: 'Click a word to hear it in the recording.', more: '+{n} more', nothing: 'Nothing to fix here. Keep practicing to confirm it.',

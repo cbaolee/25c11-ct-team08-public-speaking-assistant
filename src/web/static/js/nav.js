@@ -1,6 +1,8 @@
 import { redrawCharts } from './charts.js';
 import { heroLightsOn } from './screens/home.js';
 import { practiceLocked } from './screens/practice.js';
+import { confirmDiscardProfile, hasUnsavedProfileChanges, resetProfileDraft } from './screens/profile.js';
+import { leaveSettings } from './modals/settings_modal.js';
 import { syncHero, syncStage } from './screens/landing.js';
 import { stopPlayback } from './screens/report.js';
 import { RENDER, S } from './state.js';
@@ -14,7 +16,7 @@ import { $, $$ } from './utils.js';
 /* Screen name ('scriptStudio') -> element id ('screenScriptStudio'). */
 export function screenId(name) { return 'screen' + name.charAt(0).toUpperCase() + name.slice(1); }
 
-export const SCREEN_ORDER = { home: 0, scriptStudio: 1, practice: 2, schedule: 3, guide: 4, profile: 5 };
+export const SCREEN_ORDER = { home: 0, scriptStudio: 1, practice: 2, schedule: 3, guide: 4, profile: 5, settings: 6 };
 export function screenPos(name, from) {
   if (name === 'report') return (SCREEN_ORDER[from] !== undefined ? SCREEN_ORDER[from] : 0) + .5;
   return SCREEN_ORDER[name] !== undefined ? SCREEN_ORDER[name] : 0;
@@ -33,7 +35,7 @@ export function leaveScreen(el, dir) {
   a.onfinish = done; el._leaveDone = done;
 }
 /* Old screen kept still where it is (pinned like leaveScreen, no motion) until endLeaving() is called;
-   used when the new screen plays its own entrance on top of it (the Guide paper flight). */
+   used when the new screen plays its own entrance on top of it. */
 export function holdScreen(el) {
   el.style.top = (el.offsetTop - window.scrollY) + 'px'; el.style.left = el.offsetLeft + 'px'; el.style.width = el.offsetWidth + 'px';
   el.classList.add('leaving'); el.setAttribute('aria-hidden', 'true');
@@ -151,10 +153,18 @@ export function syncScrollThumb() {
 export function go(name, opts) {
   opts = opts || {};
   if (!S.user) { showView('landing'); return; }
+  if (S.screen === 'profile' && name !== 'profile') {
+    if (!opts.force && hasUnsavedProfileChanges()) {
+      confirmDiscardProfile(() => go(name, { ...opts, force: true }));
+      return;
+    }
+    resetProfileDraft();
+  }
+  if (S.screen === 'settings' && name !== 'settings') leaveSettings();
   if (name === 'practice' && practiceLocked()) return;   // an evaluation runs in the background: Practice waits for it
   if (S.scrollKey && !$('#viewApp').hidden) S.scrollPos[S.scrollKey] = window.scrollY;   // where the user leaves this screen
   const fromPos = screenPos(S.screen, S.from);   // measured before S.from changes
-  if ((name === 'report' || name === 'profile' || name === 'guide') && S.screen !== name) S.from = S.screen;
+  if ((name === 'report' || name === 'profile' || name === 'settings' || name === 'guide') && S.screen !== name) S.from = S.screen;
   const dir = screenPos(name, S.from) < fromPos ? -1 : 1;   // 1: old slides left, new comes from the right
   stopPlayback();
   S.screen = name;
@@ -164,7 +174,7 @@ export function go(name, opts) {
   if (slide) { if (opts.holdPrev) holdScreen(prev); else leaveScreen(prev, dir); prev._top0 = null; }   // holdPrev: the old screen stays still until endLeaving()
   $$('.screen').forEach(s => s.classList.toggle('active', s.id === screenId(name)));
   if (name === 'home' && prev !== next) heroLightsOn();   // coming back to Home: lights come on, as when scrolling up
-  if (slide && !opts.noSlideIn) slideIn(next, dir, 120);   // noSlideIn: the caller plays its own entrance (Guide paper flight)
+  if (slide && !opts.noSlideIn) slideIn(next, dir, 120);   // noSlideIn: the caller plays its own entrance 
   const navName = name === 'report' ? (['scriptStudio', 'practice'].indexOf(S.from) >= 0 ? S.from : 'home') : name;
   $$('#nav [data-go]').forEach(b => { if (b.getAttribute('data-go') === navName) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   moveNavPill(true);
