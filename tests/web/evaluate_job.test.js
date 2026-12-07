@@ -10,7 +10,7 @@ const HOLD_MS = 3000;         // CONFIG.EVAL_DOCK_HOLD_MS in the harness
 
 function harness(replies) {
   const source = fs.readFileSync('src/web/static/js/screens/practice.js', 'utf8');
-  const code = source.slice(source.indexOf('export function cancelEval()'), source.indexOf('export function finishEvalReal')).replaceAll('export ', '');
+  const code = source.slice(source.indexOf('export function cancelEval()'), source.indexOf('export async function finishEvalReal')).replaceAll('export ', '');
   const nodes = new Map(), calls = [], kept = [], timers = [], intervals = [], errors = [], finished = [], closed = [], dialogs = [], screens = [];
   const node = () => ({ textContent: '', innerHTML: '', hidden: false, offsetWidth: 0, style: {}, dataset: {}, attrs: {}, classes: new Set(),
     setAttribute(k, v) { this.attrs[k] = v; },

@@ -40,7 +40,7 @@ import { openSettings, setupSettings } from './modals/settings_modal.js';
 import { go, moveNavPill, moveSegPills, paintAvatar, renderAccount, showView, syncHeader, syncScrollThumb } from './nav.js';
 import { deleteSession, openReport } from './screens/history.js';
 import { kickFollow, setStageAuth, syncHero, syncStage } from './screens/landing.js';
-import { cancelEval, dropRecording, togglePause, onSheetClick, toggleMineEdit, goStep, loadFollowWpm, onAudioFile, onFollowWpm, paintFollowWpm, pickSample, renderPractice, runEval, saveMineEdit, saveOwn, setupMineTitle, toggleMineList, selectPickerTab, toggleEvalDock, toggleRecording, updateOwnCount, useScript, userCancelEval } from './screens/practice.js';
+import { cancelEval, dropRecording, practiceAgain, togglePause, onSheetClick, toggleMineEdit, goStep, loadFollowWpm, onAudioFile, onFollowWpm, paintFollowWpm, pickSample, renderPractice, runEval, saveMineEdit, saveOwn, setupMineTitle, toggleMineList, selectPickerTab, toggleEvalDock, toggleRecording, updateOwnCount, useScript, userCancelEval } from './screens/practice.js';
 import { closeStudioSavedMenu, confirmScriptName, onSavedListClick, paintNameCount, toggleStudioSavedMenu } from './screens/saved_scripts.js';
 import { closeReader, onMenuClick, reopenLastDraft, saveEdit, setupReaderTitle, setupStudioResizer, toggleEdit, toggleMenu } from './screens/script_reader.js';
 import { closeAvatarMenu, listenBaseline, onBaselineAudioError, openBaselineRecorder, setupProfileInline, toggleBaseline } from './screens/profile.js';
@@ -67,7 +67,7 @@ export function loadConfig() {
     const job = c.evaluate_job || {};
     CONFIG.EVAL_JOB = { pollMs: job.poll_interval_ms ?? CONFIG.EVAL_JOB.pollMs, maxWaitS: job.max_wait_s ?? CONFIG.EVAL_JOB.maxWaitS, weights: job.stage_weights ?? CONFIG.EVAL_JOB.weights, tauS: job.stt_estimate_tau_s ?? CONFIG.EVAL_JOB.tauS, closeDelayMs: job.done_close_delay_ms ?? CONFIG.EVAL_JOB.closeDelayMs, announcePct: job.announce_step_pct ?? CONFIG.EVAL_JOB.announcePct };
     CONFIG.RETENTION = { insufficientDays: (c.retention || {}).insufficient_days ?? CONFIG.RETENTION.insufficientDays };
-    CONFIG.COACH = { maxFocus: (c.coach || {}).max_focus_items ?? CONFIG.COACH.maxFocus };
+    CONFIG.COACH = { maxFocus: (c.coach || {}).max_focus_items ?? CONFIG.COACH.maxFocus, reportWaitS: c.coach?.report_wait_s ?? 8 };
     const fb = c.feedback || {};
     CONFIG.FEEDBACK = { minChars: fb.message_min_chars ?? CONFIG.FEEDBACK.minChars, maxChars: fb.message_max_chars ?? CONFIG.FEEDBACK.maxChars, sendsPerHour: fb.sends_per_hour ?? CONFIG.FEEDBACK.sendsPerHour, cooldownS: fb.send_cooldown_s ?? CONFIG.FEEDBACK.cooldownS, timeoutMs: fb.send_timeout_ms ?? CONFIG.FEEDBACK.timeoutMs };
     const hp = c.help || {};
@@ -154,6 +154,7 @@ export function init() {
   document.addEventListener('click', e => {
     const g = e.target.closest('[data-go]');
     if (g) {
+      if (g.closest('#repHeadActions') && g.getAttribute('data-go') === 'practice' && S.practiceReport?.session === S.currentSession) practiceAgain();
       closeUserMenu(); go(g.getAttribute('data-go'), { scrollTo: g.getAttribute('data-scroll') });   // data-scroll: open the screen at that element
       return;
     }
@@ -279,6 +280,7 @@ export function init() {
   $('#voiceRecordTab').onclick = () => { if (S.rec) return; S.voiceTab = 'rec'; renderPractice(); };
   $('#voiceUploadTab').onclick = () => { if (S.rec) return; S.voiceTab = 'up'; renderPractice(); };
   $('#recBtn').onclick = toggleRecording;
+  $('#practiceReportAgain').onclick = practiceAgain;
   $$('#steps [data-step]').forEach(b => { b.onclick = () => goStep(+b.getAttribute('data-step')); });
   $('#recClear').onclick = () => openConfirmDialog(T('practice.discardT'), T('practice.discardD'), T('practice.discardOk'), () => { S.audio = null; dropRecording('evaluate'); renderPractice(); $('#recBtn').focus(); });
   $('#dropBtn').onclick = () => $('#fileIn').click();

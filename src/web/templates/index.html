@@ -370,7 +370,6 @@
   <ol class="steps" id="steps" data-t-aria="practice.stepsLabel">
     <li id="st1"><button type="button" data-step="1"><span class="n">1</span><span data-t="practice.step1"></span></button></li>
     <li id="st2"><button type="button" data-step="2"><span class="n">2</span><span data-t="practice.step2"></span></button></li>
-    <li id="st3"><button type="button" data-step="3"><span class="n">3</span><span data-t="practice.step3"></span></button></li>
   </ol></div>
   <div class="panel" id="practicePanel">
     <div id="pStep1">
@@ -450,6 +449,10 @@
     <div class="reader reader-wide" id="sheet" tabindex="0" data-t-aria="practice.sheetLabel"></div>
     </div>
     </div>
+  </div>
+  <div id="practiceReport" hidden>
+    <div class="row"><button class="btn btn-primary" type="button" id="practiceReportAgain" data-t="report.again"></button><button class="btn" type="button" data-go="home" data-scroll="histSection" data-t="report.history"></button></div>
+    <div id="practiceReportHost"></div>
   </div>
 </section>
 
@@ -883,6 +886,7 @@
     <li class="ev-step" data-key="pitch" data-state="pending"><span class="ev-icon" aria-hidden="true"></span><span data-t="eval.stages.pitch"></span><span class="ev-status"></span></li>
     <li class="ev-step" data-key="semantic" data-state="pending"><span class="ev-icon" aria-hidden="true"></span><span data-t="eval.stages.semantic"></span><span class="ev-status"></span></li>
     <li class="ev-step" data-key="save" data-state="pending"><span class="ev-icon" aria-hidden="true"></span><span data-t="eval.stages.save"></span><span class="ev-status"></span></li>
+    <li class="ev-step" data-key="coach" data-client data-state="pending"><span class="ev-icon" aria-hidden="true"></span><span data-t="eval.stages.coach"></span><span class="ev-status"></span></li>
   </ol>
   <p class="note" id="ovStep" hidden></p>
   <span class="ev-sr" id="evLive" aria-live="polite"></span>

@@ -78,8 +78,8 @@ function setupDetailPage() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !page.hidden) { e.stopPropagation(); closeDetailPage(); } }, true);
   matchMedia(PHONE_QUERY).addEventListener('change', e => { if (!e.matches) closeDetailPage(false); });
   // leaving the Report (top bar, nav) closes the page
-  new MutationObserver(() => { if (!$('#screenReport').classList.contains('active')) closeDetailPage(false); })
-    .observe($('#screenReport'), { attributes: true, attributeFilter: ['class'] });
+  const reportObserver = new MutationObserver(() => { if (!$('#screenReport').classList.contains('active') && !($('#screenPractice').classList.contains('active') && $('#screenPractice').classList.contains('is-report'))) closeDetailPage(false); });
+  [$('#screenReport'), $('#screenPractice')].forEach(el => reportObserver.observe(el, { attributes: true, attributeFilter: ['class'] }));
 }
 
 /* ---- 2. Script Studio ---- */

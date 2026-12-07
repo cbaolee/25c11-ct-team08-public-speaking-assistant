@@ -4,7 +4,7 @@ export const CONFIG = {
   EVAL_JOB: { pollMs: 700, maxWaitS: 360, weights: { upload: 5, decode: 10, vad: 10, stt: 35, align: 10, fluency: 5, pitch: 10, semantic: 10, save: 5 }, tauS: 20, closeDelayMs: 400, announcePct: 25 }, // fallback mirrors app_constants.toml [evaluate_job]
   PART_GOOD_MIN: 85,                   // a part score from here counts as good (Overview, key numbers, coach note)
   RETENTION: { insufficientDays: 7 }, // fallback mirrors app_constants.toml [retention] insufficient_days and SQL pg_cron
-  COACH: { maxFocus: 3 },             // fallback mirrors app_constants.toml [coach] max_focus_items
+  COACH: { maxFocus: 3, reportWaitS: 8 },             // fallback mirrors app_constants.toml [coach] max_focus_items
   HELP: { perDay: 30, perMinute: 5, maxChars: 500, historyTurns: 6, historyMaxChars: 800 }, // fallback mirrors app_constants.toml [help]
   WEEKLY: { minLastWeek: 3, maxRecent: 7, maxPracticeNext: 3, planMax: 5, keepWeeks: 12, pageSize: 6 }, // fallback mirrors app_constants.toml [weekly_report]
   MONTHLY: { keepMonths: 12, pageSize: 6 }, // fallback mirrors app_constants.toml [monthly_report]

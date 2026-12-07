@@ -56,7 +56,7 @@
   #wordCoach .wc-close { width: 36px; height: 36px; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); color: var(--accent); font-size: 22px; }
 
   /* ---- Report ---- */
-  #screenReport .rep-actions, #repHeadActions .btn[data-scroll] { display: none; }
+  #screenReport .rep-actions, #screenPractice.is-report .rep-actions, #repHeadActions .btn[data-scroll] { display: none; }
   /* Order on phones: Overview (AI Coach), Key numbers, Score card (with inline sliding details), Transcript & Volume */
   .rep { display: flex; flex-direction: column; gap: 16px; }
   .rep-left, .rep-aside { display: contents; }

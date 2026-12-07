@@ -7,6 +7,7 @@ import { go, moveSegPills } from '../nav.js';
 import { deltaPill } from '../screens/home.js';
 import { CONFIG, RENDER, S } from '../state.js';
 import { openWordCoach, openSentenceCoach, closeWordCoach } from './word_coach.js';
+import { practiceAgain } from './practice.js';
 import { $, $$, IC, esc, fmtTime, plain } from '../utils.js';
 
 /* ---------- Report ---------- */
@@ -168,12 +169,13 @@ function fetchCoachNote(s) {
   return coachPending.get(s.id);
 }
 /* Opening an old report: the Assistant's note loads with the report, so the page shows whole (waits at most maxMs) */
-export function prefetchCoachNote(s, maxMs = 8000) {
+export function prefetchCoachNote(s, maxMs = CONFIG.COACH.reportWaitS * 1000) {
   const mode = coachNoteMode(s);
   if (mode === 'none' || mode === 'client-rule' || coachCache.has(s.id)) return Promise.resolve();
   return Promise.race([fetchCoachNote(s).catch(() => {}), new Promise(r => setTimeout(r, maxMs))]);
 }
 export async function loadCoachNote(s) {
+  const user = S.user;
   const mode = coachNoteMode(s); if (mode === 'none') return;
   const el = $('#repCoachNote'); if (!el) return;
   if (mode === 'client-rule') { renderCoachNote(el, insufficientCoachNote(s), s); return; }
@@ -182,9 +184,9 @@ export async function loadCoachNote(s) {
   for (let i = 0; i < 3; i++) { const bar = document.createElement('span'); bar.className = 'skel cn-skel'; el.append(bar); }
   try {
     const j = await fetchCoachNote(s);
-    if (S.currentSession === s && $('#repCoachNote') === el) renderCoachNote(el, j, s);
+    if (S.user === user && S.currentSession === s && $('#repCoachNote') === el) renderCoachNote(el, j, s);
   } catch (_) {
-    if (S.currentSession === s && $('#repCoachNote') === el) { if (s.sc.status === 'insufficient_audio') renderCoachNote(el, insufficientCoachNote(s), s); else { el.textContent = coachNote(s); el.removeAttribute('aria-busy'); } }
+    if (S.user === user && S.currentSession === s && $('#repCoachNote') === el) { if (s.sc.status === 'insufficient_audio') renderCoachNote(el, insufficientCoachNote(s), s); else { el.textContent = coachNote(s); el.removeAttribute('aria-busy'); } }
   }
 }
 const OV_IC = {
@@ -242,18 +244,27 @@ export function keyNumbersHtml(sc) {
   }).join('') + '</ul>';
 }
 let activePartKey = 'A';
+export function mountReport(host) {
+  const state = $('#repState'), main = $('#repMain');
+  if (state.parentElement !== host || main.parentElement !== host) host.append(state, main);
+}
 RENDER.report = function () {
   const s = S.currentSession;
   if (!s) { go('home'); return; }
-  const sc = s.sc, an = s.an;
+  mountReport($('#screenReport'));
   $('#repMeta').textContent = T('report.meta', { title: s.title, accent: s.accent ? T('report.accentPart', { accent: s.accent }) : '' });
+  $('#repHeadActions').hidden = false;
+  renderReportBody(s);
+};
+export function renderReportBody(s, { inPractice = false } = {}) {
+  const sc = s.sc, an = s.an;
   $('#player').hidden = !!s.remote && !s.audioUrl;   // compact session or audio file not available
   const bad = sc.status !== 'ok';
   $('#repState').hidden = !bad; $('#repMain').hidden = bad;
-  $('#repHeadActions').hidden = false;
   hideTip();
   if (bad) {
     $('#repState').innerHTML = '<div class="panel state"><span class="pill bad">' + IC.alert + esc(T('common.na')) + '</span><h2>' + esc(T('report.stInsT')) + '</h2><p>' + esc(sc.reason === 'empty_transcript' ? T('eval.insEmpty') : T('report.stInsD', { p: Math.floor(Math.round((sc.voicedRatio || 0) * 100 * 1e6) / 1e6) })) + ' ' + esc(T('report.stInsNotScored')) + (s.remote ? ' ' + esc(T('report.stInsKept', { n: CONFIG.RETENTION.insufficientDays })) : '') + '</p><div class="ov-coach"><span class="ov-coach-av" aria-hidden="true">' + IC.ai + '</span><div class="ov-coach-in"><p class="ov-coach-who">' + esc(T('overview.coachWho')) + '</p><div class="ov-coach-text" id="repCoachNote"></div></div></div><button class="btn btn-primary" type="button" data-go="practice">' + esc(T('report.stInsCta')) + '</button></div>';
+    if (inPractice) { const button = $('#repState [data-go=practice]'); button.removeAttribute('data-go'); button.onclick = practiceAgain; }
     loadCoachNote(s);
     return;
   }
@@ -307,9 +318,10 @@ export function fitReportAside() {
     }
   });
 }
-window.addEventListener('resize', () => { if (S.screen === 'report') fitReportAside(); });
+export function reportVisible() { return (S.screen === 'report' && $('#repMain').parentElement === $('#screenReport')) || (S.screen === 'practice' && !!S.practiceReport && $('#repMain').parentElement === $('#practiceReportHost')); }
+window.addEventListener('resize', () => { if (reportVisible()) fitReportAside(); });
 if (window.ResizeObserver) {
-  const ro = new ResizeObserver(() => { if (S.screen === 'report') fitReportAside(); });
+  const ro = new ResizeObserver(() => { if (reportVisible()) fitReportAside(); });
   ['#repScoreOverview', '#mpartBody'].forEach(sel => { const el = $(sel); if (el) ro.observe(el); });
 }
 

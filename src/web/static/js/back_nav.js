@@ -3,7 +3,7 @@ import { isMineDrawerOpen, isPhone, setMineDrawer } from './mobile_ui.js';
 import { closeNavDrawer, isNavDrawerOpen } from './nav_drawer.js';
 import { go } from './nav.js';
 import { isOpeningReport } from './screens/history.js';
-import { goStep } from './screens/practice.js';
+import { goStep, practiceAgain } from './screens/practice.js';
 import { closeWordCoach } from './screens/word_coach.js';
 import { S } from './state.js';
 import { closeUserMenu } from './top_bar.js';
@@ -52,7 +52,7 @@ let tapPushed = false;
 let entries = 0, ignorePops = 0, exitAt = 0;
 const shown = el => el && !el.hidden && el.offsetParent !== null;
 const open = sel => { const el = $(sel); return !!el && !el.hidden; };
-const practiceStep = () => (S.choosing || !S.texts[S.pickerTab] ? 1 : !S.audio ? 2 : 3);
+const practiceStep = () => (S.practiceReport ? 3 : S.choosing || !S.texts[S.pickerTab] ? 1 : 2);
 const studioSavedOpen = () => { const b = $('#studioSavedButton'); return !!b && b.getAttribute('aria-expanded') === 'true'; };
 /* How many presses of Back lead to Home with nothing open */
 function depth() {
@@ -92,6 +92,7 @@ function stepBack() {
     return false;
   }
   if (S.screen === 'home') return false;
+  if (S.screen === 'practice' && S.practiceReport) { practiceAgain(); return true; }
   if (S.screen === 'practice' && practiceStep() > 1) { if (!S.rec) goStep(practiceStep() - 1); return true; }   // one step back; nothing while recording
   const back = $$('#screen' + S.screen.charAt(0).toUpperCase() + S.screen.slice(1) + ' [data-back]').find(shown);
   if (back) back.click(); else go('home');
