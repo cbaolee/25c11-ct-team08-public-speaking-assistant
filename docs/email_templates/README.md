@@ -4,8 +4,8 @@ The two emails Supabase Auth sends for this app, and the emails the app sends it
 
 | File | Supabase template | Subject |
 | --- | --- | --- |
-| `confirm_signup.html` | _Authentication → Email Templates → Confirm signup_ | `PS Assistant - Your verification code` |
-| `reset_password.html` | _Authentication → Email Templates → Reset password_ | `PS Assistant - Your verification code` |
+| `confirm_signup.html` | _Authentication → Email Templates → Confirm signup_ | `Voxora - Your verification code` |
+| `reset_password.html` | _Authentication → Email Templates → Reset password_ | `Voxora - Your verification code` |
 
 ## How to update a template
 
@@ -46,8 +46,8 @@ The emails follow the app's look (tokens in `src/web/static/css/base.css`):
 
 | Subject | Preheader (first line in the inbox) | When |
 | --- | --- | --- |
-| `PS Assistant - You have a scheduled practice in 30 minutes` | `Practice in 30 minutes: 10 min at 19:30` (no length: `Practice in 30 minutes at 19:30`) | timed session |
-| `PS Assistant - You have a scheduled practice today` | `Practice today (all day): 10 min` (no length: `Practice today (all day)`) | all-day session (sent at 08:00) |
+| `Voxora - You have a scheduled practice in 30 minutes` | `Practice in 30 minutes: 10 min at 19:30` (no length: `Practice in 30 minutes at 19:30`) | timed session |
+| `Voxora - You have a scheduled practice today` | `Practice today (all day): 10 min` (no length: `Practice today (all day)`) | all-day session (sent at 08:00) |
 
 Times are in the event's own time zone. Placeholders: `$greeting`, `$heading`, `$preheader`, `$when`, `$length`, `$category`, `$script`, `$note_row` (HTML) / `$note_line` (text), `$button`. The mailer escapes the display name, note and script title before they go into the HTML part. The **Open practice** button links to `{APP_URL}/?checkin=<event id>@<YYYY-MM-DD>`, which opens that day in Schedule after log in; without `APP_URL` there is no button. Same design rules as above; the session details sit in the soft blue panel.
 
@@ -55,4 +55,4 @@ Times are in the event's own time zone. Placeholders: `$greeting`, `$heading`, `
 
 `weekly_report.html` and `weekly_report.txt` are also filled by `src/app/schedule/mailer.py` (`send_weekly_report`, `send_monthly_report`) and sent through the same SMTP settings. Each cron job sends its email once, when the report is stored, and only to users who turned on **Report email** in Settings (`preferences.email_weekly_report`, off by default). The Overview Report has no email.
 
-Subjects: `PS Assistant - Your last week report`, `PS Assistant - Your last month report`. The HTML part has the same order as the Report Card in the app: average score with its change (`$score_block`), the summary with its numbers marked (`$summary_block`), Scores by part (`$charts_block`; no Trend Chart, since mail apps drop SVG), ★ Went well and ❗ Needs work (`$lines_block`), Practice next | Recommended plan (`$foot_block`), `$button`, `$footer`. The two columns are inline blocks, so they stack on a narrow screen. The text part uses `$period`, `$score`, `$summary_line`, `$went_well_line`, `$needs_work_line`, `$bar_lines`, `$practice_lines`, `$plan_lines`. Every text is escaped before it goes into the HTML part. The **Open report** button links to `<app url>/?weekly=<week start>` or `<app url>/?monthly=<month start>`, where the app url is `app_constants.toml` `[email] app_url` (change it after a new deploy), or `.env` `APP_URL` when that is empty, which opens that report in History after log in; without `APP_URL` there is no button.
+Subjects: `Voxora - Your last week report`, `Voxora - Your last month report`. The HTML part has the same order as the Report Card in the app: average score with its change (`$score_block`), the summary with its numbers marked (`$summary_block`), Scores by part (`$charts_block`; no Trend Chart, since mail apps drop SVG), ★ Went well and ❗ Needs work (`$lines_block`), Practice next | Recommended plan (`$foot_block`), `$button`, `$footer`. The two columns are inline blocks, so they stack on a narrow screen. The text part uses `$period`, `$score`, `$summary_line`, `$went_well_line`, `$needs_work_line`, `$bar_lines`, `$practice_lines`, `$plan_lines`. Every text is escaped before it goes into the HTML part. The **Open report** button links to `<app url>/?weekly=<week start>` or `<app url>/?monthly=<month start>`, where the app url is `app_constants.toml` `[email] app_url` (change it after a new deploy), or `.env` `APP_URL` when that is empty, which opens that report in History after log in; without `APP_URL` there is no button.
