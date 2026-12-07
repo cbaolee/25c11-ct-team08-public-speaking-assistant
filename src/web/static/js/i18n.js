@@ -180,17 +180,7 @@ export const TEXT = {
   },
   safety: { titleFlagged: 'the script name', more: 'and {n} more', marksHint: 'The blocked sentences are underlined in your text. Edit them and save again.', title: 'This material cannot be used', msg: 'It contains inappropriate or restricted language. Edit your text and try again.', ack: 'Edit my text' },
 
-  check: {
-    checkSafety: 'Checking content safety\u2026',
-    blockedTitle: "This script can't be used yet",
-    fixedProgress: '{fixed} of {total} fixed', allFixed: 'All marked issues are fixed. Choose Use this script to check again.',
-    errorMsg: "We couldn't check this script. Check your connection and try again.",
-    nextIssue: 'Next issue', nextIssueHint: 'Next issue (F8)',
-    retry: 'Try again', edit: 'Edit script', viewMore: 'View more ({n})', viewLess: 'View less',
-    basicMsg: 'Only a basic safety check was done. The full content check is not available right now.',
-    closeNotice: 'Close notice',
-    kindUnsafe: 'Possibly unsafe content', listLabel: 'Issues in this script'
-  },
+  check: { kindUnsafe: 'Possibly unsafe content' },
   practice: {
     title: 'Practice', sub: 'Get your text, read it aloud, then record or upload your audio.', stepsLabel: 'Progress',
     step1: 'Choose text', step2: 'Record', step3: 'Review',

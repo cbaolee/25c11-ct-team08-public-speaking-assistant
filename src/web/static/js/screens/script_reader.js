@@ -1,7 +1,7 @@
 import { T, TOPICS } from '../i18n.js';
 import { openConfirmDialog } from '../modals/confirm.js';
 import { go } from '../nav.js';
-import { flatModel, paintFlatMarks, practiceAfterCheck, practiceLocked } from '../screens/practice.js';
+import { flatModel, paintFlatMarks, practiceLocked, practiceNow } from '../screens/practice.js';
 import { patchSavedScript } from '../screens/saved_scripts.js';
 import { canJumpToChatMessage, jumpToChatMessage, refreshChatScript, saveChatScript } from '../screens/script_studio.js';
 import { formatCitationPill, formatCitationSourceLabel } from '../screens/script_studio_state.js';
@@ -613,11 +613,12 @@ export function runScriptAction(sc, action) {
     if (practiceLocked()) return;   // an evaluation runs in the background: leave the Practice text alone
     const lbl = sc.cardName || sc.title || TOPICS[sc.topic] || sc.topic;
     S.texts.mine = { id: sc.savedId || null, title: lbl, short: lbl, text: sc.text, topic: sc.topic, duration_min: sc.duration_min || null };
+    // ADR-026: no check before Practice, the script goes straight to Record
     S.pickerTab = 'mine'; S.choosing = true;
     closeCitePopover(false);
     if (isMobileSheet() && isOpen()) closeReader(false);
     go('practice');
-    practiceAfterCheck();
+    practiceNow();
   } else if (action === 'save') {
     saveChatScript(sc);
   } else if (action === 'copy') {

@@ -9,7 +9,6 @@ import { isNonRetriableEvalError, recoveryTab, recoveryText } from '../practice_
 import { requireConsent, startRecorder } from '../recorder.js';
 import { loadSavedScripts, patchSavedScript, renderSavedLists, saveScriptAs } from '../screens/saved_scripts.js';
 import { CONFIG, RENDER, S } from '../state.js';
-import { hideBanner, hideBasicNotice, showBanner, showBasicNotice, updateBlockedBanner } from './script_check_view.js';
 import { busy, caretToStart, closeModal, editedText, fillParagraphs, guardTitle, openModal, popIn, popOut, setEditable, showSavedTick, toast, withBusy } from '../ui.js';
 import { $, $$, clearErr, esc, fmtClock, fmtTime, showErr, wordsOf } from '../utils.js';
 
@@ -24,7 +23,7 @@ export function togglePause() {
   renderPractice();
   $('#recNote').textContent = T(S.rec && S.rec.paused ? 'practice.pausedNote' : 'practice.recordingFollow');
 }
-let checking = false, ownTrack = null, ownObserver = null, mineTrack = null, ownSpellcheck = null;
+let ownTrack = null, ownObserver = null, mineTrack = null, ownSpellcheck = null;
 export function flatModel(container) {
   const reading = container.id === 'mrBody' && !container.classList.contains('reader-editing');
   // Script Reader, not editing: a paragraph's text is in .ptxt, or (sentence citations) in its .sent spans and the spaces between them.
@@ -68,7 +67,6 @@ function syncMineTrack() {
   const model = flatModel($('#minePreview'));
   mineTrack.items = window.ScriptCheck.trackEdit(mineTrack.lastText, model.text, mineTrack.items).items;
   mineTrack.lastText = model.text; paintMineMarks();
-  if (mineTrack.banner !== false) updateBlockedBanner({ findings: mineTrack.items, total: mineTrack.total });
 }
 function jumpMine(item) {
   if (!item || !mineTrack) return;
@@ -108,13 +106,6 @@ function renderOwnMarks() {
   }
   backdrop.appendChild(document.createTextNode('\u200b')); syncOwnScroll();
 }
-function jumpOwn(item) {
-  if (!item) return;
-  const input = $('#ownText'), index = ownTrack.items.indexOf(item);
-  ownTrack.lastPos = item.start; input.focus(); input.setSelectionRange(item.start, item.end);
-  const mark = [...$('#ownBackdrop').querySelectorAll('.sc-m')].find(span => span.dataset.items.split(',').includes(String(index)));
-  if (mark) { input.scrollTop = mark.offsetTop - input.clientHeight / 2; syncOwnScroll(); }
-}
 function hoverIssues(items, mine) {
   if (mine) {
     if (window.CSS && CSS.highlights && window.Highlight) {
@@ -126,120 +117,24 @@ function hoverIssues(items, mine) {
     $('#ownBackdrop').querySelectorAll('.sc-m').forEach(span => span.classList.toggle('sc-hover', span.dataset.items.split(',').some(i => indexes.includes(i))));
   }
 }
-function navigateIssues(dir) {
-  const track = ownTrack || mineTrack; if (!track?.items.length) return;
-  let pos = track.lastPos ?? -1;
-  if (ownTrack) pos = $('#ownText').selectionStart ?? pos;
-  if (mineTrack) {
-    const selection = window.getSelection(), box = $('#minePreview');
-    if (selection?.rangeCount && box.contains(selection.anchorNode)) pos = flatModel(box).offset(selection.anchorNode, selection.anchorOffset) ?? pos;
-  }
-  const item = window.ScriptCheck.nextIssue(track.items, pos, dir);
-  if (ownTrack) jumpOwn(item); else jumpMine(item);
-}
-let checkKeyHandlerInstalled = false;
-function installCheckKeyHandler() {
-  if (checkKeyHandlerInstalled || typeof document === 'undefined') return;
-  checkKeyHandlerInstalled = true;
-  document.addEventListener('keydown', event => {
-    if (event.key !== 'F8' || !(ownTrack || mineTrack)) return;
-    const target = event.target;
-    if (!['#ownText', '#minePreview', '#scriptCheckBanner'].some(selector => $(selector).contains(target))) return;
-    event.preventDefault(); navigateIssues(event.shiftKey ? -1 : 1);
-  });
-}
-function checkSource() {
-  if (S.pickerTab === 'sample') return 'sample';
-  if (S.pickerTab === 'own') return 'write_own';
-  return S.texts.mine?.id ? 'my_script' : 'generated';
-}
 function clearMarks() {
   ownTrack = null; $('#ownBackdrop').replaceChildren();
   if (ownSpellcheck !== null) { $('#ownText').spellcheck = ownSpellcheck; ownSpellcheck = null; }
   mineTrack = null;
   if (window.CSS && CSS.highlights) ['unsafe', 'hover'].forEach(group => CSS.highlights.delete('sc-' + group));
-  hideBasicNotice();   // the notice belongs to the text checked last; applyCheck shows it again after onPass
 }
-function applyCheck(action, body, text, onPass) {
-  if (action === 'record' || action === 'record_basic') {
-    hideBanner(); clearMarks();
-    if (action === 'record') hideBasicNotice();
-    onPass();
-    if (action === 'record_basic') showBasicNotice();
-  } else if (action === 'blocked') {
-    clearMarks();
-    const mine = S.pickerTab === 'mine', container = $('#minePreview');
-    let findings = body.findings;
-    if (mine) {
-      container.hidden = false; const model = flatModel(container);
-      findings = window.ScriptCheck.flatOffsets(text, findings);
-      mineTrack = { items: findings, total: findings.length, lastText: model.text, lastPos: -1, original: { text, findings: body.findings, items: findings } };
-      paintMineMarks();
-    }
-    else {
-      const value = $('#ownText').value, leading = value.length - value.trimStart().length, map = window.ScriptCheck.cpToUtf16Index(text);
-      findings = findings.map(item => ({ ...item, start: leading + map(item.start), end: leading + map(item.end) }));
-      ownTrack = { items: findings, total: findings.length, lastValue: value }; renderOwnMarks();
-    }
-    installCheckKeyHandler();
-    showBanner('blocked', { findings, total: findings.length,
-      onHover: row => hoverIssues(row?.items, mine), onNext: navigateIssues, onJump: row => {
-      if (mine) jumpMine(window.ScriptCheck.nextIssue(row.items, mineTrack.lastPos, 1));
-      else jumpOwn(window.ScriptCheck.nextIssue(row.items, $('#ownText').selectionEnd));
-    }, onEdit: () => {
-      if (mine) { if (S.texts.mine.id) startMineEdit(S.texts.mine.id); else if (practiceSourceLock) container.focus(); else editDraft(); }
-      else jumpOwn(ownTrack.items.reduce((first, item) => !first || item.start < first.start ? item : first, null));
-    }, onOther: practiceSourceLock ? () => {
-      setPracticeSourceLock(null); document.dispatchEvent(new Event('psc:practice-source-released')); $$('[data-src]').forEach(b => { b.disabled = false; }); $('[data-step="1"]').disabled = false;
-      hideBanner(); clearMarks(); selectPickerTab('own');
-    } : null });
-  } else if (action === 'invalid') { clearMarks(); showBanner('invalid', { message: body && body.message }); }
-  else { clearMarks(); showBanner('error', { onRetry: () => checkScriptThen(onPass) }); }
-}
-export async function checkScriptThen(onPass) {
-  if (checking) return;
-  if (S.pickerTab === 'sample') {
-    // ADR-018 D2: Sample texts are written by the team and cannot be edited here
-    onPass(); return;
-  }
-  const text = S.texts[S.pickerTab]?.text, source = checkSource();
-  if (!text) return;
-  const key = window.ScriptCheck.checkKey(text, source);
-  S.scriptCheck ??= null;
-  if (S.scriptCheck?.key === key && ['record', 'record_basic'].includes(S.scriptCheck.action)) {
-    applyCheck(S.scriptCheck.action, S.scriptCheck.body, text, onPass); return;
-  }
-  hideBanner(); clearMarks();
-  checking = true; $('#useScript').disabled = true;
-  const done = busy(T('check.checkSafety'), 0);
-  let res;
-  try {
-    const r = await api('/api/scripts/validate', { method: 'POST', json: { text, source } });
-    const body = await r.json().catch(() => null);
-    res = { ok: r.ok, status: r.status, body };
-  } catch (_) { res = { ok: false, status: 0, body: null }; }
-  finally { done(); checking = false; $('#useScript').disabled = !!S.rec || !(S.pickerTab === 'own' ? $('#ownText').value.trim() : S.texts[S.pickerTab]); }
-  if (S.pickerTab !== (source === 'write_own' ? 'own' : 'mine') || S.texts[S.pickerTab]?.text !== text || (source === 'write_own' && $('#ownText').value.trim() !== text)) return;
-  const action = window.ScriptCheck.nextAction(res);
-  if (['record', 'record_basic', 'blocked'].includes(action)) S.scriptCheck = { key, action, body: res.body };
-  applyCheck(action, res.body, text, onPass);
-}
-export function practiceAfterCheck() { checkScriptThen(() => goStep(2)); }
+/* Use this script goes straight to Record: the text is not checked first (ADR-026, replaces ADR-018 D1-D6). */
+export function practiceNow() { clearMarks(); goStep(2); }
 let practiceSourceLock = null;
 export function setPracticeSourceLock(lock) { practiceSourceLock = lock; }
 export function goStep(i) {
   if (i === 1 && practiceSourceLock) { toast(practiceSourceLock.message); return; }
   if (S.rec || i >= 3) return;
-  if (i === 1) hideBasicNotice();
   if (i === 2 && S.choosing && S.pickerTab !== 'sample') {
     if (!applyDraftEdit()) return;
     if (S.pickerTab === 'own' && (!S.texts.own || S.texts.own.text !== $('#ownText').value.trim())) { useScript(); return; }
     const text = S.texts[S.pickerTab]?.text;
     if (!text) return;
-    const check = S.scriptCheck;
-    if (!check || check.key !== window.ScriptCheck.checkKey(text, checkSource()) || !['record', 'record_basic'].includes(check.action)) {
-      checkScriptThen(() => goStep(2)); return;
-    }
   }
   const go = () => {
     S.choosing = i === 1; S.audio = null; renderPractice();
@@ -248,9 +143,9 @@ export function goStep(i) {
   };
   if (S.audio) openConfirmDialog(T('practice.stepBackT'), T('practice.stepBackD'), T('practice.discardOk'), go); else go();
 }
-export function selectPickerTab(k) { if (practiceSourceLock) return; clearMarks(); hideBanner(); S.pickerTab = k; S.choosing = true; renderPractice(); }
+export function selectPickerTab(k) { if (practiceSourceLock) return; clearMarks(); S.pickerTab = k; S.choosing = true; renderPractice(); }
 export function pickSample() {
-  clearMarks(); hideBanner();
+  clearMarks();
   const n = S.sampleN % SAMPLE_TEXTS.length, text = SAMPLE_TEXTS[n], label = 'Text ' + (n + 1);
   S.sampleN++; S.choosing = true;
   S.texts.sample = { title: T('practice.sampleTitle', { title: label }), short: label, text, topic: null };
@@ -262,7 +157,7 @@ export function pickSavedScript(id, byUser) {   // byUser: clicked in the list (
   const req = api('/api/scripts/' + encodeURIComponent(id));
   return (byUser ? withBusy(req, T('busy.loading')) : req).then(r => (r.ok ? r.json() : null)).then(s => {
     if (!s) return;
-    clearMarks(); hideBanner();
+    clearMarks();
     if (mineEditId && mineEditId !== s.id) cancelMineEdit();   // another script picked: the open edit is dropped
     S.texts.mine = { id: s.id, title: s.title, short: s.title, text: s.body, topic: null };
     renderSavedLists();
@@ -282,7 +177,7 @@ function ownTextOrError() {
 export function useScript() {
   if (!applyDraftEdit()) return;
   if (S.pickerTab === 'mine' && mineHasUnsavedEdit()) {
-    openConfirmDialog(T('reader.unsavedTitle'), T('reader.unsavedMsg'), T('reader.useLast'), () => { cancelMineEdit(); checkScriptThen(() => goStep(2)); });
+    openConfirmDialog(T('reader.unsavedTitle'), T('reader.unsavedMsg'), T('reader.useLast'), () => { cancelMineEdit(); practiceNow(); });
     return;
   }
   if (S.pickerTab === 'mine' && mineEditId) cancelMineEdit();   // nothing changed: leave edit mode quietly
@@ -292,13 +187,13 @@ export function useScript() {
     const name = saved ? saved.title : T('practice.ownTitle');
     S.texts.own = { id: saved ? saved.id : null, title: name, short: name, text: v, topic: null };
   }
-  checkScriptThen(() => goStep(2));
+  practiceNow();
 }
 /* Save script (Own tab): asks for a name, then saves; the text stays in the box. */
 export function saveOwn() {
   const v = ownTextOrError(); if (!v) return;
   saveScriptAs({ title: T('practice.ownTitle'), text: v }, true, { onRejected: findings => {
-    hideBanner(); clearMarks();
+    clearMarks();
     const value = $('#ownText').value, leading = value.length - value.trimStart().length, map = window.ScriptCheck.cpToUtf16Index(v);
     if (value.trim() !== v) return false;
     const items = findings.map(item => ({ ...item, start: leading + map(item.start), end: leading + map(item.end) }));
@@ -322,7 +217,7 @@ export function renderPractice() {
   // from step 2: script on the left (the page scrolls it), Voice Input + speed pinned on the right
   $('#practiceWork').classList.toggle('split', cur !== 1);
   const own = S.pickerTab === 'own', ready = own ? !!$('#ownText').value.trim() : !!txt;
-  $('#useScript').disabled = !ready || !!S.rec || checking;
+  $('#useScript').disabled = !ready || !!S.rec;
   // step 1: Mine shows its text beside the list and Own is its own text box, so only Sample uses the big sheet
   $('#practiceWork').hidden = cur === 1 && S.pickerTab !== 'sample';
   if (S.pickerTab === 'mine') paintMinePreview();
@@ -418,7 +313,7 @@ let shownMine = null;     // script shown on the right last, so a new pick can a
 function paintMinePreview() {
   const mine = S.texts.mine, box = $('#minePreview');
   // another script took the place of the unsaved one being edited (sent from Script Studio): that edit is dropped
-  if (mineEditId === DRAFT_EDIT && mine !== mineDraft) { mineEditId = null; shownMine = null; clearMarks(); hideBanner(); setMineEditing(false); }
+  if (mineEditId === DRAFT_EDIT && mine !== mineDraft) { mineEditId = null; shownMine = null; clearMarks(); setMineEditing(false); }
   if (mineEditId) return;                           // the text being edited stays as it is
   const key = mine ? (mine.id || '') + mine.title + mine.text.length : '';
   if (key !== shownMine) { shownMine = key; popIn($('.mine-view')); }
@@ -484,7 +379,7 @@ function applyDraftEdit() {
   return !mineEditId;
 }
 export function startMineEdit(id) {
-  if (!mineTrack || S.texts.mine?.id !== id) { hideBanner(); clearMarks(); }
+  if (!mineTrack || S.texts.mine?.id !== id) { clearMarks(); }
   const begin = () => {
     const mine = S.texts.mine;
     if (!mine || mine.id !== id) return;
@@ -504,7 +399,7 @@ function mineHasUnsavedEdit() {
   return $('#mineTitle').innerText.replace(/\n/g, ' ').trim() !== mine.title || editedText($('#minePreview')) !== mine.text.trim();
 }
 export function cancelMineEdit() {
-  if (!mineTrack) { hideBanner(); clearMarks(); }
+  if (!mineTrack) { clearMarks(); }
   if (!mineEditId) return;
   if (mineTrack?.banner === false) clearMarks();
   mineEditId = null; shownMine = null;
@@ -513,7 +408,7 @@ export function cancelMineEdit() {
   setMineEditing(false);
 }
 export function saveMineEdit() {
-  if (!mineTrack) { hideBanner(); clearMarks(); }
+  if (!mineTrack) { clearMarks(); }
   const mine = S.texts.mine; if (!mineEditId || !mine) return;
   const title = $('#mineTitle').innerText.replace(/\n/g, ' ').trim(), text = editedText($('#minePreview')), err = $('#mineEditError');
   if (!title) { showErr(err, T('saved.errNameEmpty')); $('#mineTitle').focus(); return; }
@@ -527,7 +422,7 @@ export function saveMineEdit() {
   if (!Object.keys(patch).length) { finish(); return; }
   patchSavedScript(id, patch, err, { onRejected: findings => {
     if (mineEditId !== id || editedText($('#minePreview')) !== text) return false;
-    hideBanner(); clearMarks();
+    clearMarks();
     const items = window.ScriptCheck.flatOffsets(text, findings), model = flatModel($('#minePreview'));
     mineTrack = { items, total: items.length, lastText: model.text, lastPos: -1, banner: false, original: { text, items } };
     return paintMineMarks();
@@ -546,8 +441,8 @@ export function updateOwnCount() {
   const value = $('#ownText').value;
   if (ownTrack && ownTrack.lastValue !== value) {
     ownTrack.items = window.ScriptCheck.trackEdit(ownTrack.lastValue, value, ownTrack.items).items; ownTrack.lastValue = value;
-    renderOwnMarks(); if (ownTrack.banner !== false) updateBlockedBanner({ findings: ownTrack.items, total: ownTrack.total });
-  } else if (!ownTrack && lastOwnValue !== undefined && lastOwnValue !== value) { hideBanner(); clearMarks(); hideBasicNotice(); }
+    renderOwnMarks();
+  } else if (!ownTrack && lastOwnValue !== undefined && lastOwnValue !== value) { clearMarks(); }
   lastOwnValue = value;
   const n = wordsOf($('#ownText').value);
   $('#ownCnt').textContent = T('practice.ownCounter', { n, max: CONFIG.OWN_MAX_WORDS });
