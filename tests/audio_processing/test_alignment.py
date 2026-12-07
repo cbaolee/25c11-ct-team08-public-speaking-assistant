@@ -81,45 +81,15 @@ def test_prepare_hyp_empty_token_keeps_index():
 
 
 def test_alignment_deterministic_tiebreak():
-    # Three cases with >= 2 equal-cost paths. Row = ref, column = hyp, D[i][j] (not measured).
-    # Rule (ADR-005 P8, clarified 11/11): each cell stores cost/n_eq, pick by (cost, -n_eq);
-    # if still tied, the traceback prefers equal > sub > del > ins.
-    #
-    # Case A: ref [a, b], hyp [c] (no matching pair, n_eq always 0).
-    #   Grid cost/n_eq:   -     c
-    #                -   0/0   1/0
-    #                a   1/0   1/0
-    #                b   2/0   2/0
-    #   D[2][1]: sub D[1][0]+1 = 2/0; del D[1][1]+1 = 2/0; ins D[2][0]+1 = 3/0. Tie sub vs del
-    #   -> sub (b/c), then (1,0) only has del a. Forward: del a, sub b/c. (Unchanged from before.)
-    ref_a, hyp_a = _ref("a", "b"), _hyp("c")
-    # Ca B: ref [a, a], hyp [a].
-    #   Grid cost/n_eq:   -     a
-    #                -   0/0   1/0
-    #                a   1/0   0/1
-    #                a   2/0   1/1
-    #   D[2][1]: equal D[1][0]+(0,1) = 1/1; del D[1][1]+1 = 1/1 (tie); ins = 3/0.
-    #   Tie equal vs del -> equal. Then (1,0): del. Forward: del ref0, equal ref1/hyp0. (Unchanged.)
-    ref_b, hyp_b = _ref("a", "a"), _hyp("a")
-    # Ca C: ref [a, b], hyp [b, c].
-    #   Grid cost/n_eq:   -     b     c
-    #                -   0/0   1/0   2/0
-    #                a   1/0   1/0   2/0
-    #                b   2/0   1/1   2/1
-    #   D[2][2]: sub D[1][1]+1 = 2/0; del D[1][2]+1 = 3/0; ins D[2][1]+1 = 2/1.
-    #   Same cost 2 but ins has n_eq = 1 > 0 -> pick ins c. (2,1)=1/1: equal b/b
-    #   (D[1][0]+(0,1) = 1/1). (1,0): del a. Forward: del a, equal b, ins c.
-    #   (CHANGED from "sub, sub".)
-    ref_c, hyp_c = _ref("a", "b"), _hyp("b", "c")
-
-    for _ in range(2):  # run twice: same result
-        assert _ops(align_tokens(ref_a, hyp_a, pron=stub_pron)) == ["del", "sub"]
-        res_b = align_tokens(ref_b, hyp_b, pron=stub_pron)
-        assert _ops(res_b) == ["del", "equal"]
-        assert res_b[0].ref_index == 0
-        assert res_b[1].ref_index == 1
-        assert res_b[1].hyp_index == 0
-        assert _ops(align_tokens(ref_c, hyp_c, pron=stub_pron)) == ["del", "equal", "ins"]
+    # Minimum cost and maximum equal count are retained; ties use earlier positions.
+    for _ in range(2):
+        assert _ops(align_tokens(_ref("a", "b"), _hyp("c"), pron=stub_pron)) == ["sub", "del"]
+        res = align_tokens(_ref("a", "a"), _hyp("a"), pron=stub_pron)
+        assert _ops(res) == ["equal", "del"]
+        assert res[0].ref_index == 0 and res[0].hyp_index == 0
+        assert _ops(align_tokens(_ref("a", "b"), _hyp("b", "c"), pron=stub_pron)) == [
+            "del", "equal", "ins"
+        ]
 
 
 def test_tiebreak_prefers_more_equal():
@@ -460,3 +430,27 @@ def test_total_items_non_ins_equals_n_ref():
         "n_homophone",
         "n_oov",
     }
+
+
+def test_partial_reading_keeps_deletions_at_end():
+    first = "we improve the viewer's experience".split()
+    later = "others discuss the viewer's experience and repeat the viewer's experience".split()
+    ref = indexed_subtokens(normalize_script(" ".join(first + later)))
+    hyp = _hyp(*[token for _, token in indexed_subtokens(normalize_script(" ".join(first)))])
+    ops = align_tokens(ref, hyp, pron=stub_pron)
+    assert [op.op for op in ops] == ["equal"] * len(hyp) + ["del"] * (len(ref) - len(hyp))
+    assert [op.ref_index for op in ops if op.op == "equal"] == list(range(len(first)))
+
+
+def test_three_paragraph_partial_reading_preserves_counts():
+    paragraphs = (
+        "we improve the viewer experience",
+        "others discuss the viewer experience",
+        "we repeat the viewer experience",
+    )
+    ref = indexed_subtokens(normalize_script(" ".join(paragraphs)))
+    hyp = _hyp(*paragraphs[0].split())
+    ops = align_tokens(ref, hyp, pron=stub_pron)
+    assert [op.op for op in ops] == ["equal"] * len(hyp) + ["del"] * (len(ref) - len(hyp))
+    assert _counts(ops) == (0, len(ref) - len(hyp), 0)
+

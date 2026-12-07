@@ -6,7 +6,9 @@ from typing import Any
 
 # Shared settings and limits
 from src.app.config import (
+    MIN_ACCURACY,
     MIN_PAUSE_S,
+    MIN_SEMANTIC,
     allowed_formats,
     baseline_max_seconds,
     baseline_min_seconds,
@@ -262,6 +264,14 @@ def evaluate_session(
         # (g) Semantic
         sentences = score_sentences(build_sentence_pairs(script, result.items), encode=encode)
         semantic = score_semantic(sentences)
+
+        if (acc.accuracy is not None and acc.accuracy < MIN_ACCURACY) or (
+            semantic is not None and semantic < MIN_SEMANTIC
+        ):
+            return _insufficient(
+                "off_script", master=master, voiced_ratio=voiced_ratio, baseline=baseline,
+                stt=stt_block, flags=stt.flags,
+            )
 
         # (h) Total
         overall = compute_overall(acc.accuracy, fluency, pronunciation, semantic)

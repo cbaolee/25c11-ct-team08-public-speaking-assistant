@@ -206,6 +206,8 @@ def test_api_config_returns_web_section():
     data = constants.load_constants()
     assert all(body[key] == value for key, value in data["web"].items())
     assert body["max_saved_scripts"] == config.max_saved_scripts
+    assert body["min_accuracy"] == data["audio"]["min_accuracy"] == config.MIN_ACCURACY == 20
+    assert body["min_semantic"] == data["audio"]["min_semantic"] == config.MIN_SEMANTIC == 20
     assert body["max_audio_seconds"] == config.max_audio_seconds
     assert body["script_title_max_chars"] == config.script_title_max_chars
     assert body["max_turn_text_chars"] == data["script"]["max_turn_text_chars"]

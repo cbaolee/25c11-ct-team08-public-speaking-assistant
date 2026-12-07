@@ -59,7 +59,7 @@ class Series(BaseModel):
 class EvaluationResultV2(BaseModel):
     schema_version: Literal["2.1"]
     status: Literal["ok", "insufficient_audio"]
-    reason: Literal["low_voiced_ratio", "empty_transcript"] | None
+    reason: Literal["low_voiced_ratio", "empty_transcript", "off_script"] | None
     overall: float | None  # null when any component is null (§8)
     label: Literal["Excellent", "Good", "Need improvements", "Need practice more"] | None
     components: dict  # {accuracy, fluency, pronunciation, semantic: float|None}

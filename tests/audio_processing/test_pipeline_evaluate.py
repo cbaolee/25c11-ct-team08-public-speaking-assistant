@@ -6,6 +6,7 @@ Every number is hand-computed (noted in each test), not measured.
 """
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -604,3 +605,24 @@ def test_insufficient_stage_callbacks(run):
     stages.clear()
     run(words=[], on_stage=stages.append)
     assert stages == ["decode", "vad", "stt"]
+
+
+@pytest.mark.parametrize(("accuracy", "semantic", "status"), [
+    (19.999, 100, "insufficient_audio"),
+    (20, 19.999, "insufficient_audio"),
+    (20, 20, "ok"),
+])
+def test_score_gate_uses_unrounded_values(run, monkeypatch, accuracy, semantic, status):
+    original = pipeline.accuracy_scores
+
+    def fake_accuracy(result):
+        return replace(original(result), accuracy=accuracy)
+
+    monkeypatch.setattr(pipeline, "accuracy_scores", fake_accuracy)
+    monkeypatch.setattr(pipeline, "score_semantic", lambda _: semantic)
+    result = run(stt_flags=("test_flag",))
+    assert result.status == status
+    if status != "ok":
+        assert result.reason == "off_script"
+        assert result.stt == {"provider": "deepgram", "model": "nova-2"}
+        assert "test_flag" in result.flags

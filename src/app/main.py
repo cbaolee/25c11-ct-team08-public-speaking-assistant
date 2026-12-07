@@ -332,6 +332,8 @@ async def web_config() -> dict[str, Any]:
                 "clip_pad_s",
             )
         },
+        "min_accuracy": CONSTANTS["audio"]["min_accuracy"],
+        "min_semantic": CONSTANTS["audio"]["min_semantic"],
         "evaluate_job": {
             key: CONSTANTS["evaluate_job"][key]
             for key in (
@@ -902,6 +904,10 @@ async def evaluate_endpoint(
         )
 
     def save(result):
+        if result.status != "ok":
+            return result.model_copy(update={"session_id": None, "saved": False}).model_dump(
+                mode="json"
+            )
         session_id = None
         save_started = perf_counter()
         try:
