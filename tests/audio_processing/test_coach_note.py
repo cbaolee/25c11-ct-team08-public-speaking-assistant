@@ -525,3 +525,102 @@ def test_accepted_output_does_not_log_warning(result, insufficient_result, caplo
         )
     assert output["source"] == "cerebras"
     assert not caplog.records
+
+
+def test_memory_coach_note_write_once(endpoint_env, result):
+    from uuid import uuid4
+
+    repos, user_id, _ = endpoint_env
+    row = _endpoint_session(repos, user_id, result)
+    value = {**note(), "source": "cerebras"}
+    assert not repos.sessions.set_coach_note_if_empty(uuid4(), row.id, value)
+    assert not repos.sessions.set_coach_note_if_empty(user_id, uuid4(), value)
+    assert repos.sessions.set_coach_note_if_empty(user_id, row.id, value)
+    assert not repos.sessions.set_coach_note_if_empty(user_id, row.id, value)
+    assert repos.sessions.get_session(user_id, row.id).coach_note == value
+
+
+def test_endpoint_stored_note_skips_generation(endpoint_env, result, monkeypatch):
+    from src.app.routes import coach as route
+
+    repos, user_id, _ = endpoint_env
+    row = _endpoint_session(repos, user_id, result)
+    value = {**note(), "source": "cerebras"}
+    repos.sessions.set_coach_note_if_empty(user_id, row.id, value)
+    generate = Mock()
+    monkeypatch.setattr(route, "generate_coach_note", generate)
+    response = TestClient(app).post(f"/api/sessions/{row.id}/coach-note")
+    assert response.json() == value
+    generate.assert_not_called()
+
+
+def test_endpoint_rule_not_stored(endpoint_env, result, monkeypatch):
+    from src.app.routes import coach as route
+
+    repos, user_id, _ = endpoint_env
+    row = _endpoint_session(repos, user_id, result)
+    monkeypatch.setattr(
+        route, "generate_coach_note", Mock(return_value={**note(), "source": "rule"})
+    )
+    response = TestClient(app).post(f"/api/sessions/{row.id}/coach-note")
+    assert response.status_code == 200
+    assert repos.sessions.get_session(user_id, row.id).coach_note is None
+
+
+def test_endpoint_write_once_and_read_db(endpoint_env, result, monkeypatch):
+    from src.app.routes import coach as route
+
+    repos, user_id, _ = endpoint_env
+    row = _endpoint_session(repos, user_id, result)
+    value = {**note(), "source": "cerebras"}
+    generate = Mock(return_value=value)
+    write = Mock(wraps=repos.sessions.set_coach_note_if_empty)
+    monkeypatch.setattr(route, "generate_coach_note", generate)
+    monkeypatch.setattr(repos.sessions, "set_coach_note_if_empty", write)
+    client = TestClient(app)
+    assert client.post(f"/api/sessions/{row.id}/coach-note").json() == value
+    assert client.post(f"/api/sessions/{row.id}/coach-note").json() == value
+    generate.assert_called_once()
+    write.assert_called_once()
+
+
+@pytest.mark.parametrize("missing_column", [False, True])
+def test_endpoint_save_error_returns_note(
+    endpoint_env, result, monkeypatch, caplog, missing_column
+):
+    from src.app.db.models import SessionRow, StorageError
+    from src.app.routes import coach as route
+
+    repos, user_id, _ = endpoint_env
+    row = _endpoint_session(repos, user_id, result)
+    if missing_column:
+        raw = row.model_dump(exclude={"coach_note"})
+        monkeypatch.setattr(
+            repos.sessions, "get_session", lambda *args: SessionRow.model_validate(raw)
+        )
+    value = {**note("private note text"), "source": "cerebras"}
+    monkeypatch.setattr(route, "generate_coach_note", Mock(return_value=value))
+    monkeypatch.setattr(repos.sessions, "set_coach_note_if_empty", Mock(side_effect=StorageError()))
+    with caplog.at_level("WARNING", logger="src.app.routes.coach"):
+        response = TestClient(app).post(f"/api/sessions/{row.id}/coach-note")
+    assert response.status_code == 200 and response.json() == value
+    assert "coach_note save failed: session store error" in caplog.text
+    assert "private note text" not in caplog.text
+
+
+def test_endpoint_concurrent_winner_returned(endpoint_env, result, monkeypatch):
+    from src.app.routes import coach as route
+
+    repos, user_id, _ = endpoint_env
+    row = _endpoint_session(repos, user_id, result)
+    winner = {**note("Winner"), "source": "cerebras"}
+    generated = {**note("Other"), "source": "cerebras"}
+    write = repos.sessions.set_coach_note_if_empty
+
+    def competing_write(user, session, value):
+        write(user, session, winner)
+        return False
+
+    monkeypatch.setattr(route, "generate_coach_note", Mock(return_value=generated))
+    monkeypatch.setattr(repos.sessions, "set_coach_note_if_empty", competing_write)
+    assert TestClient(app).post(f"/api/sessions/{row.id}/coach-note").json() == winner

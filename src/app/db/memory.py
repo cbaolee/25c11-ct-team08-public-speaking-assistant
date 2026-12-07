@@ -363,6 +363,13 @@ class MemorySessionRepo:
             return None
         return row.model_copy(deep=True)
 
+    def set_coach_note_if_empty(self, user_id: UUID, session_id: UUID, note: dict) -> bool:
+        row = self._state.sessions.get(session_id)
+        if row is None or row.user_id != user_id or row.coach_note is not None:
+            return False
+        self._state.sessions[session_id] = row.model_copy(update={"coach_note": note}, deep=True)
+        return True
+
     def list_sessions(self, user_id: UUID, limit: int, cursor: str | None) -> list[SessionSummary]:
         _validate_limit(limit)
         rows = _newest_first(

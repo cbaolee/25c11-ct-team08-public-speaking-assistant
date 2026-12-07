@@ -339,6 +339,13 @@ class SupabaseSessionRepo:
         row = _first(resp.data)
         return SessionRow.model_validate(row) if row else None
 
+    def set_coach_note_if_empty(self, user_id: UUID, session_id: UUID, note: dict) -> bool:
+        resp = _execute(
+            self._table().update({"coach_note": note}).eq("id", str(session_id))
+            .eq("user_id", str(user_id)).is_("coach_note", "null")
+        )
+        return len(resp.data) > 0
+
     def list_sessions(self, user_id: UUID, limit: int, cursor: str | None) -> list[SessionSummary]:
         query = (
             self._table()

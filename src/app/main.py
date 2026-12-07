@@ -343,7 +343,7 @@ async def web_config() -> dict[str, Any]:
                 "announce_step_pct",
             )
         },
-        "coach": {"max_focus_items": CONSTANTS["coach"]["max_focus_items"]},
+        "coach": {key: CONSTANTS["coach"][key] for key in ("max_focus_items", "report_wait_s")},
         "retention": {"insufficient_days": CONSTANTS["retention"]["insufficient_days"]},
         "feedback": {
             key: CONSTANTS["feedback"][key]

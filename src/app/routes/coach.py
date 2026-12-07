@@ -1,5 +1,6 @@
 """Authenticated, transient feedback for a saved session."""
 
+import logging
 from typing import Annotated
 from uuid import UUID
 
@@ -14,8 +15,21 @@ from src.app.db.models import StorageError
 from src.app.deps import CurrentUser, get_current_user
 from src.audio_processing.coach_note import CoachNoteCache, generate_coach_note
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 cache = CoachNoteCache(CONSTANTS["coach"]["cache_ttl_s"])
+
+
+def _valid_note(note: object) -> bool:
+    return (
+        isinstance(note, dict)
+        and isinstance(note.get("summary"), str)
+        and isinstance(note.get("strengths"), list)
+        and isinstance(note.get("focus"), list)
+        and isinstance(note.get("next_step"), str)
+        and isinstance(note.get("source"), str)
+        and len(note) == 5
+    )
 
 
 @router.post("/api/sessions/{session_id}/coach-note")
@@ -51,8 +65,23 @@ async def coach_note(
             status_code=409,
             content={"error_code": "coach_note_unavailable", "message": "Coach note unavailable."},
         )
+    if _valid_note(row.coach_note):
+        return row.coach_note
     note = cache.get(session_uuid)
     if note is None:
         note = await run_in_threadpool(generate_coach_note, row.result, settings)
         cache.put(session_uuid, note)
+        if note["source"] != "rule":
+            try:
+                written = await run_in_threadpool(
+                    repos.sessions.set_coach_note_if_empty, user.id, session_uuid, note
+                )
+                if not written:
+                    stored = await run_in_threadpool(
+                        repos.sessions.get_session, user.id, session_uuid
+                    )
+                    if stored is not None and _valid_note(stored.coach_note):
+                        return stored.coach_note
+            except StorageError:
+                logger.warning("coach_note save failed: session store error")
     return note

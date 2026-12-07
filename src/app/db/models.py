@@ -199,6 +199,7 @@ class NewSession(BaseModel):
 
 
 class SessionRow(NewSession):
+    coach_note: dict | None = None
     user_id: UUID
     is_compact: bool
     mistakes: list[dict] | None
