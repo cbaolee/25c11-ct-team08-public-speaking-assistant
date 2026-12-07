@@ -110,7 +110,7 @@ export function renderGate(sec, msg) {
   g.drawn = key;
   box.dataset.phase = phase;
 
-  const ag = $('#baselineGateAgree'), out = $('#baselineGateLogout'), pz = $('#baselineGatePause');
+  const ag = $('#baselineGateAgree'), out = $('#baselineGateLogout'), pz = $('#baselineGatePause'), dc = $('#baselineGateDiscard');
   const live = phase === 'recording' || phase === 'paused';
   const label = {
     idle: esc(T('gate.start')),
@@ -131,6 +131,11 @@ export function renderGate(sec, msg) {
   pz.hidden = !live;
   pz.textContent = T(phase === 'paused' ? 'practice.resume' : 'practice.pause');
   if (pzWas && live) replay(pz, 'gate-in');
+  if (dc) {
+    const dcWas = dc.hidden;
+    dc.hidden = !live;
+    if (dcWas && live) replay(dc, 'gate-in');
+  }
   out.hidden = phase === 'saved';
   out.disabled = live || phase === 'analysing';
 
@@ -151,6 +156,15 @@ export function onGatePause() {
   if (!r) return;
   if (r.paused) r.resume(); else r.pause();
   renderGate();
+}
+export function onGateDiscard() {
+  const r = S.grec;
+  if (!r) return;
+  r.cancel();
+  S.grec = null;
+  renderGate(0);
+  const ag = $('#baselineGateAgree');
+  if (ag) ag.focus();
 }
 export function onGateAgree() {
   if (S.grec) { S.grec.stop(false); return; }
