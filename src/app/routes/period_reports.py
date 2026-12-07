@@ -6,9 +6,7 @@ POST /internal/monthly-reports/run: the pg_cron job (0019), protected by X-Cron-
     Report Email to those who turned on the Report Email Switch (preferences.email_weekly_report).
     The email goes only with the run that stored the row, so it is never sent twice.
 GET /api/monthly-reports/latest, GET /api/monthly-reports?before=, GET /api/monthly-reports/{month}:
-    the user's own Monthly Reports for the Report Card and History › Monthly report.
-DELETE /api/monthly-reports, DELETE /api/monthly-reports/{month}: delete all or one (kept as a
-    basis "none" row, like the Weekly Report).
+    the user's own reports for the report card at the top of Home.
 GET /api/overview-report: the user's Overview Report for the Report Card.
 """
 
@@ -87,33 +85,6 @@ async def one_monthly(
     if row is None:
         return _error(404, "report_not_found", "The monthly report was not found.")
     return {"report": period.report_json(row)}
-
-
-@router.delete("")
-async def delete_all_monthly(
-    user: Annotated[CurrentUser, Depends(get_current_user)],
-    repos: Annotated[Repos, Depends(get_repos)],
-):
-    try:
-        count = await run_in_threadpool(repos.periods.hide_monthly, user.id, None)
-    except StorageError:
-        return _error(503, "storage_unavailable", "The monthly reports could not be deleted.")
-    return {"deleted": count}
-
-
-@router.delete("/{month_start}")
-async def delete_monthly(
-    month_start: date,
-    user: Annotated[CurrentUser, Depends(get_current_user)],
-    repos: Annotated[Repos, Depends(get_repos)],
-):
-    try:
-        count = await run_in_threadpool(repos.periods.hide_monthly, user.id, month_start)
-    except StorageError:
-        return _error(503, "storage_unavailable", "The monthly report could not be deleted.")
-    if not count:
-        return _error(404, "report_not_found", "The monthly report was not found.")
-    return {"deleted": count}
 
 
 @overview_router.get("")

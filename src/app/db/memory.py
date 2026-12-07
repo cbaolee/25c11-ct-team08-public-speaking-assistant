@@ -11,7 +11,6 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from src.app.config import max_list_page_size
 from src.app.db.models import (
-    EMPTIED_REPORT,
     BaselineRow,
     ConflictError,
     IdempotencyRecord,
@@ -574,11 +573,6 @@ def _zone_or(name: object, default_timezone: str) -> str:
     return default_timezone
 
 
-def _emptied(row):
-    """A deleted report: the same row with basis and source "none" and no content."""
-    return row.model_copy(update=EMPTIED_REPORT | {"session_ids": [], "stats": {}})
-
-
 class MemoryWeeklyReportRepo:
     """public.weekly_reports and weekly_report_candidates() of 0016 kept in RAM."""
 
@@ -640,17 +634,6 @@ class MemoryWeeklyReportRepo:
             row = self._state.weekly_reports.get((user_id, week_start))
             if row is not None:
                 row.emailed_at = emailed_at
-
-    def hide_reports(self, user_id: UUID, week_start: date | None) -> int:
-        with self._state.weekly_lock:
-            keys = [
-                k
-                for k, r in self._state.weekly_reports.items()
-                if k[0] == user_id and r.basis != "none" and week_start in (None, k[1])
-            ]
-            for key in keys:
-                self._state.weekly_reports[key] = _emptied(self._state.weekly_reports[key])
-        return len(keys)
 
     def delete_before(self, user_id: UUID, keep_from: date) -> int:
         with self._state.weekly_lock:
@@ -739,19 +722,6 @@ class MemoryPeriodReportRepo:
         rows = self._shown(user_id, "monthly")
         rows = [r for r in rows if before is None or r.period_start < before]
         return [r.model_copy(deep=True) for r in rows[:limit]]
-
-    def hide_monthly(self, user_id: UUID, month_start: date | None) -> int:
-        with self._state.period_lock:
-            keys = [
-                k
-                for k, r in self._state.period_reports.items()
-                if k[:2] == (user_id, "monthly")
-                and r.basis != "none"
-                and month_start in (None, k[2])
-            ]
-            for key in keys:
-                self._state.period_reports[key] = _emptied(self._state.period_reports[key])
-        return len(keys)
 
     def set_monthly_emailed(self, user_id: UUID, month_start: date, emailed_at: datetime) -> None:
         with self._state.period_lock:

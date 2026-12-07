@@ -401,7 +401,7 @@ app_url = "https://psa-app.bravemoss-2a470ca0.malaysiawest.azurecontainerapps.io
 batch_size = 5
 # Monthly Reports kept per user; older months are deleted when a new one is saved
 keep_months = 12
-# Reports per page of GET /api/monthly-reports (History › Monthly report)
+# Reports per page of GET /api/monthly-reports for the Home report card
 page_size = 6
 
 [feedback]

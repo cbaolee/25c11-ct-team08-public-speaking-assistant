@@ -17,7 +17,6 @@ from supabase import Client
 
 from src.app.config import max_list_page_size
 from src.app.db.models import (
-    EMPTIED_REPORT,
     SESSION_METRIC_PATHS,
     SESSION_STATS_COLUMNS,
     BaselineRow,
@@ -550,9 +549,6 @@ class SupabaseIdempotencyRepo:
         )
 
 
-_EMPTIED = EMPTIED_REPORT | {"session_ids": [], "stats": {}}
-
-
 class SupabaseWeeklyReportRepo:
     """public.weekly_reports on the core project (db/migration_main/0016_weekly_reports.sql)."""
 
@@ -603,12 +599,6 @@ class SupabaseWeeklyReportRepo:
             .eq("user_id", str(user_id))
             .eq("week_start", week_start.isoformat())
         )
-
-    def hide_reports(self, user_id: UUID, week_start: date | None) -> int:
-        query = self._table().update(_EMPTIED).eq("user_id", str(user_id)).neq("basis", "none")
-        if week_start is not None:
-            query = query.eq("week_start", week_start.isoformat())
-        return len(_execute(query).data or [])
 
     def delete_before(self, user_id: UUID, keep_from: date) -> int:
         resp = _execute(
@@ -689,18 +679,6 @@ class SupabasePeriodReportRepo:
             query = query.lt("period_start", before.isoformat())
         query = query.order("period_start", desc=True).limit(limit)
         return [PeriodReportRow.model_validate(row) for row in _execute(query).data]
-
-    def hide_monthly(self, user_id: UUID, month_start: date | None) -> int:
-        query = (
-            self._table()
-            .update(_EMPTIED)
-            .eq("user_id", str(user_id))
-            .eq("kind", "monthly")
-            .neq("basis", "none")
-        )
-        if month_start is not None:
-            query = query.eq("period_start", month_start.isoformat())
-        return len(_execute(query).data or [])
 
     def set_monthly_emailed(self, user_id: UUID, month_start: date, emailed_at: datetime) -> None:
         _execute(

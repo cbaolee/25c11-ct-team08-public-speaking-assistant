@@ -215,12 +215,10 @@ tests/                        pytest: API, pipelines (tests/audio_processing), r
 | `GET /api/weekly-reports/latest` | Latest Weekly Report, or `null` (8.9, [ADR-023](docs/adr/ADR-023.md)) |
 | `GET /api/weekly-reports?before=` | Earlier reports, newest first, `page_size` per page with `next_before` |
 | `GET /api/weekly-reports/{week_start}` | One report (the Weekly Report Email link); 404 `report_not_found` |
-| `DELETE /api/weekly-reports[/{week_start}]` | Delete all or one Weekly Report (kept as a basis `none` row) |
 | `POST /internal/weekly-reports/run` | Weekly Report job, called by pg_cron with `X-Cron-Secret` |
 | `GET /api/monthly-reports/latest` | Latest Monthly Report, or `null` (8.9, [ADR-025](docs/adr/ADR-025.md)) |
 | `GET /api/monthly-reports?before=` | Earlier Monthly Reports, newest first, `page_size` per page with `next_before` |
 | `GET /api/monthly-reports/{month_start}` | One Monthly Report (the Monthly Report Email link); 404 `report_not_found` |
-| `DELETE /api/monthly-reports[/{month_start}]` | Delete all or one Monthly Report (kept as a basis `none` row) |
 | `GET /api/overview-report` | The Overview Report, or `null` |
 | `POST /internal/monthly-reports/run` | Monthly and Overview Report job, called by pg_cron with `X-Cron-Secret` |
 

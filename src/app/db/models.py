@@ -406,14 +406,6 @@ class NewWeeklyReport(BaseModel):
         return self
 
 
-# What a deleted report becomes (also in supabase_repo.py): kept, never shown, never rebuilt
-EMPTIED_REPORT: dict[str, Any] = {
-    "basis": "none",
-    "source": "none",
-    "narrative": None,
-    "plan": None,
-}
-
 
 class WeeklyReportRow(NewWeeklyReport):
     id: UUID
