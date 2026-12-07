@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 256 256%22%3E%3Crect width=%22256%22 height=%22256%22 rx=%2258%22 fill=%22%231D4ED8%22/%3E%3Crect x=%2245%22 y=%2293%22 width=%2226%22 height=%2270%22 rx=%2213%22 fill=%22%23fff%22/%3E%3Crect x=%2285%22 y=%2258%22 width=%2226%22 height=%22140%22 rx=%2213%22 fill=%22%23fff%22/%3E%3Crect x=%22145%22 y=%2273%22 width=%2226%22 height=%22110%22 rx=%2213%22 fill=%22%23fff%22/%3E%3Crect x=%22185%22 y=%22103%22 width=%2226%22 height=%2250%22 rx=%2213%22 fill=%22%23fff%22/%3E%3C/svg%3E">
+<link rel="manifest" href="/static/manifest.json">
+<meta name="theme-color" content="#1D4ED8">
+<link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PS Assistant">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Public Speaking Assistant</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,10 +23,16 @@
 <link rel="stylesheet" href="/static/css/auth_otp.css">
 <link rel="stylesheet" href="/static/css/schedule.css">
 <link rel="stylesheet" href="/static/css/guide.css">
+<link rel="stylesheet" href="/static/css/help.css">
 <link rel="stylesheet" href="/static/css/mobile.css">
 <script src="/static/js/theme.js"></script>
 </head>
 <body>
+<!-- Shown from the first paint (no hidden): a page load never flashes the half-built Landing; main.js hides it -->
+<div class="app-loader" id="appLoader" role="status" aria-live="polite">
+  <div class="loader-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <p class="loader-text" data-t="app.loading"></p>
+</div>
 <a class="skip" href="#landingMain" data-t="common.skip"></a>
 
 <header class="top" id="topbar">
@@ -43,12 +56,14 @@
       <button class="userbtn" type="button" id="userBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="userMenu" hidden>
         <span class="avatar" id="avTop" aria-hidden="true"></span>
         <span class="uname" id="uName"></span>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        <span class="uname-short" id="uNameShort" aria-hidden="true"></span>
+        <svg class="userbtn-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
       </button>
       <div class="menu" id="userMenu" role="menu" hidden>
         <button type="button" role="menuitem" data-act="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span data-t="top.profile"></span></button>
         <button type="button" role="menuitem" data-act="guide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M9 7h6M9 11h4"/></svg><span data-t="top.guide"></span></button>
         <button type="button" role="menuitem" data-act="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span data-t="top.settings"></span></button>
+        <a role="menuitem" data-act="survey" href="https://docs.google.com/forms/d/e/1FAIpQLScLNgcwrPBZE5lrHEsQ8Rn4ACSgys0yn9v7i7P2ucArVI1eoA/viewform?usp=dialog" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v3H9z"/><path d="M15 4h3a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3"/><path d="M9 12l2 2 4-4"/></svg><span data-t="top.survey"></span></a>
         <hr>
         <button type="button" role="menuitem" data-act="logout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span data-t="top.logout"></span></button>
       </div>
@@ -82,7 +97,7 @@
         </div>
         <!-- auth: swapped in over the intro, in sync with the mic turn -->
         <div class="l-pane l-auth" id="lAuth" role="region" aria-labelledby="authH" inert>
-    <button class="btn btn-ghost btn-sm" type="button" id="authBack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span data-t="common.back"></span></button>
+    <button class="btn btn-ghost btn-sm back-btn" type="button" id="authBack"><svg class="ic-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><svg class="ic-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span data-t="common.back"></span></button>
     <h2 id="authH" data-t="app.name"></h2>
     <p class="note" data-t="app.tagline"></p>
     <div class="seg" role="tablist" style="margin:16px 0 4px">
@@ -166,7 +181,7 @@
         </div>
       </form>
       <div class="otp-actions">
-        <button class="linkbtn otp-back" type="button" id="resetBack" data-t="reset.back"></button>
+        <button class="btn btn-ghost btn-sm back-btn otp-back" type="button" id="resetBack"><svg class="ic-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><svg class="ic-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span data-t="reset.back"></span></button>
       </div>
     </section>
         </div>
@@ -221,26 +236,35 @@
     <h2 class="home-sec" data-t="home.progressTitle"></h2>
     <div class="home-progress">
       <div class="panel" id="latestPanel"></div>
-      <div class="chartbox"><h3 data-t="home.cScore"></h3><p class="cap" id="capScore"></p><div class="chart" id="chScore"></div></div>
-      <div class="chartbox"><h3 data-t="home.cActivity"></h3><p class="cap" id="capActivity"></p><div class="chart" id="chActivity"></div></div>
-    </div>
-    <h2 class="home-sec"><span data-t="home.detailsTitle"></span><button class="details-fold" type="button" id="detailsFold" aria-expanded="false" aria-controls="homeDetails" data-t-aria="home.detailsShow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></h2>
-    <div class="chart-grid" id="homeDetails">
-      <div class="chartbox"><h3 data-t="home.cWpm"></h3><p class="cap" id="capWpm"></p><div class="chart" id="chWpm"></div></div>
-      <div class="chartbox"><h3 data-t="home.cPitch"></h3><p class="cap" id="capPitch"></p><div class="chart" id="chPitch"></div></div>
-      <div class="chartbox"><h3 data-t="home.cClarity"></h3><p class="cap" id="capClarity"></p><div class="chart" id="chClarity"></div></div>
+      <section class="panel report-card" id="reportCard" aria-labelledby="reportCardH">
+        <div class="row between wk-head"><h3 id="reportCardH" data-t="reportCard.title"></h3>
+          <select id="reportKind" style="width:auto" data-t-aria="reportCard.pick"><option value="weekly" data-t="reportCard.kindWeekly"></option><option value="monthly" data-t="reportCard.kindMonthly"></option><option value="overview" data-t="reportCard.kindOverview"></option></select></div>
+        <div id="reportCardBody"></div>
+      </section>
     </div>
     <section class="panel hist" id="histSection" aria-labelledby="histH">
-      <div class="row between">
+      <div class="hist-head">
         <h2 id="histH" data-t="history.title"></h2>
-        <div class="row fb-actions"><button class="btn btn-danger-ghost btn-sm" type="button" id="delAll" data-t="history.deleteAll"></button><button class="fb-btn" type="button" id="histFbBtn" aria-label="Report a problem with History" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button></div>
+        <span id="histKindWrap"><select id="histKind" style="width:auto" data-t-aria="history.kindPick"><option value="sessions" data-t="history.tabSessions"></option><option value="weekly" data-t="history.tabWeekly"></option><option value="monthly" data-t="history.tabMonthly"></option></select></span>
+        <button class="fb-btn" type="button" id="histFbBtn" aria-label="Report a problem with History" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button>
+        <p class="note hist-sub" id="histSub" data-t="history.sub"></p>
+        <button class="btn btn-danger-ghost btn-sm" type="button" id="delAll" data-t="history.deleteAll"></button>
       </div>
-      <p class="note" data-t="history.sub"></p>
-      <div class="tablewrap">
-        <table class="t">
-          <thead><tr><th scope="col" data-t="history.colDate"></th><th scope="col" data-t="history.colScript"></th><th scope="col" data-t="history.colDuration"></th><th scope="col" data-t="history.colScore"></th><th scope="col"><span class="sr-only" data-t="history.colActions"></span></th></tr></thead>
-          <tbody id="historyBody"></tbody>
-        </table>
+      <button class="btn btn-ghost btn-sm hist-back" type="button" id="histBack" data-t-aria="history.backToList" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <div class="hist-stage">
+        <div id="histPane-sessions">
+          <div class="tablewrap">
+            <table class="t">
+              <thead><tr><th scope="col" data-t="history.colDate"></th><th scope="col" data-t="history.colScript"></th><th scope="col"><span class="hist-dur-pc" data-t="history.colDuration"></span></th><th scope="col" data-t="history.colScore"></th><th scope="col" class="hist-del-pc"><span class="sr-only" data-t="history.colActions"></span></th></tr></thead>
+              <tbody id="historyBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="histPane-reports" hidden>
+          <div id="histReportList" class="hist-rep-list"></div>
+          <div class="row"><button class="linkbtn" type="button" id="histReportMore" data-t="reportCard.more" hidden></button></div>
+        </div>
+        <div id="histDetail" class="hist-detail" hidden></div>
       </div>
     </section>
   </div>
@@ -289,7 +313,7 @@
           <button class="btn iconbtn" type="button" id="attachBtn" data-t-aria="script.attach" data-t-title="script.fileHint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg></button>
           <input type="file" id="composerFileInput" accept=".pdf,.md,.txt,application/pdf,text/markdown,text/plain" hidden>
           <div class="sc-editor" id="composerEditor"><div class="sc-backdrop" id="composerBackdrop" aria-hidden="true"></div><textarea id="composerInput" rows="1" data-t-aria="script.inputLabel" data-t-ph="script.placeholder"></textarea></div>
-          <button class="btn btn-primary iconbtn composer-send" type="button" id="composerSend" data-t-aria="script.send" data-t-title="script.send"><svg class="ic-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg><svg class="ic-regen" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8M21 3v5h-5"/></svg><span class="lbl-regen" data-t="script.regenerate"></span></button>
+          <button class="btn btn-primary iconbtn composer-send send-btn" type="button" id="composerSend" data-t-aria="script.send" data-t-title="script.send"><svg class="ic-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg><svg class="ic-regen" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8M21 3v5h-5"/></svg><span class="lbl-regen" data-t="script.regenerate"></span></button>
         </div>
         <div class="ferr" id="composerError" role="alert"></div>
         <p class="note composer-hint" id="composerFileHint" data-t="script.fileHint"></p>
@@ -353,7 +377,7 @@
       <div class="row between picker-bar" data-tab-bar>
         <div class="seg" role="tablist" data-t-aria="practice.tabsLabel">
           <button type="button" role="tab" id="pickerMineTab" data-src="mine" data-t="practice.tabMine"></button>
-          <button type="button" role="tab" id="pickerSampleTab" data-src="sample" data-t="practice.tabSample"></button>
+          <button type="button" role="tab" id="pickerSampleTab" data-src="sample" data-t="practice.tabSample" hidden></button>
           <button type="button" role="tab" id="pickerOwnTab" data-src="own" data-t="practice.tabOwn"></button>
         </div>
         <div class="row fb-actions"><button class="btn" type="button" id="goScript" data-t="practice.makeScript"></button><button class="fb-btn" type="button" id="pickerFbBtn" aria-label="Report a problem with the Text Picker" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button></div>
@@ -362,21 +386,24 @@
       <p id="scriptCheckStatus" class="sc-status" role="status" aria-live="polite"></p>
       <div id="pStep1Go" class="row between use-row">
         <div class="use-left">
+          <button class="btn btn-ghost iconbtn mine-drawer-btn" type="button" id="mineDrawerBtn" aria-expanded="false" aria-controls="mineSide" data-t-aria="saved.showList" data-t-title="saved.showList"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7zM15 2v5h5"/><text x="12" y="13.2" text-anchor="middle" font-size="5.6" font-weight="800" font-family="system-ui, sans-serif" fill="currentColor" stroke="none">MY</text><text x="12" y="18.6" text-anchor="middle" font-size="4" font-weight="800" font-family="system-ui, sans-serif" textLength="13" lengthAdjust="spacingAndGlyphs" fill="currentColor" stroke="none">SCRIPTS</text></svg></button>
           <span class="pill num" id="mineCount"></span>
           <div id="pickerSamplePane" class="row"><button class="btn" type="button" id="sampleBtn" data-t="practice.sampleBtn"></button></div>
         </div>
         <button class="btn btn-primary" type="button" id="useScript" data-t="practice.useScript" disabled></button>
       </div>
       <div id="pickerMinePane" class="mine-pane">
-        <div class="mine-side">
+        <div class="mine-scrim" id="mineScrim" hidden></div>
+        <div class="mine-side" id="mineSide">
           <button class="btn btn-ghost iconbtn mine-fold" type="button" id="mineFold" aria-expanded="true" aria-controls="mineList" data-t-aria="saved.foldList" data-t-title="saved.foldList"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <div class="row between saved-head mine-head"><strong data-t="saved.title"></strong><span class="pill num" id="mineSideCount"></span></div>
           <ul class="saved-list" id="mineList" data-t-aria="saved.title"></ul>
           <div class="saved-empty" id="mineEmpty" hidden><p class="note" data-t="saved.empty"></p></div>
         </div>
         <div class="mine-view">
           <div class="row between mine-view-head">
             <h3 id="mineTitle" spellcheck="false"></h3>
-            <span class="saved-tick" id="mineSavedTick" aria-hidden="true" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3.2L17 9"/></svg></span><div class="row edit-tools" id="mineEditTools" hidden><button class="btn btn-sm" type="button" id="mineEditCancel" data-t="common.cancel"></button><button class="btn btn-primary btn-sm" type="button" id="mineEditSave" data-t="common.save"></button></div>
+            <span class="saved-tick" id="mineSavedTick" aria-hidden="true" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3.2L17 9"/></svg></span><div class="row edit-tools" id="mineEditTools"><button class="btn" type="button" id="mineEditCancel" data-t="saved.edit" data-mode="edit"></button><button class="btn btn-primary" type="button" id="mineEditSave" data-t="common.save" hidden></button></div>
           </div>
           <div class="reader reader-wide" id="minePreview" tabindex="0" data-t-aria="practice.sheetLabel"></div>
           <div class="ferr" id="mineEditError" role="alert"></div>
@@ -431,8 +458,7 @@
 
 <!-- REPORT -->
 <section class="screen" id="screenReport" aria-labelledby="repH">
-  <button class="btn btn-ghost btn-sm back" type="button" data-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span data-t="common.back"></span></button>
-  <div class="rep-mbar"><button class="btn btn-sm" type="button" data-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span data-t="common.back"></span></button><button class="btn btn-primary btn-sm" type="button" data-go="practice" data-t="report.again"></button></div>
+  <button class="btn btn-ghost btn-sm back back-btn" type="button" data-back><svg class="ic-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><svg class="ic-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span data-t="common.back"></span></button>
   <div class="head">
     <div><h1 id="repH" data-t="report.title"></h1><p class="sub" id="repMeta"></p></div>
     <div class="row" id="repHeadActions"><button class="btn" type="button" data-go="home" data-scroll="histSection" data-t="report.history"></button><button class="btn btn-primary" type="button" data-go="practice" data-t="report.again"></button></div>
@@ -510,6 +536,7 @@
 
 <!-- GUIDE -->
 <section class="screen" id="screenGuide" aria-labelledby="guideH">
+  <button class="btn btn-ghost btn-sm back back-btn" type="button" data-back><svg class="ic-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><svg class="ic-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span data-t="common.back"></span></button>
   <div class="head"><div><h1 id="guideH" tabindex="-1">How to use this app</h1></div></div>
   <div class="g-layout">
     <div class="g-menu">
@@ -611,7 +638,7 @@
 
 <!-- PROFILE -->
 <section class="screen" id="screenProfile" aria-labelledby="profH">
-  <button class="btn btn-ghost btn-sm back" type="button" data-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span data-t="common.back"></span></button>
+  <button class="btn btn-ghost btn-sm back back-btn" type="button" data-back><svg class="ic-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><svg class="ic-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span data-t="common.back"></span></button>
   <div class="head"><div><h1 id="profH" data-t="profile.title"></h1><p class="sub" data-t="profile.sub"></p></div></div>
   <div class="panel profile-card">
     <div class="who-row pf-who-row">
@@ -677,7 +704,7 @@
 
 <!-- SETTINGS -->
 <section class="screen" id="screenSettings" aria-labelledby="settingsTitle">
-  <button class="btn btn-ghost btn-sm back" type="button" data-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span data-t="common.back"></span></button>
+  <button class="btn btn-ghost btn-sm back back-btn" type="button" data-back><svg class="ic-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><svg class="ic-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span data-t="common.back"></span></button>
   <div class="head"><div><h1 id="settingsTitle" data-t="settings.title"></h1><p class="sub" data-t="settings.sub"></p></div></div>
   <div class="panel settings-card">
     <nav class="settings-nav" id="settingsNav" role="tablist" aria-orientation="vertical" data-t-aria="settings.navLabel">
@@ -696,6 +723,7 @@
         <p class="note" data-t="settings.generalPermsSub"></p>
         <div class="settings-block">
           <div class="switch settings-pref"><input type="checkbox" id="emailReminders" aria-describedby="emailRemindersNote"><div><label for="emailReminders" data-t="settings.emailReminders"></label><div class="note" id="emailRemindersNote" data-t="settings.emailRemindersHelp"></div></div></div>
+          <div class="switch settings-pref"><input type="checkbox" id="emailWeekly" aria-describedby="emailWeeklyNote"><div><label for="emailWeekly" data-t="settings.emailWeekly"></label><div class="note" id="emailWeeklyNote" data-t="settings.emailWeeklyHelp"></div></div></div>
         </div>
         <div class="settings-block">
           <div class="switch">
@@ -812,6 +840,7 @@
 <div class="mbg" id="fbModal" role="dialog" aria-modal="true" aria-labelledby="fbModalH"><div class="box">
   <h2 id="fbModalH" data-t="feedback.title"></h2>
   <p class="note" data-t="feedback.modalNote"></p>
+  <p class="fb-ask" id="fbAsk"><span id="fbAskNote"></span> <button class="btn btn-sm" type="button" id="fbAskBtn" data-t="feedback.askBtn"></button></p>
   <form class="fb-form" id="fbModalForm" novalidate>
     <label for="fbModalMsg" data-t="feedback.label"></label>
     <textarea id="fbModalMsg" data-t-ph="feedback.modalPlaceholder" placeholder="What happened? What did you expect to happen?"></textarea>
@@ -915,9 +944,7 @@
 <!-- Detail Page (phones only): View details opens the score details as a page sliding in from the right -->
 <div class="dpage" id="detailPage" role="dialog" aria-modal="true" aria-labelledby="detailPageTitle" hidden>
   <div class="dpage-bar">
-    <button class="btn btn-sm" type="button" id="detailBack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><span data-t="common.back"></span></button>
-    <button class="btn iconbtn dpage-toc-btn" type="button" id="detailTocButton" aria-expanded="false" aria-controls="detailToc" data-t-aria="part.toc" data-t-title="part.toc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-    <nav class="dpage-toc" id="detailToc" hidden></nav>
+    <button class="btn btn-ghost btn-sm back-btn" type="button" id="detailBack"><svg class="ic-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg><svg class="ic-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span data-t="common.back"></span></button>
   </div>
   <h2 class="sr-only" id="detailPageTitle" data-t="part.title"></h2>
   <div class="dpage-body" id="detailBody"></div>
@@ -925,16 +952,28 @@
 
 <!-- Inline score detail now lives inside #repScoreCard (no modal overlay) -->
 
-<div class="app-loader" id="appLoader" role="status" aria-live="polite" hidden>
-  <div class="loader-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  <p class="loader-text" data-t="app.loading"></p>
-</div>
 <div class="busy" id="busyOverlay" role="status" aria-live="polite" hidden>
   <div class="loader-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <p class="loader-text" id="busyText"></p>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="writeQueueNote" class="write-queue-note" role="status" aria-live="polite" hidden></div>
+<!-- Help Assistant (help_bubble.js, help_panel.js): shown only after log in -->
+<button class="help-bubble" id="helpBubble" type="button" aria-controls="helpPanel" aria-expanded="false" data-t-aria="help.open" data-t-title="help.open" hidden><svg viewBox="0 0 256 256" aria-hidden="true"><rect x="45" y="93" width="26" height="70" rx="13"/><rect x="85" y="58" width="26" height="140" rx="13"/><rect x="145" y="73" width="26" height="110" rx="13"/><rect x="185" y="103" width="26" height="50" rx="13"/></svg></button>
+<section class="help-panel" id="helpPanel" role="dialog" aria-modal="false" aria-labelledby="helpTitle" hidden>
+  <header class="help-head">
+    <span class="help-logo" aria-hidden="true"><svg viewBox="0 0 256 256" aria-hidden="true"><rect x="45" y="93" width="26" height="70" rx="13"/><rect x="85" y="58" width="26" height="140" rx="13"/><rect x="145" y="73" width="26" height="110" rx="13"/><rect x="185" y="103" width="26" height="50" rx="13"/></svg></span>
+    <h2 id="helpTitle" data-t="help.title"></h2>
+    <button class="btn btn-ghost btn-sm" type="button" id="helpNew" data-t="help.newChat"></button>
+    <button class="help-x" type="button" id="helpClose"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span data-t="common.close"></span></button>
+  </header>
+  <div class="help-feed" id="helpFeed" aria-live="polite"></div>
+  <form class="help-composer" id="helpComposer">
+    <textarea id="helpInput" rows="1" data-t-aria="help.inputLabel" data-t-ph="help.placeholder"></textarea>
+    <button class="help-send send-btn" type="submit" id="helpSend" data-t-aria="help.send" disabled><svg class="ic-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg></button>
+  </form>
+  <p class="help-foot"><span class="help-quota" id="helpQuota"></span><span class="help-count" id="helpCount"></span></p>
+</section>
 <script src="/static/js/evaluate_client.js"></script>
 <script src="/static/js/script_check.js"></script>
 <script src="/static/js/otp_utils.js"></script>

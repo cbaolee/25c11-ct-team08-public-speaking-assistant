@@ -494,6 +494,7 @@ function paintEditButton(on) {
   if (surface) surface.classList.toggle('is-editing', on);
   if (!edit) return;
   edit.classList.toggle('is-cancel', on);
+  edit.dataset.mode = on ? 'cancel' : 'edit';
   const label = T(on ? 'common.cancel' : 'saved.edit');
   edit.setAttribute('aria-label', label);
   edit.title = label;
@@ -588,17 +589,23 @@ export function onMenuClick(e) {
 }
 export function toggleMenu() {
   const menu = $('#mrMenu'), open = !menu.classList.contains('open');
-  menu.classList.toggle('open', open);
+  if (!open) { closeMenu(); return; }
+  menu.classList.add('open');
   $('#mrMoreButton').setAttribute('aria-expanded', String(open));
   // phones: focus without scrolling, or the box jumps to show the menu while it is still sliding in
   if (open) { const first = $$('[data-ra]:not([hidden])', menu)[0]; if (first) first.focus(matchMedia('(max-width: 720px)').matches ? { preventScroll: true } : undefined); }
 }
 export function closeMenu() {
   const menu = $('#mrMenu');
-  if (menu) menu.classList.remove('open');
   const btn = $('#mrMoreButton');
+  if (menu && menu.contains(document.activeElement) && btn) btn.focus({ preventScroll: true });
+  if (menu) menu.classList.remove('open');
   if (btn) btn.setAttribute('aria-expanded', 'false');
 }
+/* A tap anywhere outside the menu and its button closes it */
+document.addEventListener('pointerdown', e => {
+  if ($('#mrMenu')?.classList.contains('open') && !e.target.closest('#mrMenu, #mrMoreButton')) closeMenu();
+}, true);
 
 /* The script actions, shared by the draft pane footer/menu and the chat bubble buttons. */
 export function runScriptAction(sc, action) {

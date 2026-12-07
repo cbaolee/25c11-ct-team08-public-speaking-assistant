@@ -85,6 +85,7 @@ export function renderSavedLists() {
   fillList($('#mineList'), $('#mineCount'), 'saved.countLong', $('#mineEmpty'), mine && mine.id);
   // Show my scripts: after the menu has grown, the cards slide in to the right one after another
   fillList($('#studioSavedList'), $('#studioSavedCount'), 'saved.count', $('#studioSavedEmpty'), null, { x: -24, y: 0, duration: 340, delay: 200 });
+  $('#mineSideCount').textContent = $('#studioSavedCount').textContent;   // the Mine List drawer (phones) heads its list like the Saved Menu
 }
 
 /* One click handler for both lists. `where`: 'practice' edits and shows on the right; 'studio' opens the reader. */

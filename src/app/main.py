@@ -86,13 +86,17 @@ from src.app.deps import (
     get_current_user,
     require_recording_consent,
 )
+from src.app.help import route as help_routes
+from src.app.help.kb import warm_help_index
 from src.app.key_pool import KeyPool
 from src.app.rate_limit import SlidingWindowLimiter
 from src.app.routes import auth as auth_routes
 from src.app.routes import baselines, coach, practice
 from src.app.routes import feedback as feedback_routes
+from src.app.routes import period_reports as period_routes
 from src.app.routes import profile as profile_routes
 from src.app.routes import schedule as schedule_routes
+from src.app.routes import weekly as weekly_routes
 from src.app.script_guards import (
     guard_category_generate,
     guard_category_message_file,
@@ -183,6 +187,7 @@ def _warmup_script_pipeline() -> None:
             warm_category_prototypes(retriever)
     except Exception:
         logger.debug("Background script pipeline warm-up skipped.", exc_info=True)
+    warm_help_index()   # after MiniLM is loaded above, so both share the one model
 
 
 def set_threadpool_tokens(tokens: int) -> None:
@@ -259,9 +264,15 @@ app.mount("/static", RevalidatedStaticFiles(directory=WEB_DIR / "static"), name=
 templates = Jinja2Templates(directory=WEB_DIR / "templates")
 app.include_router(auth_routes.router)
 app.include_router(feedback_routes.router)
+app.include_router(help_routes.router)
 app.include_router(profile_routes.router)
 app.include_router(schedule_routes.router)
 app.include_router(schedule_routes.cron_router)
+app.include_router(weekly_routes.router)
+app.include_router(weekly_routes.cron_router)
+app.include_router(period_routes.router)
+app.include_router(period_routes.overview_router)
+app.include_router(period_routes.cron_router)
 app.include_router(baselines.router)
 app.include_router(practice.router)
 app.include_router(coach.router)
@@ -407,6 +418,19 @@ async def web_config() -> dict[str, Any]:
             key: CONSTANTS["feedback"][key]
             for key in ("message_min_chars", "message_max_chars", "sends_per_hour",
                         "send_cooldown_s", "send_timeout_ms")
+        },
+        "help": {
+            key: CONSTANTS["help"][key]
+            for key in ("messages_per_day", "messages_per_minute", "message_max_chars",
+                        "history_turns", "history_message_max_chars")
+        },
+        "weekly_report": {
+            key: CONSTANTS["weekly_report"][key]
+            for key in ("min_sessions_last_week", "max_recent_sessions", "max_practice_next",
+                        "plan_max_sessions", "keep_weeks", "page_size")
+        },
+        "monthly_report": {
+            key: CONSTANTS["monthly_report"][key] for key in ("keep_months", "page_size")
         },
         "app_version": APP_VERSION,
         "app_env": settings.app_env,
