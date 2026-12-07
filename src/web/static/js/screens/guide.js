@@ -469,8 +469,26 @@ async function buildGuide() {
 /* ---------- Home clipboard: a click opens the Guide with the usual page slide ---------- */
 const heroGuide = $('.hero-guide');
 
-if (heroGuide) heroGuide.addEventListener('click', e => { e.stopPropagation(); go('guide'); });
+if (heroGuide) heroGuide.addEventListener('click', e => { e.stopPropagation(); openGuideFromHome(); });
 
+/* Opened from Home, the Guide gets its own history entry, so the phone's Back button returns to Home.
+   Leaving the Guide another way drops that entry again, so Back is not needed twice later. */
+let guideEntry = false;
+function openGuideFromHome() {
+  if (!guideEntry) { history.pushState({ guideFromHome: true }, ''); guideEntry = true; }
+  go('guide');
+}
+window.addEventListener('popstate', () => {
+  if (!guideEntry) return;
+  guideEntry = false;
+  if (S.screen === 'guide') go('home');
+});
+{
+  const g = $('#screenGuide');
+  if (g) new MutationObserver(() => {
+    if (guideEntry && !g.classList.contains('active')) { guideEntry = false; history.back(); }
+  }).observe(g, { attributes: true, attributeFilter: ['class'] });
+}
 
 /* "Click here" bubble, on a loop while Home is open: wait a random x (5-20 s), show it for a random
    y (2-5 s), hide it, and draw a new x. Leaving Home stops the loop and hides it. */
