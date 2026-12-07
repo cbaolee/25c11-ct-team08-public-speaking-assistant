@@ -13,7 +13,7 @@ export function placeOf(state, scrollY, now) {
   const screen = practiceSession ? 'report' : state.screen;
   const session = practiceSession ? practiceSession.id : state.screen === 'report' && state.currentSession ? state.currentSession.id : null;
   if (state.screen === 'report' && !session) return null;
-  return { user: state.user.id, screen, from: state.from || null, session, scroll: Math.max(0, Math.round(scrollY || 0)), at: now };
+  return { user: state.user.id, screen, from: practiceSession ? 'practice' : state.from || null, session, scroll: Math.max(0, Math.round(scrollY || 0)), at: now };
 }
 export function savePlace(storage, place) {
   try { if (place) storage.setItem(KEY, JSON.stringify(place)); else storage.removeItem(KEY); } catch (_) { /* storage blocked */ }

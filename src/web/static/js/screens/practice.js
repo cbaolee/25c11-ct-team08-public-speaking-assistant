@@ -210,7 +210,15 @@ export function renderPractice() {
   const txt = S.texts[S.pickerTab], report = !!S.practiceReport && !S.evaluation;
   $('#practicePanel').hidden = report; $('#practiceReport').hidden = !report;
   $('#screenPractice').classList.toggle('is-report', report);
-  if (report) { endLeaving(); S.currentSession = S.practiceReport.session; mountReport($('#practiceReportHost')); renderReportBody(S.currentSession, { inPractice: true }); }
+  if (report) {
+    endLeaving(); S.currentSession = S.practiceReport.session;
+    const host = $('#practiceReportHost'); mountReport(host);
+    if (host.dataset.sid !== String(S.currentSession.id)) {
+      renderReportBody(S.currentSession, { inPractice: true }); host.dataset.sid = String(S.currentSession.id);
+      $('#practiceReportMeta').textContent = T('report.meta', { title: S.currentSession.title, accent: S.currentSession.accent ? T('report.accentPart', { accent: S.currentSession.accent }) : '' });
+      $('#practiceReportH').focus({ preventScroll: true });
+    }
+  }
   ['mine', 'sample', 'own'].forEach(k => {
     const tab = $('[data-src=' + k + ']'); tab.setAttribute('aria-selected', String(k === S.pickerTab));
     $('#picker' + k.charAt(0).toUpperCase() + k.slice(1) + 'Pane').hidden = k !== S.pickerTab;
@@ -274,7 +282,7 @@ export function renderPractice() {
     $('button', li).disabled = !!S.rec || (!report && (!reach[i - 1] || i === cur || (i === 1 && !!practiceSourceLock)));
   });
   const changed = shownStep !== null && shownStep !== cur;
-  moveStepPill(changed);
+  if (report) $('#steps').classList.remove('pill-on'); else moveStepPill(changed);
   // Animate the step content when moving between Prepare and Record.
   if (changed && !(onPhone() && cur >= 2 && shownStep >= 2)) animateStepContent(cur > shownStep ? 1 : -1);
   shownStep = cur;
@@ -840,7 +848,7 @@ export function runEvalReal(txt) {
   const complete = () => {
     const result = ev.result, background = ev.background;
     if (background) end(); else stopEvalTimers(ev);
-    finishEvalReal(result, txt, background, background ? null : end);
+    Promise.resolve(finishEvalReal(result, txt, background, background ? null : end)).catch(e => { console.error(e); if (!background) { end(); showEvalError(T('eval.errServer')); } });
     if (background) dock_hide_timer = setTimeout(() => hideEvalDock(false), CONFIG.EVAL_DOCK_HOLD_MS);   // the dock stays at 100% a moment, then slides out
   };
   const tick = () => {
@@ -923,7 +931,7 @@ export async function finishEvalReal(j, txt, background, end = () => {}) {
     const mode = coachNoteMode(ses);
     $('#ovCancel').hidden = true; $('#evDockCancel').hidden = true;
     if (mode === 'none' || mode === 'client-rule') mark('skipped');
-    else { mark('running'); await prefetchCoachNote(ses, CONFIG.COACH.reportWaitS * 1000); if (S.user !== user) return; mark('done'); }
+    else { mark('running'); $('#evLive').textContent = T('eval.stages.coach'); $('#ovTitle').focus({ preventScroll: true }); await prefetchCoachNote(ses, CONFIG.COACH.reportWaitS * 1000); if (S.user === user) mark('done'); }
     end();
     if (S.user !== user) return;
     S.practiceReport = { session: ses, txt, tab };
@@ -934,9 +942,13 @@ export async function finishEvalReal(j, txt, background, end = () => {}) {
   note();
   if (S.screen === 'home') safeRun(RENDER.home);   // the new session shows in History at once
 }
+export function discardPracticeReport() {
+  S.practiceReport = null;
+  delete $('#practiceReportHost').dataset.sid;
+}
 export function practiceAgain() {
   const report = S.practiceReport;
-  S.practiceReport = null;
+  discardPracticeReport();
   if (report) { S.pickerTab = report.tab; S.texts[report.tab] = report.txt; }
   S.choosing = false;
   renderPractice();
@@ -965,6 +977,7 @@ export function offerPendingRecording() {
       if (tab === 'own' && !$('#ownText').value.trim()) $('#ownText').value = rec.txt.text;   // never over text typed since log in
       // a saved Own script keeps its link at the next Use this script
       if (tab === 'own' && rec.txt.id && !S.ownSaved) S.ownSaved = { id: rec.txt.id, title: S.texts.own.title, text: rec.txt.text };
+      discardPracticeReport();
       go('practice');
       requireConsent(() => runEvalReal(rec.txt));
     }, { primary: true, cancelLabel: T('eval.pendingDrop'), onCancel: () => dropRecording('evaluate') });

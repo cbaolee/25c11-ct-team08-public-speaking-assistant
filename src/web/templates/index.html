@@ -451,7 +451,7 @@
     </div>
   </div>
   <div id="practiceReport" hidden>
-    <div class="row"><button class="btn btn-primary" type="button" id="practiceReportAgain" data-t="report.again"></button><button class="btn" type="button" data-go="home" data-scroll="histSection" data-t="report.history"></button></div>
+    <div class="head"><div><h2 id="practiceReportH" tabindex="-1" data-t="report.title"></h2><p class="sub" id="practiceReportMeta"></p></div><div class="row" id="practiceReportActions"><button class="btn" type="button" data-go="home" data-scroll="histSection" data-t="report.history"></button><button class="btn btn-primary" type="button" id="practiceReportAgain" data-t="report.again"></button></div></div>
     <div id="practiceReportHost"></div>
   </div>
 </section>
@@ -873,7 +873,7 @@
 </div></div>
 
 <div class="mbg" id="evaluatingOverlay" role="dialog" aria-modal="true" aria-labelledby="ovTitle"><div class="box center">
-  <h2 id="ovTitle" style="font-size:22px" data-t="eval.title"></h2>
+  <h2 id="ovTitle" tabindex="-1" style="font-size:22px" data-t="eval.title"></h2>
   <div class="ev-percent" id="evPercent">0%</div>
   <div class="ev-track" id="evBar" aria-labelledby="ovTitle" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ev-fill"></div></div>
   <ol class="ev-steps">

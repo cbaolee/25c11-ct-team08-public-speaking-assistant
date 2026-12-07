@@ -15,7 +15,7 @@ test('Practice has two steps and polling preserves client stages', () => {
 function setup(mode) {
   const code = practice.slice(practice.indexOf('export async function finishEvalReal'), practice.indexOf('/* ---- recordings waiting')).replaceAll('export ', '');
   const events = [], stages = [], nodes = new Map();
-  const $ = (key, parent) => parent ? parent[key] : (nodes.get(key) || (nodes.set(key, { hidden: false }), nodes.get(key)));
+  const $ = (key, parent) => parent ? parent[key] : (nodes.get(key) || (nodes.set(key, { hidden: false, dataset: {}, focus() {} }), nodes.get(key)));
   const stage = { dataset: {}, '.ev-icon': {}, '.ev-status': {} }; stages.push(stage);
   const S = { user: {}, pickerTab: 'own', texts: {}, screen: 'practice', audio: { file: 'a' }, sessions: [], nextId: 1 };
   let resolve;
@@ -43,9 +43,9 @@ test('foreground completion while away is shown when Practice is rendered again'
   assert.equal(h.events.includes('render'), false);
   assert.equal(h.events.includes('toast'), true);
   const nodes = new Map(), mounted = [];
-  const $ = key => { if (key === '.screen.active') return null; if (!nodes.has(key)) nodes.set(key, { hidden: false, classList: { toggle() {} } }); return nodes.get(key); };
+  const $ = key => { if (key === '.screen.active') return null; if (!nodes.has(key)) nodes.set(key, { hidden: false, dataset: {}, focus() {}, classList: { toggle() {} } }); return nodes.get(key); };
   const renderStart = practice.slice(practice.indexOf('export function renderPractice()'), practice.indexOf("  ['mine', 'sample', 'own'].forEach")) + '}';
-  const ctx = { S: h.S, $, endLeaving() {}, mountReport: host => mounted.push(host), renderReportBody: session => mounted.push(session) };
+  const ctx = { S: h.S, $, T: x => x, endLeaving() {}, mountReport: host => mounted.push(host), renderReportBody: session => mounted.push(session) };
   vm.createContext(ctx); vm.runInContext(renderStart.replace('export ', ''), ctx);
   assert.match(practice, /RENDER\.practice = function \(\) \{\s*renderSavedLists\(\); paintFollowWpm\(\); renderPractice\(\);/);
   const nav = fs.readFileSync('src/web/static/js/nav.js', 'utf8');
@@ -87,5 +87,45 @@ test('remote Practice report reloads as report', () => {
   const code = fs.readFileSync('src/web/static/js/reload_place.js', 'utf8').replaceAll('export ', '');
   const ctx = {}; vm.createContext(ctx); vm.runInContext(code, ctx);
   const place = ctx.placeOf({ user: { id: 'u' }, view: 'app', screen: 'practice', practiceReport: { session: { id: 's', remote: true } } }, 0, 1);
-  assert.equal(place.screen, 'report'); assert.equal(place.session, 's');
+  assert.equal(place.screen, 'report'); assert.equal(place.session, 's'); assert.equal(place.from, 'practice');
+});
+
+test('mountReport moves both nodes in order and avoids repeated moves', () => {
+  const code = report.slice(report.indexOf('export function mountReport'), report.indexOf('export function renderReportBody')).replace('export ', '');
+  function container() { return { dataset: {}, children: [], append(...nodes) { for (const node of nodes) { if (node.parentElement) node.parentElement.children.splice(node.parentElement.children.indexOf(node), 1); this.children.push(node); node.parentElement = this; } } }; }
+  const screen = container(), host = container(), state = {}, main = {}, nodes = { '#repState': state, '#repMain': main, '#screenReport': screen, '#practiceReportHost': host, '#repMeta': {}, '#repHeadActions': {} };
+  screen.append(state, main); let ended = 0;
+  const ctx = { $: key => nodes[key], S: { currentSession: { title: 'History' } }, RENDER: {}, T: x => x, endLeaving: () => ended++, renderReportBody() {}, go() {} };
+  vm.createContext(ctx); vm.runInContext(code, ctx);
+  ctx.mountReport(host); ctx.mountReport(host); assert.deepEqual(host.children, [state, main]);
+  ctx.RENDER.report(); assert.equal(ended, 1); assert.deepEqual(screen.children, [state, main]);
+});
+test('new script discards stale practice report before handoff', () => {
+  const reader = fs.readFileSync('src/web/static/js/screens/script_reader.js', 'utf8');
+  const code = reader.slice(reader.indexOf('export function runScriptAction'), reader.indexOf("  } else if (action === 'save')")) + '  } }';
+  const S = { practiceReport: { txt: { text: 'old' }, tab: 'mine' }, texts: {} };
+  const ctx = { S, TOPICS: {}, practiceLocked: () => false, discardPracticeReport: () => { S.practiceReport = null; }, closeCitePopover() {}, isMobileSheet: () => false, go() {}, practiceNow() { if (S.practiceReport) S.texts.mine = S.practiceReport.txt; } };
+  vm.createContext(ctx); vm.runInContext(code.replace('export ', ''), ctx); ctx.runScriptAction({ text: 'new', title: 'New' }, 'practice');
+  assert.equal(S.texts.mine.text, 'new'); assert.equal(S.practiceReport, null);
+});
+test('report navigation selects practice again only for the same session', () => {
+  const main = fs.readFileSync('src/web/static/js/main.js', 'utf8');
+  const line = main.split('\n').find(x => x.includes("g.closest('#repHeadActions') && g.getAttribute('data-go') === 'practice' && S.practiceReport"));
+  let again = 0, discarded = 0; const session = {};
+  const ctx = { g: { closest: () => true, getAttribute: () => 'practice' }, S: { currentSession: session, practiceReport: { session } }, practiceAgain: () => again++, discardPracticeReport: () => discarded++ };
+  vm.createContext(ctx); vm.runInContext(line, ctx); ctx.S.currentSession = {}; vm.runInContext(line, ctx);
+  assert.equal(again, 1); assert.equal(discarded, 1);
+});
+test('foreground completion errors close overlay and show an error', async () => {
+  const start = practice.indexOf('  const complete = () => {'); const end = practice.indexOf('  const tick = () => {', start);
+  let closed = false, error; const S = { evaluation: {} }, ev = { result: {}, background: false };
+  const ctx = { ev, txt: {}, end: () => { closed = true; S.evaluation = null; }, stopEvalTimers() {}, finishEvalReal: async () => { throw Error('mapResult'); }, showEvalError: x => { error = x; }, T: x => x, console: { error() {} } };
+  vm.createContext(ctx); vm.runInContext(practice.slice(start, end) + 'complete();', ctx); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(closed, true); assert.equal(S.evaluation, null); assert.equal(error, 'eval.errServer');
+});
+test('each new evaluation restores Cancel buttons', () => {
+  const start = practice.indexOf("  $('#ovCancel').hidden = false; $('#evDockCancel').hidden = false;");
+  const nodes = { '#ovCancel': { hidden: true }, '#evDockCancel': { hidden: true } };
+  vm.runInNewContext(practice.slice(start, practice.indexOf('\n', start)), { $: key => nodes[key] });
+  assert.equal(nodes['#ovCancel'].hidden, false); assert.equal(nodes['#evDockCancel'].hidden, false);
 });

@@ -3,7 +3,7 @@ import { api, readJson } from '../api.js';
 import { chart, hideTip, showTip } from '../charts.js';
 import { ADR, adviceList, fx, hasBase, paceWindows, progressDelta, sh } from '../data.js';
 import { T } from '../i18n.js';
-import { go, moveSegPills } from '../nav.js';
+import { endLeaving, go, moveSegPills } from '../nav.js';
 import { deltaPill } from '../screens/home.js';
 import { CONFIG, RENDER, S } from '../state.js';
 import { openWordCoach, openSentenceCoach, closeWordCoach } from './word_coach.js';
@@ -251,6 +251,7 @@ export function mountReport(host) {
 RENDER.report = function () {
   const s = S.currentSession;
   if (!s) { go('home'); return; }
+  if ($('#repMain').parentElement === $('#practiceReportHost')) { endLeaving(); delete $('#practiceReportHost').dataset.sid; }
   mountReport($('#screenReport'));
   $('#repMeta').textContent = T('report.meta', { title: s.title, accent: s.accent ? T('report.accentPart', { accent: s.accent }) : '' });
   $('#repHeadActions').hidden = false;

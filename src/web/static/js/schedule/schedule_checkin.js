@@ -2,7 +2,7 @@ import { readAiCache, writeAiCache, removeAiScript, getAiScript, putAiScript, pi
 import { api, readJson } from '../api.js';
 import { openConfirmDialog } from '../modals/confirm.js';
 import { runScriptAction } from '../screens/script_reader.js';
-import { setPracticeSourceLock } from '../screens/practice.js';
+import { discardPracticeReport, setPracticeSourceLock } from '../screens/practice.js';
 import { T, TOPICS } from '../i18n.js';
 import { go } from '../nav.js';
 import { CONFIG, S } from '../state.js';
@@ -34,6 +34,7 @@ export function clearCheckIn() {
 }
 function begin(occ, at, script) {
   context = { occKey: occ.key, event_id: occ.event_id, day: occ.day, start: occ.start, duration_min: occ.duration_min, all_day: occ.all_day, category: occ.category, note: occ.note, script: occ.script, checkin_at: at };
+  discardPracticeReport();
   if (script) {
     if (previousPractice === null) previousPractice = { mine: S.texts.mine, tab: S.pickerTab };
     // Use the Studio handoff so issue #123 can validate unsaved generated scripts.
