@@ -888,13 +888,15 @@ export function runEvalReal(txt) {
   const au = S.audio, blob = au.blob || au.file;
   if (!blob) return;
   const fname = au.kind === 'file' ? au.name : 'recording' + (EXT_BY_MIME[(au.mime || '').split(';')[0]] || '.webm');
+  const scriptKind = txt.id ? 'saved' : (txt.scriptKind || 'free');
   const fd = new FormData();
   fd.append('audio', blob, fname); fd.append('script', txt.text);   // the server reads the baseline itself
   if (txt.id) fd.append('script_id', txt.id);
   if (txt.short) fd.append('topic', txt.short);
+  fd.append('script_kind', scriptKind);
   // Kept in IndexedDB until the server has scored it, so a reload or a lost connection does not
   // lose the recording (offerPendingRecording asks to send it again).
-  keepRecording('evaluate', { blob, mime: au.mime || '', name: fname, kind: au.kind, dur: au.dur, tab: S.pickerTab, txt: { text: txt.text, id: txt.id || null, title: txt.title || '', short: txt.short || '', topic: txt.topic || null } });
+  keepRecording('evaluate', { blob, mime: au.mime || '', name: fname, kind: au.kind, dur: au.dur, tab: S.pickerTab, txt: { text: txt.text, id: txt.id || null, title: txt.title || '', short: txt.short || '', topic: txt.topic || null, scriptKind } });
   const ctrl = new AbortController(), ev = S.evaluation = { timers: [], counter: 0, ctrl, jobId: null, shown: 0, target: 0, waiting: null, stage: '', sttStarted: null, background: false, result: null };
   const active = () => S.evaluation === ev;
   const end = () => { stopEvalTimers(ev); if (active()) S.evaluation = null; closeModal('evaluatingOverlay', false); };
@@ -1008,7 +1010,7 @@ export function finishEvalReal(j, txt, background) {
     if (j.saved) S.sessions.push(ses);   // D-06: only saved sessions are in History (they come back after F5)
   }
   dropRecording('evaluate');   // the server has the result: nothing left to send
-  document.dispatchEvent(new CustomEvent('psc:evaluation-complete', { detail: { status: m.sc.status, overall: m.sc.overall, session_id: ses.id } }));
+  document.dispatchEvent(new CustomEvent('psc:evaluation-complete', { detail: { status: m.sc.status, overall: m.sc.overall, session_id: ses.id, saved: !!j.saved } }));
   S.audio = null;
   const open = () => { S.currentSession = ses; go('report'); };
   const note = () => { if (m.sc.status === 'ok') toast(T(j.saved ? 'eval.saved' : 'eval.notSaved'), !j.saved); };

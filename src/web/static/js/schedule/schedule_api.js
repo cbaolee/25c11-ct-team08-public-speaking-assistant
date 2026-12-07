@@ -44,3 +44,4 @@ export const editOccurrence = (id, day, changes, version) => write(occurrenceUrl
 export const deleteFromOccurrence = (id, day) => write(occurrenceUrl(id, day), 'DELETE');
 export const checkIn = (event_id, day) => write('/api/schedule/checkins', 'POST', { event_id, day });
 export const complete = (id, day, session_id) => write(`/api/schedule/checkins/${encodeURIComponent(id)}/${encodeURIComponent(day)}/complete`, 'POST', { session_id });
+export const autoComplete = session_id => write('/api/schedule/auto-complete', 'POST', { session_id });

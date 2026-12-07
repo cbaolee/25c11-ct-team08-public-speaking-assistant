@@ -8,7 +8,7 @@ import { go } from '../nav.js';
 import { CONFIG, S } from '../state.js';
 import { toast, openModal, closeModal } from '../ui.js';
 import { canCheckIn, occurrenceStatus, windowClosesAt } from './schedule_model.js';
-import { checkIn, complete } from './schedule_api.js';
+import { autoComplete, checkIn, complete } from './schedule_api.js';
 import { shouldCompleteCheckIn, shouldClearOnLeave, lengthLabel } from './schedule_view.js';
 
 let context = null, callbacks, previousPractice = null, generation = null, loading = new Set();
@@ -127,7 +127,21 @@ new MutationObserver(() => {
   if (context && shouldClearOnLeave(S.screen === 'practice', !!S.evaluation?.background) && document.getElementById('evDock').hidden) clearCheckIn();
 }).observe(document.getElementById('evDock'), { attributes: true, attributeFilter: ['hidden'] });
 document.addEventListener('psc:evaluation-complete', async event => {
-  if (!context) return;
+  if (event.detail.status !== 'ok' || !event.detail.saved || !event.detail.session_id) return;
+  if (!context) {
+    let result = await autoComplete(event.detail.session_id);
+    if (!result.ok && (['network', 'rate_limited', 'storage_unavailable'].includes(result.code) || result.status >= 500)) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      result = await autoComplete(event.detail.session_id);
+    }
+    if (!result.ok) {
+      toast(T('schedule.completeRetry'), true);
+    } else if (result.data.matched) {
+      callbacks.refresh();
+      toast(T('schedule.checkInComplete'));
+    }
+    return;
+  }
   if (shouldCompleteCheckIn(context, event.detail)) {
     const current = context;
     // The server may have marked the session done even if the user left Practice meanwhile,

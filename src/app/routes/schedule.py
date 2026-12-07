@@ -18,10 +18,18 @@ from src.app.auth import AuthProvider, AuthUnavailableError, get_auth
 from src.app.config import settings
 from src.app.constants import CONSTANTS
 from src.app.db.factory import Repos, get_repos
-from src.app.db.models import NewScheduleEvent, ScheduleEventPatch, ScheduleEventRow, StorageError
+from src.app.db.models import (
+    NewScheduleEvent,
+    ScheduleEventPatch,
+    ScheduleEventRow,
+    SessionRow,
+    StorageError,
+)
 from src.app.deps import CurrentUser, get_current_user
 from src.app.schedule import mailer, rules
 from src.app.write_safety import check_if_match, idempotent_write
+from src.text_processing.category_guard import check_category_alignment, split_segments
+from src.text_processing.retrieval import SemanticRetriever
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/schedule")
@@ -31,6 +39,8 @@ _PROFILE_UNAVAILABLE = object()
 
 _schedule_config = CONSTANTS["schedule"]
 SCHEDULE_CONFIG = _schedule_config
+_category_retriever = SemanticRetriever()
+_category_max_segments = int(CONSTANTS["script_guard"]["category_guard_max_segments"])
 
 
 def _now() -> datetime:
@@ -204,6 +214,41 @@ def _occurrence(event: ScheduleEventRow, day: dt.date) -> dict | None:
         (occ for occ in rules.expand_occurrences([event], day, day) if occ["day"] == day),
         None,
     )
+
+
+def _script_matches_category(script: str, category: str) -> bool:
+    if category == "any":
+        return True
+    result = check_category_alignment(
+        selected_category=category,
+        segments=split_segments(script, [], max_segments=_category_max_segments),
+        whole_text=script,
+        retriever=_category_retriever,
+        allow_llm=False,
+    )
+    return (
+        result.reason == "safe"
+        and result.selected_score is not None
+        and result.best_other_score is not None
+        and result.selected_score >= result.best_other_score
+    )
+
+
+async def _session_matches_event(session: SessionRow, event: ScheduleEventRow) -> bool:
+    if event.script_kind == "saved":
+        if session.script_kind != "saved" or session.script_id != event.script_id:
+            return False
+    elif session.script_kind != event.script_kind:
+        return False
+    if event.duration_min is not None and (
+        session.audio_duration_s is None or session.audio_duration_s < event.duration_min * 60
+    ):
+        return False
+    if event.category != "any" and not await run_in_threadpool(
+        _script_matches_category, session.script_snapshot, event.category
+    ):
+        return False
+    return True
 
 
 def _previous_day(day: dt.date) -> dt.date:
@@ -563,6 +608,16 @@ async def complete_checkin(
             "The session was not created after the check-in.",
         )
     try:
+        event = await run_in_threadpool(repos.schedule.get_event, user.id, event_id)
+    except StorageError:
+        return _error(503, "storage_unavailable", "The schedule event could not be loaded.")
+    if event is None or not await _session_matches_event(session, event):
+        return _error(
+            422,
+            "session_not_scorable",
+            "The practice does not match the scheduled category, duration, or script type.",
+        )
+    try:
         done = await run_in_threadpool(
             repos.schedule.mark_done,
             user.id,
@@ -576,6 +631,96 @@ async def complete_checkin(
     if done is None:
         return _error(409, "not_checked_in", "Check in before completing a session.")
     return done.model_dump(mode="json")
+
+
+@router.post("/auto-complete", dependencies=[Depends(idempotent_write)])
+async def auto_complete(
+    payload: CompletePayload,
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    repos: Annotated[Repos, Depends(get_repos)],
+):
+    if not await _allowed(repos, user.id):
+        return _error(429, "rate_limited", "Too many schedule changes.")
+    try:
+        session = await run_in_threadpool(repos.sessions.get_session, user.id, payload.session_id)
+    except StorageError:
+        return _error(503, "storage_unavailable", "The session could not be loaded.")
+    if session is None:
+        return _error(404, "session_not_found", "The session was not found.")
+    if session.status != "ok" or session.overall is None:
+        return _error(
+            422,
+            "session_not_scorable",
+            "The session is not a scorable completed practice.",
+        )
+
+    latest_day = session.created_at.date() + timedelta(days=1)
+    try:
+        events = await run_in_threadpool(repos.schedule.list_events, user.id, latest_day)
+    except StorageError:
+        return _error(503, "storage_unavailable", "The schedule could not be loaded.")
+
+    candidates: list[tuple[ScheduleEventRow, dt.date, dict]] = []
+    for event in events:
+        occ_day = session.created_at.astimezone(ZoneInfo(event.timezone)).date()
+        occ = _occurrence(event, occ_day)
+        if (
+            occ is None
+            or not rules.can_check_in(occ, session.created_at)
+            or not await _session_matches_event(session, event)
+        ):
+            continue
+        try:
+            checkin = await run_in_threadpool(
+                repos.schedule.get_checkin, user.id, event.id, occ_day
+            )
+        except StorageError:
+            return _error(503, "storage_unavailable", "The schedule could not be loaded.")
+        if checkin is not None and checkin.done_at is not None:
+            if checkin.session_id == session.id:
+                return {
+                    "matched": True,
+                    "event_id": str(event.id),
+                    "day": occ_day.isoformat(),
+                    "done_at": checkin.done_at.isoformat(),
+                }
+            continue
+        candidates.append((event, occ_day, occ))
+
+    if not candidates:
+        return {"matched": False}
+    if len(candidates) > 1:
+        return {"matched": False, "reason": "ambiguous"}
+
+    event, occ_day, occ = candidates[0]
+    try:
+        await run_in_threadpool(
+            repos.schedule.upsert_checkin,
+            user.id,
+            event.id,
+            occ_day,
+            occ["start"],
+        )
+        done = await run_in_threadpool(
+            repos.schedule.mark_done,
+            user.id,
+            event.id,
+            occ_day,
+            session.id,
+            session.created_at,
+        )
+    except StorageError:
+        return _error(503, "storage_unavailable", "The completion could not be saved.")
+    if done is None:
+        return _error(409, "not_checked_in", "The schedule occurrence could not be completed.")
+    if done.session_id != session.id:
+        return {"matched": False}
+    return {
+        "matched": True,
+        "event_id": str(event.id),
+        "day": occ_day.isoformat(),
+        "done_at": done.done_at.isoformat() if done.done_at else None,
+    }
 
 
 @cron_router.post("/run")
