@@ -258,6 +258,7 @@ RENDER.report = function () {
   renderReportBody(s);
 };
 export function renderReportBody(s, { inPractice = false } = {}) {
+  $('#reportTailAudioError').classList.remove('show');
   const sc = s.sc, an = s.an;
   $('#player').hidden = !!s.remote && !s.audioUrl;   // compact session or audio file not available
   const bad = sc.status !== 'ok';
@@ -466,12 +467,12 @@ export function isTailWord(session, i) {
   return tailDeletedIndexes(items).has(i);
 }
 function showTailAudioError() {
-  const tx = $('#transcriptView'); let error = $('#reportTailAudioError');
-  if (!error) { error = document.createElement('p'); error.id = 'reportTailAudioError'; error.setAttribute('role', 'alert'); error.style.color = 'var(--bad)'; tx.before(error); }
-  error.textContent = T('report.noTailAudio');
+  const error = $('#reportTailAudioError');
+  error.textContent = T('report.noTailAudio'); error.classList.add('show');
 }
 export function seekWord(i) {
   if (isTailWord(S.currentSession, i)) { showTailAudioError(); return; }
+  $('#reportTailAudioError').classList.remove('show');
   const words = S.currentSession.an.words, w = words[i];
   let t = w.start;
   if (t == null) { const prev = words.slice(0, w.i).reverse().find(x => x.end != null); t = prev ? prev.end : 0; }
@@ -600,10 +601,10 @@ export function startPlayback() {
   }, 100);
   updatePlayer();
 }
-export function seekTo(t, play) { followPaused = false; stopPlayback(); S.play.t = Math.max(0, t); if (hasAudio()) PA.currentTime = S.play.t; if (play) startPlayback(); else updatePlayer(); }
+export function seekTo(t, play) { $('#reportTailAudioError')?.classList?.remove('show'); followPaused = false; stopPlayback(); S.play.t = Math.max(0, t); if (hasAudio()) PA.currentTime = S.play.t; if (play) startPlayback(); else updatePlayer(); }
 export function onTxClick(e) {
   const sb = e.target.closest('.wc-sent-btn'), tb = e.target.closest('.tx-time'), wb = e.target.closest('.w[data-i]');
   if (sb) { openSentenceCoach(+sb.dataset.si, sb); return; }
   if (tb) { seekTo(parseFloat(tb.getAttribute('data-t0')), true); return; }
-  if (wb && S.currentSession) { const i = +wb.getAttribute('data-i'); closeWordCoach(false); seekWord(i); openWordCoach(i, wb); }
+  if (wb && S.currentSession) { const i = +wb.getAttribute('data-i'); closeWordCoach(false); seekWord(i); if (!isTailWord(S.currentSession, i)) openWordCoach(i, wb); }
 }

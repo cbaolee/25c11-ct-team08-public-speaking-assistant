@@ -6,7 +6,7 @@ import { stopAudioTest } from '../modals/settings_modal.js';
 import { renderAccount, showView } from '../nav.js';
 import { requireConsent, startRecorder } from '../recorder.js';
 import { setStageAuth } from '../screens/landing.js';
-import { EVAL_ERR, EXT_BY_MIME, clearFollowWpm, dropEval } from '../screens/practice.js';
+import { EVAL_ERR, EXT_BY_MIME, clearFollowWpm, dropEval, clearPendingUnscored } from '../screens/practice.js';
 import { resetBaselineAudio, resetProfileDraft } from '../screens/profile.js';
 import { closeReader } from '../screens/script_reader.js';
 import { clearChatHistory } from '../screens/script_studio.js';
@@ -201,6 +201,7 @@ export function logout(expired) {
   dropEval();
   closeReader(false, { clear: true });
   S.modal.slice().forEach(id => closeModal(id, false));
+  clearPendingUnscored();
   S.user = null; S.profile = null; S.sessions = []; S.audio = null; S.currentSession = null; S.baseline = null; S.baselineLoaded = false; S.consent = false; S.avatar = null; S.savedScripts = null; S.savedScriptTotal = 0; S.ownSaved = null; S.readerScript = null; S.chatHistory = [];
   resetProfileDraft();
   renderAccount(); setStageAuth(false); showView('landing'); window.scrollTo(0, 0);

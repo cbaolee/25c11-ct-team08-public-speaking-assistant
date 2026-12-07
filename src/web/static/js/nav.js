@@ -171,6 +171,7 @@ export function go(name, opts) {
   const dir = screenPos(name, S.from) < fromPos ? -1 : 1;   // 1: old slides left, new comes from the right
   stopPlayback();
   S.screen = name;
+  if (name !== 'report' && name !== 'practice') $('#reportTailAudioError')?.classList?.remove('show');
   $('#evDock')?.classList.toggle('is-away', name !== 'practice');
   if (name === 'practice') clearEvalNotice();
   endLeaving();   // a fast second click: finish the previous slide-out first

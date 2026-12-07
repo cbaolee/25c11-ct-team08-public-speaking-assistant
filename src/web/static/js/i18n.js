@@ -181,6 +181,7 @@ export const TEXT = {
 
   check: { kindUnsafe: 'Possibly unsafe content' },
   practice: {
+    returnPrepareDisabled: { recording: 'Stop recording before returning to prepare.', evaluating: 'Wait for evaluation to finish before returning to prepare.', locked: 'This scheduled practice keeps its script locked.' },
     title: 'Practice', sub: 'Get your text, read it aloud, then record or upload your audio.', stepsLabel: 'Progress',
     step1: 'Prepare', step2: 'Record', returnPrepare: 'Return to prepare',
     tabsLabel: 'Text to read', tabMine: 'My script', tabSample: 'Sample', tabOwn: 'Write my own',

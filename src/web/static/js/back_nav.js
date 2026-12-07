@@ -3,7 +3,7 @@ import { isMineDrawerOpen, isPhone, setMineDrawer } from './mobile_ui.js';
 import { closeNavDrawer, isNavDrawerOpen } from './nav_drawer.js';
 import { go } from './nav.js';
 import { isOpeningReport } from './screens/history.js';
-import { goStep, practiceAgain, minimizeEval } from './screens/practice.js';
+import { practiceAgain, minimizeEval } from './screens/practice.js';
 import { closeWordCoach } from './screens/word_coach.js';
 import { S } from './state.js';
 import { closeUserMenu } from './top_bar.js';
@@ -91,8 +91,8 @@ function stepBack() {
     return false;
   }
   if (S.screen === 'home') return false;
-  if (S.screen === 'practice' && S.practiceReport) { practiceAgain(); return true; }
-  if (S.screen === 'practice' && !S.evaluation && practiceStep() > 1) { if (!S.rec) goStep(practiceStep() - 1); return true; }   // one step back; nothing while recording
+  if (S.screen === 'practice' && S.practiceReport) { practiceAgain().catch(console.error); return true; }
+  if (S.screen === 'practice' && S.rec && practiceStep() === 2) return true;
   const back = $$('#screen' + S.screen.charAt(0).toUpperCase() + S.screen.slice(1) + ' [data-back]').find(shown);
   if (back) back.click(); else go('home');
   return true;

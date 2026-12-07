@@ -151,10 +151,10 @@ export function init() {
   $('#composerTopic').innerHTML = Object.keys(TOPICS).map(k => '<option value="' + k + '">' + esc(TOPICS[k]) + '</option>').join('');
 
   // generic delegated clicks
-  document.addEventListener('click', e => {
+  document.addEventListener('click', async e => {
     const g = e.target.closest('[data-go]');
     if (g) {
-      if (g.closest('#repHeadActions') && g.getAttribute('data-go') === 'practice') practiceAgain(S.currentSession);
+      if (g.closest('#repHeadActions') && g.getAttribute('data-go') === 'practice') await practiceAgain(S.currentSession);
       closeUserMenu(); go(g.getAttribute('data-go'), { scrollTo: g.getAttribute('data-scroll') });   // data-scroll: open the screen at that element
       return;
     }

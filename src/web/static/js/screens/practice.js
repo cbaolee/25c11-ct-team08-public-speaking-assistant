@@ -273,7 +273,9 @@ export function renderPractice() {
   $('#dropText').textContent = au && au.kind === 'file' ? au.name : T('practice.dropText');
   $('#evalBtn').disabled = !!S.evaluation || !(txt && au && !S.rec);
   ['#voiceRecordTab', '#voiceUploadTab', '#dropBtn', '#fileIn'].forEach(id => { $(id).disabled = !!S.evaluation; });
-  $('#returnPrepare').disabled = !!S.evaluation || !!S.rec || !!practiceSourceLock;
+  const returnReason = S.evaluation ? 'evaluating' : S.rec ? 'recording' : practiceSourceLock ? 'locked' : '';
+  $('#returnPrepare').disabled = !!returnReason;
+  $('#returnPrepare').title = returnReason ? T('practice.returnPrepareDisabled.' + returnReason) : '';
   // one status line under the recorder (both tabs): what is happening, or what is still missing
   $('#recNote').textContent = S.rec ? T(S.rec.paused ? 'practice.pausedNote' : 'practice.recordingFollow')
     : !txt ? T('practice.hintNoText')
@@ -921,6 +923,7 @@ export function runEvalReal(txt) {
   })).catch(() => { if (active()) fail({ message: T('eval.errNet') }); });
 }
 let pendingUnscored = null;
+export function clearPendingUnscored() { pendingUnscored = null; }
 function showUnscoredPanel() {
   if (!pendingUnscored || S.screen !== 'practice') return;
   const reason = pendingUnscored;
@@ -940,7 +943,7 @@ export async function finishEvalReal(j, txt, background, end = () => {}) {
     pendingUnscored = m.sc.reason || 'generic'; end();
     if (S.user !== user) { pendingUnscored = null; return; }
     S.choosing = false;
-    if (S.screen === 'practice' && !background) { renderPractice(); showUnscoredPanel(); }
+    if (S.screen === 'practice') { renderPractice(); showUnscoredPanel(); }
     else showEvalNotice(true);
     return;
   }
@@ -962,11 +965,11 @@ export async function finishEvalReal(j, txt, background, end = () => {}) {
   if (m.sc.status === 'ok' && S.screen === 'practice') toast(T(j.saved ? 'eval.saved' : 'eval.notSaved'), !j.saved);
 }
 export function discardPracticeReport() {
-  S.practiceReport = null;
+  S.practiceReport = null; pendingUnscored = null;
+  $('#reportTailAudioError').classList.remove('show');
   delete $('#practiceReportHost').dataset.sid;
 }
-export function practiceAgainSource(session, savedScripts, samples, lock = null) {
-  if (lock) return { kind: 'locked' };
+export function practiceAgainSource(session, savedScripts, samples) {
   const text = session.script_snapshot || session.text || session.raw?.script_snapshot || '';
   const id = session.script_id || session.raw?.script_id;
   if (id && (savedScripts || []).some(s => s.id === id)) return { kind: 'saved', id, text };
@@ -977,16 +980,22 @@ export async function practiceAgain(session = S.practiceReport?.session || S.cur
   const report = S.practiceReport, fallback = report?.txt;
   discardPracticeReport();
   S.audio = null; dropRecording('evaluate'); S.choosing = false;
+  if (S.screen === 'practice') renderPractice();
   if (!practiceSourceLock && session) {
     const input = { ...session, script_id: session.script_id || fallback?.id, script_snapshot: session.script_snapshot || fallback?.text || session.an?.text || '' };
-    await loadSavedScripts();
-    let source = practiceAgainSource(input, S.savedScripts, SAMPLE_TEXTS);
+    let source;
+    try { const loaded = await loadSavedScripts(); source = loaded === false ? { kind: 'own', text: input.script_snapshot } : practiceAgainSource(input, S.savedScripts, SAMPLE_TEXTS); }
+    catch (_) { source = { kind: 'own', text: input.script_snapshot }; }
+    try {
     if (source.kind === 'saved') {
       if (!await pickSavedScript(source.id, false)) source = { kind: 'own', text: source.text };
     }
     if (source.kind === 'saved') S.pickerTab = 'mine';
     else if (source.kind === 'sample') { S.pickerTab = 'sample'; S.sampleN = source.id; pickSample(); }
-    else { S.pickerTab = 'own'; $('#ownText').value = source.text; S.texts.own = { title: T('practice.ownTitle'), short: T('practice.ownTitle'), text: source.text, topic: null }; S.ownSaved = null; }
+    else { S.pickerTab = 'own'; clearMarks(); $('#ownText').value = source.text; updateOwnCount(); S.texts.own = { title: T('practice.ownTitle'), short: T('practice.ownTitle'), text: source.text, topic: null }; S.ownSaved = null; }
+    } catch (_) { S.pickerTab = 'own'; clearMarks(); $('#ownText').value = input.script_snapshot; updateOwnCount(); S.texts.own = { title: T('practice.ownTitle'), short: T('practice.ownTitle'), text: input.script_snapshot, topic: null }; S.ownSaved = null; }
+    finally { S.choosing = false; if (S.screen === 'practice') renderPractice(); }
+    return;
   }
   S.choosing = false; if (S.screen === 'practice') renderPractice();
 }
