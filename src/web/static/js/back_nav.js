@@ -93,7 +93,7 @@ function stepBack() {
   }
   if (S.screen === 'home') return false;
   if (S.screen === 'practice' && S.practiceReport) { practiceAgain(); return true; }
-  if (S.screen === 'practice' && practiceStep() > 1) { if (!S.rec) goStep(practiceStep() - 1); return true; }   // one step back; nothing while recording
+  if (S.screen === 'practice' && !S.evaluation && practiceStep() > 1) { if (!S.rec) goStep(practiceStep() - 1); return true; }   // one step back; nothing while recording
   const back = $$('#screen' + S.screen.charAt(0).toUpperCase() + S.screen.slice(1) + ' [data-back]').find(shown);
   if (back) back.click(); else go('home');
   return true;

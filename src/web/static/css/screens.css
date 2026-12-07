@@ -1340,7 +1340,7 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 .ev-status { font-size: .8em; }
 .ev-sr { position: absolute; width: 1px; height: 1px; clip: rect(0, 0, 0, 0); overflow: hidden; }
 @media (max-width: 640px) { .ev-steps { grid-template-columns: 1fr; } }
-/* Progress dock: a background evaluation, top right under the header. It is anchored on the right, so
+/* Progress dock: a background evaluation, bottom right, Practice only. It is anchored on the right, so
    opening it grows the card to the left; it slides in and out from the right edge. */
 .ev-dock { position: fixed; bottom: 16px; right: 16px; z-index: 60; width: 220px; max-width: calc(100vw - 32px);
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-pop); overflow: hidden;
@@ -1466,12 +1466,18 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 
 .ev-dock.is-away { visibility: hidden; pointer-events: none; }
 #evaluatingOverlay .box { position: relative; }
-.ev-minimize { position: absolute; right: 12px; top: 8px; border: 0; background: transparent; font-size: 26px; cursor: pointer; }
-.nav-notice { position: fixed; top: var(--hh); z-index: 90; opacity: 0; visibility: hidden; transform: translateY(-10px); transition: transform .2s, opacity .2s; }
+.ev-minimize { position: absolute; right: 12px; top: 8px; width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.ev-minimize svg { width: 18px; height: 18px; }
+.ev-minimize:hover, .ev-minimize:focus-visible { color: var(--ink); background: var(--accent-soft); }
+.ev-minimize:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.nav-notice { max-width: calc(100vw - 24px); font-size: 14px; position: fixed; top: var(--hh); z-index: 90; opacity: 0; visibility: hidden; transform: translateY(-10px); transition: transform .2s, opacity .2s; }
 .nav-notice.show { opacity: 1; visibility: visible; transform: translateY(0); }
-.nav-notice button { padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: inherit; box-shadow: var(--shadow-pop); cursor: pointer; }
-.nav-notice.is-error button { color: #b42318; }
-.eval-badge::after { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #e94b35; }
+.nav-notice button { font: inherit; font-weight: 600; max-width: 100%; padding: 10px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; background: var(--surface); color: inherit; box-shadow: var(--shadow-pop); cursor: pointer; }
+.nav-notice.is-error button { color: var(--bad); border-left-color: var(--bad); }
+.eval-badge::after { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
+.nav-toggle, #nav [data-go="practice"] { position: relative; }
+.nav-toggle.eval-badge::after { position: absolute; top: 8px; right: 8px; box-shadow: 0 0 0 2px var(--surface); }
+#nav [data-go="practice"].eval-badge::after { position: absolute; top: 8px; right: 8px; }
 .ev-badge-label { display: none; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .eval-badge .ev-badge-label { display: block; }
 @media (prefers-reduced-motion: reduce) { .nav-notice { transition: none; transform: none; } }

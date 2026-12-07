@@ -162,9 +162,9 @@ validating_output = 1.0
 exhausted_cooldown_s = 600
 
 [web]
+# Sent to the browser by GET /api/config. No secrets here.
 # Provisional, not measured.
 eval_done_notice_ms = 6_000
-# Sent to the browser by GET /api/config. No secrets here.
 # Writes (POST, PUT, PATCH, DELETE) the browser sends at the same time. More wait in line in
 # the browser, and a small notice says how many are waiting. Must equal MAX_PARALLEL_WRITES in
 # state.js. A starting value, not measured.

@@ -274,7 +274,7 @@ export const TEXT = {
     stages: { upload: 'Upload', decode: 'Decode audio', vad: 'Find speech', stt: 'Transcribe', align: 'Match words', fluency: 'Pace and pauses', pitch: 'Pitch and loudness', semantic: 'Meaning match', save: 'Save', coach: 'AI feedback' },
     percentLabel: '{n}% done', waiting: 'Waiting · #{n} in line', pendingT: 'A recording was not scored', pendingD: 'Your recording for "{title}" did not reach the server. Send it again now?', pendingOk: 'Send again', pendingDrop: 'Delete it', stepSkipped: 'Skipped', estimateNote: 'Transcription progress is estimated.',
     title: 'Analysing your recording',
-    minimize: 'Minimize', doneNotice: 'Done \u2014 your report is ready', doneBadge: 'Report ready', failNotice: 'Evaluate failed \u2014 open Practice to try again',
+    minimize: 'Minimize', doneNotice: 'Done \u2014 your report is ready', doneBadge: 'Report ready', failBadge: 'Evaluate failed', failNotice: 'Evaluate failed \u2014 open Practice to try again',
     dockLabel: 'Evaluating', dockHide: 'Tuck away', dockShow: 'Show progress',
     busyT: 'An evaluation is still running', busyD: 'Please wait until the current evaluation finishes before starting another recording.', busyOk: 'OK',
     errTitle: 'We could not transcribe your recording', errMsg: 'Nothing was scored or saved. Check your connection and try again.', retry: 'Try again',

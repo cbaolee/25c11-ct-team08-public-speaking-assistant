@@ -11,7 +11,7 @@ function harness(replies) {
   const code = source.slice(source.indexOf('export function cancelEval()'), source.indexOf('export async function finishEvalReal')).replaceAll('export ', '');
   const nodes = new Map(), calls = [], kept = [], timers = [], intervals = [], errors = [], finished = [], closed = [], dialogs = [], screens = [];
   const node = () => ({ textContent: '', innerHTML: '', hidden: false, offsetWidth: 0, style: {}, dataset: {}, attrs: {}, classes: new Set(),
-    setAttribute(k, v) { this.attrs[k] = v; },
+    setAttribute(k, v) { this.attrs[k] = v; }, focus() {},
     get classList() { const c = this.classes; return { add: (...x) => x.forEach(n => c.add(n)), remove: (...x) => x.forEach(n => c.delete(n)), contains: n => c.has(n), toggle: (n, on) => (on ? c.add(n) : c.delete(n)) }; } });
   const $ = key => { if (!nodes.has(key)) nodes.set(key, node()); return nodes.get(key); };
   const ctx = { S: { screen: 'practice', audio: { kind: 'file', name: 'a.wav', file: 'audio' } },
@@ -63,9 +63,14 @@ test('the shown percent counts up one step per tick and the bar follows it', asy
 });
 
 test('evaluation stays open until explicitly minimized', async () => {
-  const h = harness([{ status: 202, body: { job_id: 'id' } }, running(20, 'stt')]);
+  const h = harness([{ status: 202, body: { job_id: 'id' } }, ...Array.from({ length: 20 }, () => running(20, 'stt'))]);
   h.ctx.runEvalReal({ text: 'hello' }); await flush();
-  assert.equal(h.timers.some(t => t.ms === 5000), false);
+  for (let elapsed = 0; elapsed < 11200; elapsed += 700) {
+    const pending = h.timers.filter(t => !t.cleared);
+    for (const t of pending) { t.remaining = (t.remaining ?? t.ms) - 700; if (t.remaining <= 0) { t.cleared = true; t.fn(); } }
+    h.tick(24); await flush();
+  }
+  assert.deepEqual(h.screens, []);
   assert.equal(h.ctx.S.evaluation.background, false);
   h.ctx.minimizeEval();
   assert.equal(h.ctx.S.evaluation.background, true);
@@ -100,4 +105,28 @@ test('announces stage and quarter changes and shows only the STT estimate note',
   h.poll(); await flush(); h.tick(); assert.equal(live.textContent, 'eval.stages.stt - eval.percentLabel');
   assert.equal(h.nodes.get('#ovStep').textContent, 'eval.estimateNote');
   assert.equal(h.nodes.get('#ovStep').hidden, false);
+});
+
+
+test('failure while away announces error without opening the error panel', async () => {
+  const h = harness([{ status: 202, body: { job_id: 'id' } }, { status: 404, body: {} }]);
+  const notices = []; h.ctx.showEvalNotice = (...args) => notices.push(args); h.ctx.S.screen = 'home';
+  h.ctx.runEvalReal({ text: 'hello' }); await flush();
+  assert.equal(notices[0][0], true); assert.equal(h.errors.length, 0);
+});
+
+test('real completion while away saves report and announces it', async () => {
+  const h = harness([]), src = fs.readFileSync('src/web/static/js/screens/practice.js', 'utf8');
+  const code = src.slice(src.indexOf('export async function finishEvalReal'), src.indexOf('export function discardPracticeReport')).replace('export ', '');
+  const notices = []; Object.assign(h.ctx, { EvaluateClient: { mapResult: () => ({ an: { dur: 1 }, sc: { status: 'insufficient_audio' } }) }, document: { dispatchEvent() {} }, CustomEvent: class {}, dropRecording() {}, coachNoteMode: () => 'none', showEvalNotice: (...a) => notices.push(a), $$: () => [] });
+  Object.assign(h.ctx.S, { screen: 'home', user: {}, nextId: 1 }); vm.runInContext(code, h.ctx);
+  await h.ctx.finishEvalReal({}, { text: 'x' }, false); assert.ok(h.ctx.S.practiceReport); assert.equal(notices[0][0], false); assert.deepEqual(h.screens, []);
+});
+
+test('minimizing while coach feedback is pending still ends and hides dock', async () => {
+  const h = harness([]), src = fs.readFileSync('src/web/static/js/screens/practice.js', 'utf8');
+  const code = src.slice(src.indexOf('export async function finishEvalReal'), src.indexOf('export function discardPracticeReport')).replace('export ', '');
+  let resolveCoach, ended = 0; Object.assign(h.ctx, { EvaluateClient: { mapResult: () => ({ an: { dur: 1 }, sc: { status: 'insufficient_audio' } }) }, document: { dispatchEvent() {} }, CustomEvent: class {}, dropRecording() {}, coachNoteMode: () => 'remote', prefetchCoachNote: () => new Promise(r => { resolveCoach = r; }), $$: () => [] });
+  h.ctx.CONFIG.COACH = { reportWaitS: 1 }; Object.assign(h.ctx.S, { user: {}, nextId: 1, evaluation: { background: false } }); vm.runInContext(code, h.ctx);
+  const done = h.ctx.finishEvalReal({}, { text: 'x' }, false, () => { ended++; h.nodes.get('#evDock').hidden = true; }); h.ctx.minimizeEval(); assert.equal(h.nodes.get('#evDock').hidden, false); resolveCoach(); await done; assert.equal(ended, 1); assert.equal(h.nodes.get('#evDock').hidden, true);
 });

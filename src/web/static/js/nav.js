@@ -1,6 +1,7 @@
 import { redrawCharts } from './charts.js';
 import { heroLightsOn } from './screens/home.js';
 import { minimizeEval } from './screens/practice.js';
+import { MOBILE_NAV_QUERY } from './nav_drawer.js';
 import { CONFIG } from './state.js';
 import { T } from './i18n.js';
 import { confirmDiscardProfile, hasUnsavedProfileChanges, resetProfileDraft } from './screens/profile.js';
@@ -205,7 +206,14 @@ export function go(name, opts) {
 }
 
 let evalNoticeTimer = 0, evalNoticeRemaining = 0, evalNoticeStarted = 0, evalNoticePaused = false;
+function positionEvalNotice() {
+  const notice = $('#navNotice'), toggle = $('#navToggle');
+  let rect = (matchMedia(MOBILE_NAV_QUERY).matches ? toggle : $('#nav [data-go="practice"]')).getBoundingClientRect();
+  if (!rect.width) rect = toggle.getBoundingClientRect();
+  notice.style.left = (rect.width ? rect.left : Math.max(12, $('#topbar').getBoundingClientRect().right - notice.offsetWidth)) + 'px';
+}
 export function clearEvalNotice() {
+  window.removeEventListener('resize', positionEvalNotice);
   clearTimeout(evalNoticeTimer); evalNoticeTimer = 0;
   $('#navNotice')?.classList.remove('show', 'is-error');
   $('#navToggle')?.classList.remove('eval-badge');
@@ -215,14 +223,16 @@ export function clearEvalNotice() {
 export function showEvalNotice(error, message = '') {
   const notice = $('#navNotice'), button = notice.querySelector('button');
   clearTimeout(evalNoticeTimer);
-  button.textContent = T(error ? 'eval.failNotice' : 'eval.doneNotice') + (error && message && message.length < 100 ? ' - ' + message : '');
+  button.textContent = T(error ? 'eval.failNotice' : 'eval.doneNotice');
+  button.title = error ? message : '';
+  $$('.ev-badge-label').forEach(label => { label.textContent = T(error ? 'eval.failBadge' : 'eval.doneBadge'); });
   notice.classList.toggle('is-error', !!error); notice.classList.add('show');
   $('#navToggle').classList.add('eval-badge'); $('#navToggle').setAttribute('aria-describedby', 'navToggleEvalBadge'); $('#nav [data-go="practice"]').classList.add('eval-badge');
-  const anchor = matchMedia('(max-width: 720px)').matches ? $('#navToggle') : $('#nav [data-go="practice"]');
-  notice.style.left = anchor.getBoundingClientRect().left + 'px';
+  positionEvalNotice();
+  window.addEventListener('resize', positionEvalNotice);
   evalNoticeRemaining = CONFIG.EVAL_DONE_NOTICE_MS;
   let hovering = false, focused = false; evalNoticePaused = false;
-  const resume = () => { if (hovering || focused || evalNoticeTimer) return; evalNoticePaused = false; evalNoticeStarted = Date.now(); evalNoticeTimer = setTimeout(() => { evalNoticeTimer = 0; notice.classList.remove('show'); }, evalNoticeRemaining); };
+  const resume = () => { if (hovering || focused || evalNoticeTimer) return; evalNoticePaused = false; evalNoticeStarted = Date.now(); evalNoticeTimer = setTimeout(() => { evalNoticeTimer = 0; notice.classList.remove('show'); window.removeEventListener('resize', positionEvalNotice); }, evalNoticeRemaining); };
   const pause = () => { if (evalNoticePaused || !evalNoticeTimer) return; clearTimeout(evalNoticeTimer); evalNoticeTimer = 0; evalNoticePaused = true; evalNoticeRemaining = Math.max(0, evalNoticeRemaining - (Date.now() - evalNoticeStarted)); };
   notice.onmouseenter = () => { hovering = true; pause(); }; notice.onmouseleave = () => { hovering = false; resume(); };
   notice.onfocusin = () => { focused = true; pause(); }; notice.onfocusout = () => { focused = false; resume(); };

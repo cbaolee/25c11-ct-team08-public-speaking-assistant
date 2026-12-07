@@ -798,6 +798,7 @@ export function minimizeEval() {
   closeModal('evaluatingOverlay', false);
   showEvalDock();
   $('#evDock').classList.toggle('is-away', S.screen !== 'practice');
+  if (S.screen === 'practice') $('#evDockHead').focus({ preventScroll: true });
 }
 export function toggleEvalDock() { setDockOpen(!$('#evDock').classList.contains('open')); }
 
