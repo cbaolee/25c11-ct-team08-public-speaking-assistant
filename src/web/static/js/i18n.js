@@ -180,6 +180,7 @@ export const TEXT = {
   safety: { titleFlagged: 'the script name', more: 'and {n} more', marksHint: 'The blocked sentences are underlined in your text. Edit them and save again.', title: 'This material cannot be used', msg: 'It contains inappropriate or restricted language. Edit your text and try again.', ack: 'Edit my text' },
 
   check: { kindUnsafe: 'Possibly unsafe content' },
+  guide: { historyDescription: 'Every session is kept here. Open its report again, or delete it.' },
   practice: {
     returnPrepareDisabled: { recording: 'Stop recording before returning to prepare.', evaluating: 'Wait for evaluation to finish before returning to prepare.', locked: 'This scheduled practice keeps its script locked.' },
     title: 'Practice', sub: 'Get your text, read it aloud, then record or upload your audio.', stepsLabel: 'Progress',

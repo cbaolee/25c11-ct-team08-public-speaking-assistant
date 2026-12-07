@@ -108,7 +108,7 @@ test('new script discards stale practice report before handoff', () => {
   vm.createContext(ctx); vm.runInContext(code.replace('export ', ''), ctx); ctx.runScriptAction({ text: 'new', title: 'New' }, 'practice');
   assert.equal(S.texts.mine.text, 'new'); assert.equal(S.practiceReport, null);
 });
-test('report navigation waits for the displayed session before opening Practice', async () => {
+test('report navigation opens Practice before the displayed session finishes loading', async () => {
   const main = fs.readFileSync('src/web/static/js/main.js', 'utf8');
   const start = main.indexOf("    const g = e.target.closest('[data-go]');");
   const end = main.indexOf("    if (e.target.closest('[data-back]'))", start);
@@ -117,7 +117,7 @@ test('report navigation waits for the displayed session before opening Practice'
   const ctx = { S: { currentSession: session }, practiceAgain: s => { calls.push(s); return new Promise(r => { release = r; }); }, closeUserMenu() {}, go: name => calls.push(name) };
   vm.createContext(ctx); vm.runInContext('async function click(e) {\n' + main.slice(start, end) + '\n}', ctx);
   const done = ctx.click({ target: { closest: () => g } });
-  assert.deepEqual(calls, [session]); release(); await done; assert.deepEqual(calls, [session, 'practice']);
+  assert.deepEqual(calls, [session, 'practice']); release(); await done; assert.deepEqual(calls, [session, 'practice']);
 });
 test('foreground completion errors close overlay and show an error', async () => {
   const start = practice.indexOf('  const complete = () => {'); const end = practice.indexOf('  const tick = () => {', start);

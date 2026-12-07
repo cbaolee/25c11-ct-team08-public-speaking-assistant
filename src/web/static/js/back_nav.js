@@ -62,7 +62,7 @@ function depth() {
   if (S.modal.includes('settingsModal') && $('.settings-box').classList.contains('detail')) d++;
   if (S.view !== 'app') return d + (shown($('#authBack')) ? 1 : 0);
   if (S.screen === 'home') return d + (isOpeningReport() ? 1 : 0);   // a report still loading: its Back step is added during the tap
-  if (S.screen === 'practice') return d + practiceStep();
+  if (S.screen === 'practice') return d + (S.practiceReport ? 2 : 1);
   return d + 1 + (S.from && S.from !== 'home' && S.from !== S.screen ? 1 : 0);
 }
 /* Closes the top layer; false when nothing was open and the screen is already Home */

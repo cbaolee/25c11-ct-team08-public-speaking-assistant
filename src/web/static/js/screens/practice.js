@@ -132,7 +132,7 @@ let practiceSourceLock = null;
 export function setPracticeSourceLock(lock) { practiceSourceLock = lock; }
 export function goStep(i) {
   if (S.evaluation) return;
-  if (S.practiceReport) { practiceAgain(); if (i === 2) return; }
+  if (S.practiceReport) { practiceAgain().catch(console.error); if (i === 2) return; }
   if (i === 1 && practiceSourceLock) { toast(practiceSourceLock.message); return; }
   if (S.rec || i < 1 || i > 2) return;
   if (i === 2 && S.choosing && S.pickerTab !== 'sample') {
@@ -276,6 +276,8 @@ export function renderPractice() {
   const returnReason = S.evaluation ? 'evaluating' : S.rec ? 'recording' : practiceSourceLock ? 'locked' : '';
   $('#returnPrepare').disabled = !!returnReason;
   $('#returnPrepare').title = returnReason ? T('practice.returnPrepareDisabled.' + returnReason) : '';
+  $('#returnPrepareNote').textContent = $('#returnPrepare').title;
+  $('#returnPrepareNote').hidden = !returnReason;
   // one status line under the recorder (both tabs): what is happening, or what is still missing
   $('#recNote').textContent = S.rec ? T(S.rec.paused ? 'practice.pausedNote' : 'practice.recordingFollow')
     : !txt ? T('practice.hintNoText')

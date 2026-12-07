@@ -93,3 +93,27 @@ test('phone Back in Record never returns to Prepare', () => {
   vm.createContext(ctx); vm.runInContext(code, ctx); ctx.stepBack(); assert.deepEqual(calls,['home']);
   calls.length = 0; S.rec = {}; ctx.stepBack(); assert.deepEqual(calls,[]);
 });
+
+test('pending unscored is cleared on logout or user change', async () => {
+  const source = read('src/web/static/js/screens/practice.js');
+  const code = source.slice(source.indexOf('let pendingUnscored = null;'), source.indexOf('export function discardPracticeReport')).replaceAll('export ', '');
+  for (const nextUser of [null, {id:'other'}]) {
+    const calls = [], S = {user:{id:'first'}, screen:'home', sessions:[]};
+    const ctx = {S, $: () => ({textContent:''}), T:x=>x, EvaluateClient:{mapResult:()=>({an:{},sc:{status:'insufficient_audio',reason:'off_script'}})}, document:{dispatchEvent(){}}, CustomEvent:class {}, showEvalNotice:()=>calls.push('notice'), openModal:()=>calls.push('dialog')};
+    vm.createContext(ctx); vm.runInContext(code, ctx);
+    await ctx.finishEvalReal({}, {text:'hello'}, false, () => {});
+    S.user = nextUser; ctx.clearPendingUnscored(); S.screen = 'practice'; ctx.showUnscoredPanel();
+    assert.deepEqual(calls, ['notice']);
+  }
+  assert.match(read('src/web/static/js/modals/baseline_gate.js'), /clearPendingUnscored\(\);\s*S\.user = null/);
+  assert.match(read('src/web/static/js/modals/auth_panel.js'), /if \(S\.user\?\.id !== p\.id\) clearPendingUnscored\(\)/);
+});
+test('minimized evaluation finishing on Practice opens the unscored dialog', async () => {
+  const source = read('src/web/static/js/screens/practice.js');
+  const code = source.slice(source.indexOf('let pendingUnscored = null;'), source.indexOf('export function discardPracticeReport')).replaceAll('export ', '');
+  const calls = [], S = {user:{}, screen:'practice', evaluation:{background:true}, sessions:[]};
+  const ctx = {S, $:()=>({textContent:''}), T:x=>x, EvaluateClient:{mapResult:()=>({an:{},sc:{status:'insufficient_audio',reason:'off_script'}})}, document:{dispatchEvent(){}}, CustomEvent:class {}, renderPractice:()=>calls.push('render'), openModal:id=>calls.push(id), showEvalNotice:()=>calls.push('notice')};
+  vm.createContext(ctx); vm.runInContext(code, ctx);
+  await ctx.finishEvalReal({}, {text:'hello'}, false, () => { S.evaluation = null; });
+  assert.deepEqual(calls, ['render', 'unscoredPanel']);
+});

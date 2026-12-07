@@ -266,7 +266,7 @@ export function renderReportBody(s, { inPractice = false } = {}) {
   hideTip();
   if (bad) {
     $('#repState').innerHTML = '<div class="panel state"><span class="pill bad">' + IC.alert + esc(T('common.na')) + '</span><h2>' + esc(T('report.stInsT')) + '</h2><p>' + esc(sc.reason === 'empty_transcript' ? T('eval.insEmpty') : T('report.stInsD', { p: Math.floor(Math.round((sc.voicedRatio || 0) * 100 * 1e6) / 1e6) })) + ' ' + esc(T('report.stInsNotScored')) + (s.remote ? ' ' + esc(T('report.stInsKept', { n: CONFIG.RETENTION.insufficientDays })) : '') + '</p><div class="ov-coach"><span class="ov-coach-av" aria-hidden="true">' + IC.ai + '</span><div class="ov-coach-in"><p class="ov-coach-who">' + esc(T('overview.coachWho')) + '</p><div class="ov-coach-text" id="repCoachNote"></div></div></div><button class="btn btn-primary" type="button" data-go="practice">' + esc(T('report.stInsCta')) + '</button></div>';
-    if (inPractice) { const button = $('#repState [data-go=practice]'); button.removeAttribute('data-go'); button.onclick = practiceAgain; }
+    if (inPractice) { const button = $('#repState [data-go=practice]'); button.removeAttribute('data-go'); button.onclick = () => practiceAgain().catch(console.error); }
     loadCoachNote(s);
     return;
   }

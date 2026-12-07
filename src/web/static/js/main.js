@@ -154,7 +154,7 @@ export function init() {
   document.addEventListener('click', async e => {
     const g = e.target.closest('[data-go]');
     if (g) {
-      if (g.closest('#repHeadActions') && g.getAttribute('data-go') === 'practice') await practiceAgain(S.currentSession);
+      if (g.closest('#repHeadActions') && g.getAttribute('data-go') === 'practice') practiceAgain(S.currentSession).catch(console.error);
       closeUserMenu(); go(g.getAttribute('data-go'), { scrollTo: g.getAttribute('data-scroll') });   // data-scroll: open the screen at that element
       return;
     }
@@ -280,7 +280,7 @@ export function init() {
   $('#voiceRecordTab').onclick = () => { if (S.rec || S.evaluation) return; S.voiceTab = 'rec'; renderPractice(); };
   $('#voiceUploadTab').onclick = () => { if (S.rec || S.evaluation) return; S.voiceTab = 'up'; renderPractice(); };
   $('#recBtn').onclick = toggleRecording;
-  $('#practiceReportAgain').onclick = () => practiceAgain();
+  $('#practiceReportAgain').onclick = () => practiceAgain().catch(console.error);
   $('#unscoredAgain').onclick = recordAgainUnscored;
   $('#returnPrepare').onclick = () => goStep(1);
   $('#recClear').onclick = () => { if (S.evaluation) return; openConfirmDialog(T('practice.discardT'), T('practice.discardD'), T('practice.discardOk'), () => { S.audio = null; dropRecording('evaluate'); renderPractice(); $('#recBtn').focus(); }); };
