@@ -36,9 +36,8 @@ export const CONFIG = {
   COMPOSER_MAX_WORDS: 2000,            // most words in one Script Studio message
   COMPOSER_MAX_LINES: 5.5,             // the Script Studio text box grows up to this many lines
   SCRIPT_POLL_INTERVAL_MS: 650,        // wait between two status checks of a script being generated
-  EVALUATE_BACKGROUND_AFTER_MS: 5000,  // after this the evaluation goes on in the background and the user is sent Home
+  EVAL_DONE_NOTICE_MS: 6000,
   EVAL_COUNT_STEP_MS: 30,              // the shown percent moves one step per tick toward the real progress
-  EVAL_DOCK_HOLD_MS: 3000,             // the progress dock stays at 100% this long, then slides out
   MAX_SAVED_SCRIPTS: 10,               // saved scripts per user (app_constants.toml [storage])
   SCRIPT_TITLE_MAX_CHARS: 70,          // longest saved script name ([storage])
   MAX_PDF_SIZE_BYTES: 26214400,        // largest PDF for Script Studio ([script], 25 MB)

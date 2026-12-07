@@ -3,7 +3,7 @@ import { isMineDrawerOpen, isPhone, setMineDrawer } from './mobile_ui.js';
 import { closeNavDrawer, isNavDrawerOpen } from './nav_drawer.js';
 import { go } from './nav.js';
 import { isOpeningReport } from './screens/history.js';
-import { goStep, practiceAgain } from './screens/practice.js';
+import { goStep, practiceAgain, minimizeEval } from './screens/practice.js';
 import { closeWordCoach } from './screens/word_coach.js';
 import { S } from './state.js';
 import { closeUserMenu } from './top_bar.js';
@@ -78,7 +78,7 @@ function stepBack() {
     const m = $('#' + top);
     if (top === 'scriptReader' && $('#mrMenu').classList.contains('open')) { $('#mrMoreButton').click(); return true; }
     if (top === 'settingsModal' && $('.settings-box').classList.contains('detail')) { const b = $$('#settingsDetail [data-settings-back]').find(shown); if (b) { b.click(); return true; } }
-    if (top === 'evaluatingOverlay') return true;   // an evaluation is running: Cancel is the way out
+    if (top === 'evaluatingOverlay') { minimizeEval(); return true; }   // an evaluation is running: Cancel is the way out
     if (top === 'scriptReader') { $('#scriptReader [data-close]').click(); return true; }
     closeTop(m);
     return true;

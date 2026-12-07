@@ -115,3 +115,14 @@ Dropdown (Reader Menu, Saved Menu, drop list): bấm nút để mở, bấm lạ
 | **Weekly Report**      | Báo cáo tuần (ADR-023, `src/app/weekly/`): pg_cron (`0017`) gọi `POST /internal/weekly-reports/run` mỗi 10 phút vào Thứ 2 và Thứ 3; mỗi lần tối đa `batch_size` người chưa có báo cáo của tuần đầy đủ gần nhất theo múi giờ của họ (`preferences.timezone`). Số liệu tính bằng code (`stats.py`), lời do Cerebras viết rồi server kiểm (`narrative.py`, lỗi thì câu mẫu, `source = 'rule'`), lịch đề xuất bằng luật (`plan.py`). Bảng `weekly_reports` ở core, một dòng mỗi người mỗi tuần |
 | ***Monthly Report*** | Báo cáo tháng (ADR-025, `src/app/weekly/period.py`): pg_cron (`0019`) gọi `POST /internal/monthly-reports/run` mỗi 10 phút từ ngày 28 tới ngày 2 (UTC); một người thành ứng viên ngay khi tháng theo múi giờ của họ kết thúc (khoảng 23:59 ngày cuối tháng). Chỉ tạo khi tháng có ít nhất 1 buổi. Số liệu, lời và lịch đề xuất dùng chung code với Weekly Report. Bảng `period_reports` ở core (`kind = monthly`), một dòng mỗi người mỗi tháng |
 | ***Overview Report*** | Báo cáo toàn bộ (ADR-025): tạo cùng lúc với Monthly Report từ mọi buổi tới cuối tháng (tối đa `max_sessions_read` buổi mới nhất), chỉ khi có buổi mới hơn buổi cuối của Overview Report trước; ghi đè, mỗi người một dòng (`period_reports`, `kind = overview`); không gửi email |
+| **practiceReport** | Stored Practice report. |
+| **practiceAgain** | Starts another Practice attempt. |
+| **discardPracticeReport** | Clears the Practice report. |
+| **reportVisible** | Checks whether a report is visible. |
+| **mountReport** | Mounts a report in its host. |
+| **renderReportBody** | Renders the report body. |
+| **eval.stages.coach** | Label for the AI feedback stage. |
+| **coach.report_wait_s** | Maximum wait for coach feedback in the report. |
+| **navNotice** | Navigation notice for evaluation results. |
+| **eval_done_notice_ms** | Evaluation notice duration in milliseconds. |
+| **ovMinimize** | Evaluation panel minimize button. |

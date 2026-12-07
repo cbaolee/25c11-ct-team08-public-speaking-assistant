@@ -1,6 +1,8 @@
 import { redrawCharts } from './charts.js';
 import { heroLightsOn } from './screens/home.js';
-import { practiceLocked } from './screens/practice.js';
+import { minimizeEval } from './screens/practice.js';
+import { CONFIG } from './state.js';
+import { T } from './i18n.js';
 import { confirmDiscardProfile, hasUnsavedProfileChanges, resetProfileDraft } from './screens/profile.js';
 import { leaveSettings } from './modals/settings_modal.js';
 import { syncHero, syncStage } from './screens/landing.js';
@@ -161,13 +163,15 @@ export function go(name, opts) {
     resetProfileDraft();
   }
   if (S.screen === 'settings' && name !== 'settings') leaveSettings();
-  if (name === 'practice' && practiceLocked()) return;   // an evaluation runs in the background: Practice waits for it
+  if (name !== 'practice' && S.evaluation && !S.evaluation.background) minimizeEval();
   if (S.scrollKey && !$('#viewApp').hidden) S.scrollPos[S.scrollKey] = window.scrollY;   // where the user leaves this screen
   const fromPos = screenPos(S.screen, S.from);   // measured before S.from changes
   if ((name === 'report' || name === 'profile' || name === 'settings' || name === 'guide') && S.screen !== name) S.from = S.screen;
   const dir = screenPos(name, S.from) < fromPos ? -1 : 1;   // 1: old slides left, new comes from the right
   stopPlayback();
   S.screen = name;
+  $('#evDock')?.classList.toggle('is-away', name !== 'practice');
+  if (name === 'practice') clearEvalNotice();
   endLeaving();   // a fast second click: finish the previous slide-out first
   const prev = $('.screen.active'), next = $('#' + screenId(name));
   const slide = prev && next && prev !== next && !$('#viewApp').hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -192,9 +196,35 @@ export function go(name, opts) {
   setTimeout(syncScrollThumb, slide ? 500 : 0);
   place();
   if (!opts.silent) focusHeading();
+  if (S.screen === 'practice' && S.practiceReport) $('#practiceReportH')?.focus({ preventScroll: true });
   setTimeout(() => {
     redrawCharts();
     // charts can change the page height: place it again once they are drawn
     if (S.scrollKey === scrollKey(name) && (anchor || target())) place();
   }, 0);
+}
+
+let evalNoticeTimer = 0, evalNoticeRemaining = 0, evalNoticeStarted = 0, evalNoticePaused = false;
+export function clearEvalNotice() {
+  clearTimeout(evalNoticeTimer); evalNoticeTimer = 0;
+  $('#navNotice')?.classList.remove('show', 'is-error');
+  $('#navToggle')?.classList.remove('eval-badge');
+  $('#navToggle')?.removeAttribute('aria-describedby');
+  $('#nav [data-go="practice"]')?.classList.remove('eval-badge');
+}
+export function showEvalNotice(error, message = '') {
+  const notice = $('#navNotice'), button = notice.querySelector('button');
+  clearTimeout(evalNoticeTimer);
+  button.textContent = T(error ? 'eval.failNotice' : 'eval.doneNotice') + (error && message && message.length < 100 ? ' - ' + message : '');
+  notice.classList.toggle('is-error', !!error); notice.classList.add('show');
+  $('#navToggle').classList.add('eval-badge'); $('#navToggle').setAttribute('aria-describedby', 'navToggleEvalBadge'); $('#nav [data-go="practice"]').classList.add('eval-badge');
+  const anchor = matchMedia('(max-width: 720px)').matches ? $('#navToggle') : $('#nav [data-go="practice"]');
+  notice.style.left = anchor.getBoundingClientRect().left + 'px';
+  evalNoticeRemaining = CONFIG.EVAL_DONE_NOTICE_MS;
+  let hovering = false, focused = false; evalNoticePaused = false;
+  const resume = () => { if (hovering || focused || evalNoticeTimer) return; evalNoticePaused = false; evalNoticeStarted = Date.now(); evalNoticeTimer = setTimeout(() => { evalNoticeTimer = 0; notice.classList.remove('show'); }, evalNoticeRemaining); };
+  const pause = () => { if (evalNoticePaused || !evalNoticeTimer) return; clearTimeout(evalNoticeTimer); evalNoticeTimer = 0; evalNoticePaused = true; evalNoticeRemaining = Math.max(0, evalNoticeRemaining - (Date.now() - evalNoticeStarted)); };
+  notice.onmouseenter = () => { hovering = true; pause(); }; notice.onmouseleave = () => { hovering = false; resume(); };
+  notice.onfocusin = () => { focused = true; pause(); }; notice.onfocusout = () => { focused = false; resume(); };
+  button.onclick = () => go('practice'); evalNoticeTimer = 0; resume();
 }

@@ -4,9 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const client = require('../../src/web/static/js/evaluate_client.js');
 
-const BACKGROUND_MS = 5000;   // CONFIG.EVALUATE_BACKGROUND_AFTER_MS in the harness
 const COUNT_MS = 30;          // CONFIG.EVAL_COUNT_STEP_MS in the harness
-const HOLD_MS = 3000;         // CONFIG.EVAL_DOCK_HOLD_MS in the harness
 
 function harness(replies) {
   const source = fs.readFileSync('src/web/static/js/screens/practice.js', 'utf8');
@@ -16,9 +14,9 @@ function harness(replies) {
     setAttribute(k, v) { this.attrs[k] = v; },
     get classList() { const c = this.classes; return { add: (...x) => x.forEach(n => c.add(n)), remove: (...x) => x.forEach(n => c.delete(n)), contains: n => c.has(n), toggle: (n, on) => (on ? c.add(n) : c.delete(n)) }; } });
   const $ = key => { if (!nodes.has(key)) nodes.set(key, node()); return nodes.get(key); };
-  const ctx = { S: { audio: { kind: 'file', name: 'a.wav', file: 'audio' } },
-    CONFIG: { EVALUATE_BACKGROUND_AFTER_MS: BACKGROUND_MS, EVAL_COUNT_STEP_MS: COUNT_MS, EVAL_DOCK_HOLD_MS: HOLD_MS, EVAL_JOB: { pollMs: 700, maxWaitS: 360, weights: {}, tauS: 20, closeDelayMs: 400, announcePct: 25 } },
-    EvaluateClient: client, AbortController, Date, encodeURIComponent,
+  const ctx = { S: { screen: 'practice', audio: { kind: 'file', name: 'a.wav', file: 'audio' } },
+    CONFIG: { EVAL_COUNT_STEP_MS: COUNT_MS, EVAL_JOB: { pollMs: 700, maxWaitS: 360, weights: {}, tauS: 20, closeDelayMs: 400, announcePct: 25 } },
+    renderPractice() {}, EvaluateClient: client, AbortController, Date, encodeURIComponent,
     FormData: class { append() {} }, $, $$: sel => sel.includes('#evBar') ? [$('#evBar'), $('#evDockBar')] : [], T: (x) => x, openModal() {}, closeModal(...args) { closed.push(args); }, toast() {}, openBaselineGate() {}, showEvalError: null,
     openConfirmDialog: (...args) => dialogs.push(args), go: name => screens.push(name), safeRun: fn => fn(),
     setTimeout: (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; }, clearTimeout: t => { if (t) t.cleared = true; },
@@ -64,30 +62,16 @@ test('the shown percent counts up one step per tick and the bar follows it', asy
   assert.equal(h.nodes.get('.ev-fill').style.width, '15%');
 });
 
-test('after the delay the evaluation moves to the dock, sends the user Home and finishes in a pop-up', async () => {
-  const h = harness([{ status: 202, body: { job_id: 'id' } }, running(20, 'stt'), { status: 200, body: { status: 'done', progress: 100, stages: [], result: { value: 2 } } }]);
+test('evaluation stays open until explicitly minimized', async () => {
+  const h = harness([{ status: 202, body: { job_id: 'id' } }, running(20, 'stt')]);
   h.ctx.runEvalReal({ text: 'hello' }); await flush();
-  h.timers.find(t => t.ms === BACKGROUND_MS).fn();
-  assert.equal(h.ctx.S.evaluation.background, true);
-  assert.deepEqual(h.screens, ['home']);
-  assert.equal(h.dialogs[0][0], 'eval.bgT');
-  assert.equal(h.nodes.get('#evDock').hidden, false);
-  h.poll(); await flush();
-  h.tick(120);
-  assert.equal(h.finished[0][2], true);
-  assert.equal(h.ctx.S.evaluation, null);
-  const hold = h.timers.find(t => t.ms === HOLD_MS);
-  assert.ok(hold);
-  hold.fn();   // reduced motion in the harness: removed at once
-  assert.equal(h.nodes.get('#evDock').hidden, true);
-});
-
-test('a finished evaluation does not move to the background', async () => {
-  const h = harness([{ status: 202, body: { job_id: 'id' } }, { status: 200, body: { status: 'done', progress: 100, stages: [], result: {} } }]);
-  h.ctx.runEvalReal({ text: 'hello' }); await flush();
-  h.timers.find(t => t.ms === BACKGROUND_MS).fn();
+  assert.equal(h.timers.some(t => t.ms === 5000), false);
   assert.equal(h.ctx.S.evaluation.background, false);
+  h.ctx.minimizeEval();
+  assert.equal(h.ctx.S.evaluation.background, true);
+  assert.equal(h.ctx.S.screen, 'practice');
   assert.deepEqual(h.screens, []);
+  assert.equal(h.nodes.get('#evDock').hidden, false);
 });
 
 test('cancel deletes the job and prevents further polling', async () => {

@@ -1,3 +1,4 @@
+import { clearEvalNotice, showEvalNotice } from '../nav.js';
 import { api } from '../api.js';
 import { SAMPLE_TEXTS, sh, tokenize } from '../data.js';
 import { T } from '../i18n.js';
@@ -130,6 +131,7 @@ export function practiceNow() { clearMarks(); goStep(2); }
 let practiceSourceLock = null;
 export function setPracticeSourceLock(lock) { practiceSourceLock = lock; }
 export function goStep(i) {
+  if (S.evaluation) return;
   if (S.practiceReport) { practiceAgain(); if (i === 2) return; }
   if (i === 1 && practiceSourceLock) { toast(practiceSourceLock.message); return; }
   if (S.rec || i < 1 || i > 2) return;
@@ -264,11 +266,13 @@ export function renderPractice() {
   $('#recPause').hidden = !S.rec;
   $('#recPause').innerHTML = (paused ? PLAY_ICON : PAUSE_ICON) + esc(T(paused ? 'practice.resume' : 'practice.pause'));
   $('#recClear').hidden = !!S.rec;
-  $('#recBtn').disabled = !S.rec && !!au;
-  $('#recClear').disabled = !au || !!S.rec;
+  $('#recBtn').disabled = !!S.evaluation || (!S.rec && !!au);
+  $('#recClear').disabled = !!S.evaluation || !au || !!S.rec;
   if (!S.rec) $('#recTimer').textContent = au && au.kind === 'rec' ? fmtClock(au.dur) : '00:00';
   $('#dropText').textContent = au && au.kind === 'file' ? au.name : T('practice.dropText');
-  $('#evalBtn').disabled = !(txt && au && !S.rec);
+  $('#evalBtn').disabled = !!S.evaluation || !(txt && au && !S.rec);
+  ['#voiceRecordTab', '#voiceUploadTab', '#dropBtn', '#fileIn'].forEach(id => { $(id).disabled = !!S.evaluation; });
+  $('[data-step="1"]').setAttribute('aria-disabled', String(!!S.evaluation));
   // one status line under the recorder (both tabs): what is happening, or what is still missing
   $('#recNote').textContent = S.rec ? T(S.rec.paused ? 'practice.pausedNote' : 'practice.recordingFollow')
     : !txt ? T('practice.hintNoText')
@@ -691,6 +695,7 @@ function glideScroll(el, to) {
   g.raf = requestAnimationFrame(step);
 }
 export function toggleRecording() {
+  if (S.evaluation) return;
   if (S.rec) { S.rec.stop(false); return; }
   requireConsent(() => {
     const txt = S.texts[S.pickerTab];
@@ -715,6 +720,7 @@ export function toggleRecording() {
   });
 }
 export function onAudioFile(e) {
+  if (S.evaluation) return;
   const f = e.target.files && e.target.files[0], err = $('#upErr');
   e.target.value = '';
   if (!f) return;
@@ -723,6 +729,7 @@ export function onAudioFile(e) {
 }
 
 export function runEval() {
+  if (S.evaluation) return;
   const txt = S.texts[S.pickerTab];
   if (!txt || !S.audio) return;
   requireConsent(() => runEvalReal(txt));   // an uploaded file is a recording too
@@ -737,6 +744,7 @@ export function cancelEval() {
   }
   closeModal('evaluatingOverlay');
   hideEvalDock(true);
+  if (S.screen === 'practice') renderPractice();
 }
 /* Cancel pressed by the user: the recording is not offered again after a reload. cancelEval() alone keeps it,
    because it also runs when the page closes or the user leaves Practice. */
@@ -748,6 +756,7 @@ export function userCancelEval() {
 export function dropEval() {
   if (S.evaluation) { stopEvalTimers(S.evaluation); S.evaluation.ctrl.abort(); S.evaluation = null; }
   S.practiceReport = null;
+  clearEvalNotice();
   hideEvalDock(true);
 }
 function stopEvalTimers(ev) {
@@ -755,7 +764,7 @@ function stopEvalTimers(ev) {
   clearInterval(ev.counter);
 }
 
-/* ---- progress dock: the small top-right card that shows a background evaluation ---- */
+/* ---- progress dock for a minimized evaluation ---- */
 const EVAL_DOCK_SLIDE_MS = 400;   // matches the .ev-dock transform transition
 let dock_hide_timer = 0;          // pending slide-out of the dock
 function showEvalDock() {
@@ -783,6 +792,13 @@ function setDockOpen(open) {
   $('#evDockHead').setAttribute('aria-expanded', open ? 'true' : 'false');
   $('#evDockBody').hidden = !open;
 }
+export function minimizeEval() {
+  if (!S.evaluation || S.evaluation.background) return;
+  S.evaluation.background = true;
+  closeModal('evaluatingOverlay', false);
+  showEvalDock();
+  $('#evDock').classList.toggle('is-away', S.screen !== 'practice');
+}
 export function toggleEvalDock() { setDockOpen(!$('#evDock').classList.contains('open')); }
 
 /* ---- real evaluation: POST /api/evaluate. S.audio is kept until a scored result is saved, so Retry re-sends the same audio. ---- */
@@ -792,8 +808,7 @@ export const EVAL_ERR = { too_long: 'errTooLong', too_large: 'errTooLarge', stt_
   script_not_found: 'errScriptNotFound', invalid_script_id: 'errScriptNotFound', script_storage_unavailable: 'errScriptStorage', script_empty: 'errScriptEmpty', script_too_long: 'errScriptTooLong' };
 export function showEvalError(msg) { $('#meMsg').textContent = msg; openModal('errorDialog', { focus: '#meRetry' }); }
 /* The percent counts up one step at a time toward the real progress (ev.target) and the bars follow the
-   shown number, so a jump from 3% to 15% plays as 3, 4, 5 ... 15. After EVALUATE_BACKGROUND_AFTER_MS the
-   overlay gives way to the dock and the user is sent Home; Practice and recording wait for the report. */
+   shown number, so a jump from 3% to 15% plays as 3, 4, 5 ... 15. */
 export function runEvalReal(txt) {
   const au = S.audio, blob = au.blob || au.file;
   if (!blob) return;
@@ -806,14 +821,17 @@ export function runEvalReal(txt) {
   // lose the recording (offerPendingRecording asks to send it again).
   keepRecording('evaluate', { blob, mime: au.mime || '', name: fname, kind: au.kind, dur: au.dur, tab: S.pickerTab, txt: { text: txt.text, id: txt.id || null, title: txt.title || '', short: txt.short || '', topic: txt.topic || null } });
   const ctrl = new AbortController(), ev = S.evaluation = { timers: [], counter: 0, ctrl, jobId: null, shown: 0, target: 0, waiting: null, stage: '', sttStarted: null, background: false, result: null };
+  renderPractice();
   const active = () => S.evaluation === ev;
   const end = () => { stopEvalTimers(ev); if (active()) S.evaluation = null; closeModal('evaluatingOverlay', false); };
   const fail = j => {
     end(); hideEvalDock(true);
+    if (S.screen === 'practice') renderPractice();
     if (j && isNonRetriableEvalError(j.error_code)) dropRecording('evaluate');   // not offered again after a reload
     if (j && j.error_code === 'consent_required') return;   // api() already opened the Consent Modal
     if (j && j.error_code === 'baseline_required') { S.baseline = null; toast(T('eval.errBaselineRequired'), true); openBaselineGate(); return; }
-    showEvalError(j && j.error_code && EVAL_ERR[j.error_code] ? T('eval.' + EVAL_ERR[j.error_code]) : ((j && j.message) || T('eval.errServer')));
+    const msg = j && j.error_code && EVAL_ERR[j.error_code] ? T('eval.' + EVAL_ERR[j.error_code]) : ((j && j.message) || T('eval.errServer'));
+    if (S.screen === 'practice') showEvalError(msg); else showEvalNotice(true, msg);
   };
   const paintPercent = () => {
     // While the job waits in the server's line, the line position replaces the percent.
@@ -846,10 +864,8 @@ export function runEvalReal(txt) {
     $('#ovStep').hidden = !stt;
   };
   const complete = () => {
-    const result = ev.result, background = ev.background;
-    if (background) end(); else stopEvalTimers(ev);
-    Promise.resolve(finishEvalReal(result, txt, background, background ? null : end)).catch(e => { console.error(e); if (!background) { end(); showEvalError(T('eval.errServer')); } });
-    if (background) dock_hide_timer = setTimeout(() => hideEvalDock(false), CONFIG.EVAL_DOCK_HOLD_MS);   // the dock stays at 100% a moment, then slides out
+    stopEvalTimers(ev);
+    Promise.resolve(finishEvalReal(ev.result, txt, ev.background, () => { end(); hideEvalDock(true); })).catch(e => { console.error(e); end(); hideEvalDock(true); if (S.screen === 'practice') showEvalError(T('eval.errServer')); else showEvalNotice(true); });
   };
   const tick = () => {
     if (!active()) return;
@@ -858,14 +874,6 @@ export function runEvalReal(txt) {
     clearInterval(ev.counter);
     if (ev.background) { complete(); return; }
     ev.timers.push(setTimeout(() => { if (active()) complete(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : CONFIG.EVAL_JOB.closeDelayMs));
-  };
-  const goBackground = () => {
-    if (!active() || ev.result) return;   // already finished: the report opens as usual
-    ev.background = true;
-    closeModal('evaluatingOverlay', false);
-    showEvalDock(); paintPercent();
-    safeRun(() => go('home'));   // a Home render error must not hide the notice below
-    openConfirmDialog(T('eval.bgT'), T('eval.bgD'), T('eval.busyOk'), null, { noCancel: true, primary: true });
   };
   const timeout = () => {
     if (!active()) return;
@@ -884,7 +892,6 @@ export function runEvalReal(txt) {
     if (ev.waiting !== was) paintPercent();
   };
   armTimeout();
-  ev.timers.push(setTimeout(goBackground, CONFIG.EVALUATE_BACKGROUND_AFTER_MS));
   ev.counter = setInterval(tick, CONFIG.EVAL_COUNT_STEP_MS);
   paint({ progress: 0, stages: [] }); paintPercent();
   $('#ovCancel').hidden = false; $('#evDockCancel').hidden = false;
@@ -900,7 +907,7 @@ export function runEvalReal(txt) {
       paint(job);
       if (job.status === 'done') { ev.result = job.result; ev.target = 100; }   // tick() finishes once the count reaches 100
       else if (job.status === 'failed') fail(job);
-      else if (job.status === 'cancelled') { end(); hideEvalDock(true); }
+      else if (job.status === 'cancelled') fail(null);
       else ev.timers.push(setTimeout(poll, CONFIG.EVAL_JOB.pollMs));
     })).catch(() => { if (active()) fail({ message: T('eval.errNet') }); });
   };
@@ -911,7 +918,7 @@ export function runEvalReal(txt) {
     fail(job);
   })).catch(() => { if (active()) fail({ message: T('eval.errNet') }); });
 }
-/* background: the user is elsewhere, so the report is offered in a pop-up instead of opened. */
+/* Wait for coach feedback before showing or announcing the report. */
 export async function finishEvalReal(j, txt, background, end = () => {}) {
   const user = S.user, tab = S.pickerTab;
   const m = EvaluateClient.mapResult(j, txt.text), base = { ts: Date.now(), title: txt.short, topicKey: txt.topic, an: m.an, sc: m.sc, dur: m.an.dur, accent: S.profile ? S.profile.accent : null, demo: false, raw: j };
@@ -924,23 +931,16 @@ export async function finishEvalReal(j, txt, background, end = () => {}) {
   dropRecording('evaluate');   // the server has the result: nothing left to send
   document.dispatchEvent(new CustomEvent('psc:evaluation-complete', { detail: { status: m.sc.status, overall: m.sc.overall, session_id: ses.id } }));
   S.audio = null;
-  const open = () => { if (S.user !== user) return; S.currentSession = ses; S.practiceReport = { session: ses, txt, tab }; if (S.screen === 'practice') renderPractice(); else go('practice'); };
-  const note = () => { if (m.sc.status === 'ok') toast(T(j.saved ? 'eval.saved' : 'eval.notSaved'), !j.saved); };
-  if (!background) {
-    const mark = state => $$('.ev-step[data-client]').forEach(el => { el.dataset.state = state; $('.ev-icon', el).textContent = state === 'done' ? '\u2713' : state === 'running' ? '\u25cf' : '\u25cb'; $('.ev-status', el).textContent = state === 'skipped' ? T('eval.stepSkipped') : ''; });
-    const mode = coachNoteMode(ses);
-    $('#ovCancel').hidden = true; $('#evDockCancel').hidden = true;
-    if (mode === 'none' || mode === 'client-rule') mark('skipped');
-    else { mark('running'); $('#evLive').textContent = T('eval.stages.coach'); $('#ovTitle').focus({ preventScroll: true }); await prefetchCoachNote(ses, CONFIG.COACH.reportWaitS * 1000); if (S.user === user) mark('done'); }
-    end();
-    if (S.user !== user) return;
-    S.practiceReport = { session: ses, txt, tab };
-    if (S.screen === 'practice') open();
-    note(); return;
-  }
-  openConfirmDialog(T('eval.readyT'), T('eval.readyD', { title: txt.short || '' }), T('eval.readyView'), open, { cancelLabel: T('common.close'), primary: true });
-  note();
-  if (S.screen === 'home') safeRun(RENDER.home);   // the new session shows in History at once
+  const mark = state => $$('.ev-step[data-client]').forEach(el => { el.dataset.state = state; $('.ev-icon', el).textContent = state === 'done' ? '\u2713' : state === 'running' ? '\u25cf' : '\u25cb'; $('.ev-status', el).textContent = state === 'skipped' ? T('eval.stepSkipped') : ''; });
+  const mode = coachNoteMode(ses);
+  $('#ovCancel').hidden = true; $('#evDockCancel').hidden = true;
+  if (mode === 'none' || mode === 'client-rule') mark('skipped');
+  else { mark('running'); $('#evLive').textContent = T('eval.stages.coach'); if (!background) $('#ovTitle').focus({ preventScroll: true }); await prefetchCoachNote(ses, CONFIG.COACH.reportWaitS * 1000); if (S.user === user) mark('done'); }
+  end();
+  if (S.user !== user) return;
+  S.currentSession = ses; S.practiceReport = { session: ses, txt, tab };
+  if (S.screen === 'practice') renderPractice(); else showEvalNotice(false);
+  if (m.sc.status === 'ok' && S.screen === 'practice') toast(T(j.saved ? 'eval.saved' : 'eval.notSaved'), !j.saved);
 }
 export function discardPracticeReport() {
   S.practiceReport = null;

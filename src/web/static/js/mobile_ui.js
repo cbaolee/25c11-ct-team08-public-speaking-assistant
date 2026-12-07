@@ -308,7 +308,7 @@ function setupEvalDock() {
     if (dock.hidden || !isPhone()) { dock.classList.remove('placed', 'ev-deep'); dock.style.left = dock.style.top = ''; return; }
     if (dock.classList.contains('placed')) return;
     dock.classList.add('placed');
-    placeFloating(dock, 'psa.evDock.v1', [el => window.innerWidth - el.offsetWidth, () => 0]);
+    placeFloating(dock, 'psa.evDock.v1', [el => window.innerWidth - el.offsetWidth, el => window.innerHeight - el.offsetHeight]);
     setDockDeep(true);   // phones start with the dock tucked away: the percent alone
   }).observe(dock, { attributes: true, attributeFilter: ['hidden'] });
   // opening the steps makes the card wider: keep it on screen

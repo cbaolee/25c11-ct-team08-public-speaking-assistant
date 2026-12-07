@@ -19,7 +19,7 @@ function setup(mode) {
   const stage = { dataset: {}, '.ev-icon': {}, '.ev-status': {} }; stages.push(stage);
   const S = { user: {}, pickerTab: 'own', texts: {}, screen: 'practice', audio: { file: 'a' }, sessions: [], nextId: 1 };
   let resolve;
-  const ctx = { S, CONFIG: { COACH: { reportWaitS: 8 } }, EvaluateClient: { mapResult: () => ({ sc: { status: 'ok', overall: 90 }, an: {} }) }, URL: { createObjectURL: () => 'blob' }, Date, $, $$: () => stages, T: x => x, dropRecording: () => events.push('drop'), document: { dispatchEvent: () => events.push('dispatch') }, CustomEvent: class {}, coachNoteMode: () => mode, prefetchCoachNote: (_, ms) => { events.push(['wait', ms]); return new Promise(r => { resolve = r; }); }, renderPractice: () => events.push('render'), toast: () => events.push('toast'), go: () => {}, openConfirmDialog: () => {}, safeRun: () => {}, RENDER: {} };
+  const ctx = { S, CONFIG: { COACH: { reportWaitS: 8 } }, EvaluateClient: { mapResult: () => ({ sc: { status: 'ok', overall: 90 }, an: {} }) }, URL: { createObjectURL: () => 'blob' }, Date, $, $$: () => stages, T: x => x, dropRecording: () => events.push('drop'), document: { dispatchEvent: () => events.push('dispatch') }, CustomEvent: class {}, coachNoteMode: () => mode, prefetchCoachNote: (_, ms) => { events.push(['wait', ms]); return new Promise(r => { resolve = r; }); }, showEvalNotice: () => events.push('notice'), renderPractice: () => events.push('render'), toast: () => events.push('toast'), go: () => {}, openConfirmDialog: () => {}, safeRun: () => {}, RENDER: {} };
   vm.createContext(ctx); vm.runInContext(code, ctx);
   return { ctx, S, events, stage, resolve: () => resolve() };
 }
@@ -41,7 +41,7 @@ test('foreground completion while away is shown when Practice is rendered again'
   assert.equal(h.S.practiceReport.txt, txt);
   assert.equal(h.S.practiceReport.tab, 'own');
   assert.equal(h.events.includes('render'), false);
-  assert.equal(h.events.includes('toast'), true);
+  assert.equal(h.events.includes('notice'), true);
   const nodes = new Map(), mounted = [];
   const $ = key => { if (key === '.screen.active') return null; if (!nodes.has(key)) nodes.set(key, { hidden: false, dataset: {}, focus() {}, classList: { toggle() {} } }); return nodes.get(key); };
   const renderStart = practice.slice(practice.indexOf('export function renderPractice()'), practice.indexOf("  ['mine', 'sample', 'own'].forEach")) + '}';
@@ -49,8 +49,8 @@ test('foreground completion while away is shown when Practice is rendered again'
   vm.createContext(ctx); vm.runInContext(renderStart.replace('export ', ''), ctx);
   assert.match(practice, /RENDER\.practice = function \(\) \{\s*renderSavedLists\(\); paintFollowWpm\(\); renderPractice\(\);/);
   const nav = fs.readFileSync('src/web/static/js/nav.js', 'utf8');
-  const goCode = nav.slice(nav.indexOf('export function go(name, opts)')).replace('export ', '');
-  Object.assign(ctx, { RENDER: { practice: ctx.renderPractice }, practiceLocked: () => false, screenPos: () => 0, stopPlayback() {}, $$: () => [], screenId: name => name, moveNavPill() {}, moveSegPills() {}, scrollKey: name => name, window: { scrollY: 0, scrollTo() {} }, document: { documentElement: {} }, getComputedStyle: () => ({ getPropertyValue: () => '' }), setTimeout() {}, syncScrollThumb() {}, focusHeading() {} });
+  const goCode = nav.slice(nav.indexOf('export function go(name, opts)'), nav.indexOf('let evalNoticeTimer')).replace('export ', '');
+  Object.assign(ctx, { RENDER: { practice: ctx.renderPractice }, clearEvalNotice() {}, screenPos: () => 0, stopPlayback() {}, $$: () => [], screenId: name => name, moveNavPill() {}, moveSegPills() {}, scrollKey: name => name, window: { scrollY: 0, scrollTo() {} }, document: { documentElement: {} }, getComputedStyle: () => ({ getPropertyValue: () => '' }), setTimeout() {}, syncScrollThumb() {}, focusHeading() {} });
   h.S.scrollPos = {}; vm.runInContext(goCode, ctx); ctx.go('practice');
   assert.equal($('#practicePanel').hidden, true); assert.equal($('#practiceReport').hidden, false);
   assert.equal(mounted[0], $('#practiceReportHost')); assert.equal(mounted[1], h.S.practiceReport.session);
@@ -119,7 +119,7 @@ test('report navigation selects practice again only for the same session', () =>
 test('foreground completion errors close overlay and show an error', async () => {
   const start = practice.indexOf('  const complete = () => {'); const end = practice.indexOf('  const tick = () => {', start);
   let closed = false, error; const S = { evaluation: {} }, ev = { result: {}, background: false };
-  const ctx = { ev, txt: {}, end: () => { closed = true; S.evaluation = null; }, stopEvalTimers() {}, finishEvalReal: async () => { throw Error('mapResult'); }, showEvalError: x => { error = x; }, T: x => x, console: { error() {} } };
+  const ctx = { ev, txt: {}, end: () => { closed = true; S.evaluation = null; }, stopEvalTimers() {}, hideEvalDock() {}, S: { screen: 'practice' }, finishEvalReal: async () => { throw Error('mapResult'); }, showEvalError: x => { error = x; }, T: x => x, console: { error() {} } };
   vm.createContext(ctx); vm.runInContext(practice.slice(start, end) + 'complete();', ctx); await new Promise(resolve => setImmediate(resolve));
   assert.equal(closed, true); assert.equal(S.evaluation, null); assert.equal(error, 'eval.errServer');
 });

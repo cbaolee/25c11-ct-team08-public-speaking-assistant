@@ -1342,7 +1342,7 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 @media (max-width: 640px) { .ev-steps { grid-template-columns: 1fr; } }
 /* Progress dock: a background evaluation, top right under the header. It is anchored on the right, so
    opening it grows the card to the left; it slides in and out from the right edge. */
-.ev-dock { position: fixed; top: calc(var(--hh) + 12px); right: 16px; z-index: 60; width: 220px; max-width: calc(100vw - 32px);
+.ev-dock { position: fixed; bottom: 16px; right: 16px; z-index: 60; width: 220px; max-width: calc(100vw - 32px);
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-pop); overflow: hidden;
   transform: translateX(calc(100% + 24px)); transition: transform 400ms cubic-bezier(.2,.7,.3,1), width 300ms cubic-bezier(.2,.7,.3,1); }
 .ev-dock[hidden] { display: none; }
@@ -1463,3 +1463,15 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 /* the first slide frame on the top sheet is the same still picture of the Guide's first slide.
    Retake it with scripts/capture_guide_slide.mjs after changing the Guide's first slide. */
 .hg-card.hg-card-shot { background: url("/static/img/guide_home_slide.jpg") 0 0 / 100% 100% no-repeat; }
+
+.ev-dock.is-away { visibility: hidden; pointer-events: none; }
+#evaluatingOverlay .box { position: relative; }
+.ev-minimize { position: absolute; right: 12px; top: 8px; border: 0; background: transparent; font-size: 26px; cursor: pointer; }
+.nav-notice { position: fixed; top: var(--hh); z-index: 90; opacity: 0; visibility: hidden; transform: translateY(-10px); transition: transform .2s, opacity .2s; }
+.nav-notice.show { opacity: 1; visibility: visible; transform: translateY(0); }
+.nav-notice button { padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: inherit; box-shadow: var(--shadow-pop); cursor: pointer; }
+.nav-notice.is-error button { color: #b42318; }
+.eval-badge::after { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #e94b35; }
+.ev-badge-label { display: none; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.eval-badge .ev-badge-label { display: block; }
+@media (prefers-reduced-motion: reduce) { .nav-notice { transition: none; transform: none; } }

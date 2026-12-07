@@ -162,6 +162,8 @@ validating_output = 1.0
 exhausted_cooldown_s = 600
 
 [web]
+# Provisional, not measured.
+eval_done_notice_ms = 6_000
 # Sent to the browser by GET /api/config. No secrets here.
 # Writes (POST, PUT, PATCH, DELETE) the browser sends at the same time. More wait in line in
 # the browser, and a small notice says how many are waiting. Must equal MAX_PARALLEL_WRITES in
@@ -209,8 +211,6 @@ composer_max_words = 2000
 composer_max_lines = 5.5
 # Wait between two status checks of a script being generated, in milliseconds
 script_poll_interval_ms = 650
-# Wait before a running evaluation moves to the background (user goes to Home), in milliseconds
-evaluate_background_after_ms = 5_000
 
 # Part score from which a part counts as "good" in the Overview, Key numbers and the
 # rule-based coach note (UI proposal, not yet agreed by the team; CLAUDE.md 1.7)
