@@ -5,7 +5,7 @@ import { $$ } from './utils.js';
    data-t="group.key" (HTML) and T('group.key', {vars}) (JS) read from here.
    ===================================================================== */
 export const TEXT = {
-  app: { loading: 'Loading your practice…', name: 'Public Speaking Assistant', tagline: 'Read your script aloud. See exactly where to improve.' },
+  app: { loading: 'Loading your practice…', name: 'Voxora', tagline: 'Read your script aloud. See exactly where to improve.' },
   busy: { saving: 'Saving…', writesWaiting: 'Saving… {n} more waiting', sending: 'Sending the code…', deleting: 'Deleting…', loading: 'Loading…', signingIn: 'Logging in…', signingUp: 'Creating your account…', verifying: 'Checking the code…' },
   common: { skip: 'Skip to content', copyMessage: 'Copy message', copied: 'Copied', back: 'Back', cancel: 'Cancel', save: 'Save', saveChanges: 'Save changes', done: 'Done', close: 'Close', play: 'Play', pause: 'Pause', delete: 'Delete', na: 'N/A' },
   /* Same slugs and labels as CATEGORY_SLUG_MAP (src/text_processing/contracts.py) and data/templates/<slug>/ */
