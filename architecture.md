@@ -1,6 +1,6 @@
 # Architecture
 
-Current structure of Public Speaking Assistant: its parts, what each one does, the data it keeps, and why it is built this way.
+Current structure of Voxora: its parts, what each one does, the data it keeps, and why it is built this way.
 
 ## Contents
 

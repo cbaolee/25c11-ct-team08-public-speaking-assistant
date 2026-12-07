@@ -2,7 +2,7 @@
 
 ## Use case diagram
 
-- **System:** Public Speaking Assistant
+- **System:** Voxora
 - **Primary actor:** Learner
 - **Secondary actors:** LLM (Groq for scripts, Cerebras for the coach note), Moderation service (OpenAI Moderation, Llama Guard), Speech-to-text (Deepgram, Gladia), Email service, Team chat (Discord, receives problem reports)
 
@@ -10,7 +10,7 @@
 flowchart LR
     learner(["👤 Learner"])
 
-    subgraph sys["Public Speaking Assistant"]
+    subgraph sys["Voxora"]
         prepare([Prepare a speech to practise])
         practise([Practise a speech and see how well it went])
         fix([Fix a word or sentence said wrong])

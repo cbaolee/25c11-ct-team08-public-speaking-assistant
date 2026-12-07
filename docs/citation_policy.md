@@ -10,7 +10,7 @@ Related modules:
 
 ## 1. Scope and Core Principle (Attribution vs. External Fact-Checking)
 
-Citation badges in the Public Speaking Assistant indicate **source attribution** ("this paragraph is grounded in Page X of your uploaded document or Chat note #Y"), not external world-knowledge fact-checking.
+Citation badges in Voxora indicate **source attribution** ("this paragraph is grounded in Page X of your uploaded document or Chat note #Y"), not external world-knowledge fact-checking.
 
 - **Uploaded documents (`.pdf`, `.md`, `.txt`)** bypass the chat classifier and are always treated as citable reference material after Stage 3 sanitization and Stage 4 safety moderation.
 - **User chat messages, initial prompts, and revision feedback** pass through the **Hybrid Source Classifier** before chunking so casual remarks and editing directives are never cited.
