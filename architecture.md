@@ -791,7 +791,7 @@ Core project, in this order:
 | 17 | `0018_period_reports.sql` | required, before the monthly report routes are used | `period_reports`, `monthly_report_candidates` |
 | 18 | `0019_monthly_report_cron.sql` | required, after the monthly report endpoint is deployed | pg_cron job that calls the Monthly Report endpoint every ten minutes from day 28 to day 2, same Vault secrets as `0013` |
 
-Shard project, in this order: `migration_shard/0001_sessions.sql` (once), `migration_shard/0002_purge_insufficient_sessions.sql` (required). Then add the shard to `SUPABASE_SHARDS` and restart. Never run core migrations on a shard or the reverse.
+Shard project, in this order: `migration_shard/0001_sessions.sql` (once), `migration_shard/0002_purge_insufficient_sessions.sql` (required), then the remaining shard migrations in order including `migration_shard/0004_session_coach_note.sql`. The core also requires `migration_main/0021_session_coach_note.sql`. Then add the shard to `SUPABASE_SHARDS` and restart. Never run core migrations on a shard or the reverse.
 
 Checks: `select jobname, schedule from cron.job;`, `select * from cron.job_run_details order by start_time desc limit 20;` and `uv run pytest -m integration tests/db/test_shards_live.py`.
 
