@@ -620,7 +620,11 @@ def test_score_gate_uses_unrounded_values(run, monkeypatch, accuracy, semantic, 
 
     monkeypatch.setattr(pipeline, "accuracy_scores", fake_accuracy)
     monkeypatch.setattr(pipeline, "score_semantic", lambda _: semantic)
-    result = run(stt_flags=("test_flag",))
+    stages = []
+    result = run(stt_flags=("test_flag",), on_stage=stages.append)
+    assert stages == (["decode", "vad", "stt", "align"] if accuracy < 20 else [
+        "decode", "vad", "stt", "align", "fluency", "pitch", "semantic"
+    ])
     assert result.status == status
     if status != "ok":
         assert result.reason == "off_script"

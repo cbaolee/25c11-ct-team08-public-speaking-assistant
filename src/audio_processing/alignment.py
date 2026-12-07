@@ -197,7 +197,8 @@ def align_tokens(
 
     Cost: match 0; sub, del, ins 1 each. Among paths with the same minimum cost, choose the one
     with the most equal steps. During backtracking, prefer optimal deletions until the first
-    equal or sub step. Then prefer equal > sub > del > ins as in the original backtrack.
+    equal or sub step, except when an optimal sub is phonetically close. Then prefer
+    equal > sub > del > ins as in the original backtrack.
     Insertions do not end the tail phase. The result runs from start to end.
     """
     n, m = len(ref), len(hyp)
@@ -240,7 +241,14 @@ def align_tokens(
     i, j = n, m
     tail_phase = True
     while i > 0 or j > 0:
-        if tail_phase and i > 0 and d[i - 1][j] + 1 == d[i][j] and e[i - 1][j] == e[i][j]:
+        close_sub = (
+            tail_phase and i > 0 and j > 0 and not match[i - 1][j - 1]
+            and d[i - 1][j - 1] + 1 == d[i][j] and e[i - 1][j - 1] == e[i][j]
+            and classify_pair(ref[i - 1][1], hyp[j - 1].text, pron=pron).status
+            in {"near_miss", "equal"}
+        )
+        if (tail_phase and not close_sub and i > 0 and d[i - 1][j] + 1 == d[i][j]
+                and e[i - 1][j] == e[i][j]):
             r = ref[i - 1]
             ops.append(TokenOp("del", r[0], r[1], None, None, False))
             i -= 1

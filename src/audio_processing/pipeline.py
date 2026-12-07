@@ -234,6 +234,11 @@ def evaluate_session(
         # (c) ONE alignment, shared by A, P_clarity, pauses, fillers and S.
         result = align(script, stt.words)
         acc = accuracy_scores(result)
+        if acc.accuracy is not None and acc.accuracy < MIN_ACCURACY:
+            return _insufficient(
+                "off_script", master=master, voiced_ratio=voiced_ratio, baseline=baseline,
+                stt=stt_block, flags=stt.flags,
+            )
         ref_tokens = script.split()
 
         start_stage("fluency")
@@ -265,9 +270,7 @@ def evaluate_session(
         sentences = score_sentences(build_sentence_pairs(script, result.items), encode=encode)
         semantic = score_semantic(sentences)
 
-        if (acc.accuracy is not None and acc.accuracy < MIN_ACCURACY) or (
-            semantic is not None and semantic < MIN_SEMANTIC
-        ):
+        if semantic is not None and semantic < MIN_SEMANTIC:
             return _insufficient(
                 "off_script", master=master, voiced_ratio=voiced_ratio, baseline=baseline,
                 stt=stt_block, flags=stt.flags,

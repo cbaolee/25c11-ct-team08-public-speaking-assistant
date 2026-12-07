@@ -16,7 +16,7 @@ from src.audio_processing.alignment import (
     prepare_hyp,
 )
 from src.audio_processing.contracts import WordTimestamp
-from src.audio_processing.phonetic import pron_keys
+from src.audio_processing.phonetic import classify_pair, pron_keys
 from src.audio_processing.text_norm import indexed_subtokens, normalize_script
 
 STUB: dict[str, list[list[str]]] = {
@@ -81,7 +81,13 @@ def test_prepare_hyp_empty_token_keeps_index():
 
 
 def test_alignment_deterministic_tiebreak():
-    # Minimum cost and maximum equal count are retained; ties use earlier positions.
+    # A: ref a b / hyp c. D rows: [0,1], [1,1], [2,2]; E rows all [0,0].
+    # At D[2][1], sub and del tie. Tail del takes b first: forward sub a/c, del b.
+    # B: ref a a / hyp a. D rows: [0,1], [1,0], [2,1];
+    # E rows: [0,0], [0,1], [0,1]. Tail del chooses ref 1, so equal uses ref 0.
+    # C: ref a b / hyp b c. D rows: [0,1,2], [1,1,2], [2,1,2];
+    # E rows: [0,0,0], [0,0,0], [0,1,1]. Del b is not optimal at (2,2):
+    # it loses the equal step, so the path remains del, equal, ins.
     for _ in range(2):
         assert _ops(align_tokens(_ref("a", "b"), _hyp("c"), pron=stub_pron)) == ["sub", "del"]
         res = align_tokens(_ref("a", "a"), _hyp("a"), pron=stub_pron)
@@ -90,6 +96,71 @@ def test_alignment_deterministic_tiebreak():
         assert _ops(align_tokens(_ref("a", "b"), _hyp("b", "c"), pron=stub_pron)) == [
             "del", "equal", "ins"
         ]
+
+
+def test_tail_preserves_close_sub_and_plain_sub_rule():
+    def pron(word):
+        return {"b": [["B", "AE", "T"]], "c": [["B", "AH", "T"]]}.get(word, [])
+
+    close = align("a b", [_w("c")], pron=pron)
+    assert [(x.status, x.ref_word, x.hyp_word) for x in close.items] == [
+        ("del", "a", None), ("near_miss", "b", "c")
+    ]
+    plain = align("a b", [_w("c")], pron=stub_pron)
+    assert [x.status for x in plain.items] == ["sub", "del"]
+    assert _ops(align_tokens(_ref("a", "b"), [], pron=stub_pron)) == ["del", "del"]
+    assert _ops(align_tokens(_ref("a"), _hyp("a", "x"), pron=stub_pron)) == [
+        "equal", "ins"
+    ]
+
+
+def test_fully_read_counts_match_original_backtrack():
+    def pron(word):
+        return {"b": [["B", "AE", "T"]], "c": [["B", "AH", "T"]]}.get(word, [])
+
+    def old_counts(ref, hyp):
+        # Reference DP and original equal > sub > del > ins backtrack.
+        n, m = len(ref), len(hyp)
+        grid = [[(0, 0)] * (m + 1) for _ in range(n + 1)]
+        for i in range(n + 1):
+            grid[i][0] = (i, 0)
+        for j in range(m + 1):
+            grid[0][j] = (j, 0)
+        for i in range(1, n + 1):
+            for j in range(1, m + 1):
+                hit = ref[i - 1] == hyp[j - 1]
+                d, e = grid[i - 1][j - 1]
+                candidates = [(d + (not hit), e + hit)]
+                candidates += [(grid[x][y][0] + 1, grid[x][y][1])
+                               for x, y in ((i - 1, j), (i, j - 1))]
+                grid[i][j] = min(candidates, key=lambda p: (p[0], -p[1]))
+        counts = dict.fromkeys(("near_miss", "sub", "del", "ins"), 0)
+        i, j = n, m
+        while i or j:
+            if i and j:
+                hit = ref[i - 1] == hyp[j - 1]
+                d, e = grid[i - 1][j - 1]
+                if (d + (not hit), e + hit) == grid[i][j]:
+                    status = (
+                        "equal" if hit else classify_pair(ref[i - 1], hyp[j - 1], pron=pron).status
+                    )
+                    if status in counts:
+                        counts[status] += 1
+                    i, j = i - 1, j - 1
+                    continue
+            if i and (grid[i - 1][j][0] + 1, grid[i - 1][j][1]) == grid[i][j]:
+                counts["del"] += 1
+                i -= 1
+            else:
+                counts["ins"] += 1
+                j -= 1
+        return counts
+
+    for ref, hyp in [("a b", "c"), ("a b", "a c"), ("a b", "a b x")]:
+        result = align(ref, [_w(w, i) for i, w in enumerate(hyp.split())], pron=pron)
+        assert {k: result.counts[f"n_{k}"] for k in ("near_miss", "sub", "del", "ins")} == (
+            old_counts(ref.split(), hyp.split())
+        )
 
 
 def test_tiebreak_prefers_more_equal():

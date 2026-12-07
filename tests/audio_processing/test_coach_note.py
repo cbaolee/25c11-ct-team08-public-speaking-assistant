@@ -295,11 +295,16 @@ def test_insufficient_banned_word_falls_back(insufficient_result, summary):
     assert output["source"] == "rule"
 
 
-@pytest.mark.parametrize("reason", ["low_voiced_ratio", "empty_transcript", "unknown"])
+@pytest.mark.parametrize(
+    "reason", ["low_voiced_ratio", "empty_transcript", "off_script", "unknown"]
+)
 def test_insufficient_rule_validates(insufficient_result, reason):
     insufficient_result["reason"] = reason
     payload = coach.build_insufficient_payload(insufficient_result)
     value = coach.rule_based_insufficient_note(payload)
+    if reason == "off_script":
+        assert value["focus"] == ["Follow the script as you speak."]
+        assert value["next_step"] == "Record again and read the script aloud."
     moderator = Mock(check_text=Mock(return_value=SimpleNamespace(allowed=True)))
     assert value["strengths"] == []
     banned = coach.CONSTANTS["coach"]["insufficient_banned_words"]
