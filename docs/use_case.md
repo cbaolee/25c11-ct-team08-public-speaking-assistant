@@ -4,7 +4,7 @@
 
 - **System:** Voxora
 - **Primary actor:** Learner
-- **Secondary actors:** LLM (Groq for scripts, Cerebras for the coach note), Moderation service (OpenAI Moderation, Llama Guard), Speech-to-text (Deepgram, Gladia), Email service, Team chat (Discord, receives problem reports)
+- **Secondary actors:** LLM (Groq for scripts, Cerebras for the coach note), Moderation service (Llama Guard), Speech-to-text (Deepgram, Gladia), Email service, Team chat (Discord, receives problem reports)
 
 ```mermaid
 flowchart LR
@@ -76,7 +76,7 @@ flowchart LR
 | Extract content from a PDF | Only when the learner attaches a PDF: its content becomes context for the script |
 | Check the request for safety | Blocks prompt injection, harmful content, junk input and material that clearly belongs to another category before the script is generated |
 | Generate a script with AI | Uses a matching template first; without one, the LLM writes the script for the topic and length |
-| Check the script for safety | When the learner presses Use this script: Layer 1 rules, then OpenAI Moderation, with Llama Guard as the fallback |
+| Check the script for safety | When the learner saves or edits a script: Layer 1 rules, and Llama Guard on edit. Use this script is not checked (ADR-026) |
 | Record a baseline voice | The learner reads a sample paragraph for about 30 seconds once; the pause rhythm and pitch become the reference for every score |
 | Score the speech | Probe → decode → VAD → speech-to-text → align → scoring, against the learner's baseline |
 | Write the coach note | Turns the scores and marked words into short feedback; falls back to rule-based sentences |

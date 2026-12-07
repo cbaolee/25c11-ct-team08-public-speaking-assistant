@@ -28,7 +28,6 @@ flowchart LR
     Text -->|LLM| Groq["Groq"]
     API -->|Help Assistant| Groq
     Text -.->|optional| Guard["Llama Guard (Ollama)"]
-    API -->|script check| OpenAIMod["OpenAI Moderation"]
     Audio -->|speech-to-text| STT["Deepgram → Gladia"]
     Audio -->|coach note| Cerebras["Cerebras"]
     API -->|repository layer| DB[("Supabase PostgreSQL<br/>core + shards")]
@@ -60,7 +59,7 @@ data/templates/<topic>/       Script templates, one Markdown file per topic and 
 docs/help_kb/                 Help KB: ready answers of the Help Assistant, one Markdown file per question (8.8)
 src/app/
 ├── main.py                   FastAPI app: /health, /api/config, /api/evaluate*, /api/sessions*,
-│                             /api/scripts*, /api/scripts/validate, /api/topics, /api/generate-script*,
+│                             /api/scripts*, /api/topics, /api/generate-script*,
 │                             /api/script-chat/*,
 │                             static UI (Cache-Control: no-cache)
 ├── routes/                   auth.py (/api/auth/*), profile.py (/api/profile*), baselines.py (/api/baseline*),
@@ -100,7 +99,7 @@ src/text_processing/          Script Pipeline (4)
 ├── moderation.py             Stage 4: blocklist, optional Llama Guard, decision cache
 ├── input_guard.py            Gibberish guard (ADR-017)
 ├── category_guard.py         Category guard: local embeddings, Groq for gray cases (ADR-017)
-├── script_validation.py      Script check of Use this script: Layer 1, OpenAI Moderation, Llama Guard (ADR-018)
+├── script_findings.py        Layer 1 findings per sentence for a blocked save or chat message (ADR-018 D7, ADR-026)
 ├── source_classifier.py      Separates citable source material from chat instructions
 ├── template_store.py         Loads data/templates and their frontmatter
 ├── template_engine.py        Template branch: {{ slot }} parsing, batched slot filling, assembly
@@ -158,12 +157,12 @@ src/web/
     ├── report_model.js       Report Card helpers without the page: plan session start, Trend Chart SVG
     ├── report_link.js        /?weekly=<Monday> or /?monthly=<day 1> from the report emails, kept through Log in
     ├── reload_place.js       Reload Place: screen, open report and scroll kept in sessionStorage for a reload
-    ├── script_check.js       Script check findings that follow the text while editing
+    ├── script_check.js       Blocked-sentence marks that follow the text while editing
     ├── schedule/             schedule_api, schedule_data (in-memory cache), schedule_model, schedule_store,
     │                         schedule_view, schedule_checkin, schedule_script, schedule_link
     ├── screens/              landing, home, report_card (Report Card, History Tabs
     │                         of past reports), practice, report, history, profile, script_studio,
-    │                         script_studio_state, saved_scripts, script_reader, script_check_view, schedule,
+    │                         script_studio_state, saved_scripts, script_reader, schedule,
     │                         coach_mode, word_coach, guide (Guide TOC, Feature Carousel, Report Flags)
     └── modals/               auth_panel, reset_panel, baseline_gate, settings_modal, profile_modal, confirm,
                               feedback_form (Feedback Form in the Guide and in the Report Modal)
@@ -205,7 +204,6 @@ tests/                        pytest: API, pipelines (tests/audio_processing), r
 | `POST /api/script-chat/suggest`, `/select-topic`, `/message` | Script Studio chat (4.3) |
 | `POST /api/script-chat/message/jobs`, `GET /api/script-chat/jobs/{job_id}` | Script Studio chat message as a background job |
 | `POST /api/generate-script`, `GET /api/generate-script/{job_id}` | Start and poll a script generation job (limits: ADR-015) |
-| `POST /api/scripts/validate` | Script check when Use this script is pressed ([ADR-018](docs/adr/ADR-018.md)) |
 | `POST`, `GET /api/scripts`; `GET`, `PATCH`, `DELETE /api/scripts/{id}` | Saved scripts (8.4) |
 | `GET /api/schedule` | Schedule events of a date range with their check-ins and reminder states |
 | `POST /api/schedule/events` | New practice event (one-off or repeating) |
@@ -277,13 +275,12 @@ The SQL function `merge_profile_preferences` merges in one `update`, so two clos
 | 429 | `{"error_code": "rate_limited"}` | Too many codes or tries for one email or user (7.3), or an evaluate job of the caller is already running |
 | 429 | `{"error_code": "rate_limited", "retry_after_s", "reason"}` + `Retry-After` | Script generation limits: `cooldown`, `generate_quota`, `regenerate_quota`, `job_running` (ADR-015) |
 | 503 | `{"detail": "auth_unavailable"}` | Supabase Auth unreachable |
-| 503 | `{"error_code": "script_validation_unavailable"}` | The script check could not run |
 | 503 | `{"error_code": "baseline_not_saved" \| "baseline_unavailable"}` | Baseline could not be saved or loaded |
 | 503 | `{"error": "session_storage_unavailable"}`, `{"error_code": "script_storage_unavailable" \| "profile_unavailable" \| "storage_unavailable"}` | Database or storage error; for account deletion nothing after the failed step ran |
 
 ## 4. Script Pipeline
 
-Technical analysis: [challenge_analysis.md, Challenge 1](docs/challenge_analysis.md). Moderation layer 2: [ADR-006](docs/adr/ADR-006.md). Guards: [ADR-017](docs/adr/ADR-017.md). Script check: [ADR-018](docs/adr/ADR-018.md).
+Technical analysis: [challenge_analysis.md, Challenge 1](docs/challenge_analysis.md). Moderation layer 2: [ADR-006](docs/adr/ADR-006.md). Guards: [ADR-017](docs/adr/ADR-017.md). Script check removed: [ADR-026](docs/adr/ADR-026.md).
 
 ### 4.1 Stages
 
@@ -315,7 +312,7 @@ flowchart LR
 
 Before a job starts, `/api/generate-script` checks the input, runs the gibberish guard and the category guard, then counts the anti-spam limits (`script_limits.py`, ADR-015); a request refused by a guard is not counted.
 
-When the learner presses **Use this script** in Practice, `POST /api/scripts/validate` checks the text: Layer 1 rules per sentence, then OpenAI Moderation in batches, Llama Guard for passages still unchecked, and `pass_basic` when neither is reachable (`script_validation.py`). Samples are not checked.
+When the learner presses **Use this script** in Practice, the text goes straight to the Record step without a check (ADR-026). Saving and editing a script keep their moderation.
 
 ### 4.2 LLM calls
 
@@ -695,7 +692,7 @@ flowchart TD
 | Identity | `get_current_user` verifies the Bearer token; access token only in page memory, refresh token only in the HttpOnly cookie |
 | CSRF | Refresh cookie `SameSite=Strict`, path `/api/auth`; `/refresh` and `/logout` refuse a foreign `Origin`; other routes need the Bearer header |
 | Browser | Content-Security-Policy on HTML (own scripts, Google Fonts, media from `*.supabase.co`, no framing); `nosniff`, `Referrer-Policy: same-origin` |
-| Abuse | Account attempts, script generation, Schedule writes, feedback reports and Help Assistant messages counted per hashed email or user in `auth_rate_limits` (feedback also app-wide, ADR-022); Word Coach retries and script checks limited in memory; one evaluate job and one script job per user; gibberish and category guards before any LLM call |
+| Abuse | Account attempts, script generation, Schedule writes, feedback reports and Help Assistant messages counted per hashed email or user in `auth_rate_limits` (feedback also app-wide, ADR-022); Word Coach retries limited in memory; one evaluate job and one script job per user; gibberish and category guards before any LLM call |
 | Consent | Sign up requires recording consent; recording routes return 403 while it is off; past reports stay readable |
 | Application | The service key bypasses RLS, so every query filters by `user_id` in code |
 | Database | Owner-only RLS on core tables; `accounts` and shard tables have RLS with no policy; functions for `service_role` only |
@@ -744,7 +741,6 @@ Per-user keys keep two accounts on one browser apart; every `localStorage` acces
 | `HELP_MODEL` | `[help] help_model` (`openai/gpt-oss-20b`) | Groq model of the Help Assistant (ADR-024) |
 | `WEEKLY_MODEL` | `[weekly_report] weekly_model` (empty: `CEREBRAS_MODEL`) | Cerebras model of the Weekly Report text (ADR-023) |
 | `OLLAMA_HOST`, `OLLAMA_API_KEY`, `GUARD_MODEL` | empty, `llama-guard3:8b` | Moderation layer 2 |
-| `OPENAI_API_KEYS`, `OPENAI_API_MODERATION_MODEL` | empty, `omni-moderation-latest` | Script check (ADR-018); empty uses Llama Guard, then only the basic check |
 | `SCHEDULE_CRON_SECRET` | empty | Secret of the reminder and Weekly Report jobs; empty answers 503 |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | empty, `587` | App SMTP for reminder emails; port 465 is TLS, any other needs STARTTLS; empty host in dev only logs |
 | `APP_URL` | empty | Origin of the email links when `app_constants.toml` `[email] app_url` is empty (local tests); both empty: no link |
@@ -761,7 +757,7 @@ Per-user keys keep two accounts on one browser apart; every `localStorage` acces
 
 Key pool (`key_pool.py`): HTTP 429/402 locks a key for `exhausted_cooldown_s` (600 s); 401/403 skips it until restart; then the next key or provider is tried.
 
-`app_constants.toml` sections: `[storage]`, `[audio]`, `[script]`, `[api_keys]`, `[web]` (includes `max_parallel_writes`), `[server]` (`threadpool_tokens`), `[auth]`, `[schedule]`, `[retry]`, `[coach]`, `[evaluate_job]`, `[retention]`, `[script_validation]`, `[script_limits]`, `[script_guard]`, `[feedback]` (feedback report length and limits; `delivery_timeout_s` and `global_per_minute` stay on the server, the rest also reach the browser), `[help]` (Help Assistant model, quota, scope score, reply check and fixed answers; only the message limits reach the browser), `[weekly_report]` (Weekly Report sessions, plan, job batch, text check; the counts the Report Card shows reach the browser), `[monthly_report]` (Monthly Report job batch, months kept, page size), `[email]` (`app_url`: the deployed address the email buttons open).
+`app_constants.toml` sections: `[storage]`, `[audio]`, `[script]`, `[api_keys]`, `[web]` (includes `max_parallel_writes`), `[server]` (`threadpool_tokens`), `[auth]`, `[schedule]`, `[retry]`, `[coach]`, `[evaluate_job]`, `[retention]`, `[script_limits]`, `[script_guard]`, `[feedback]` (feedback report length and limits; `delivery_timeout_s` and `global_per_minute` stay on the server, the rest also reach the browser), `[help]` (Help Assistant model, quota, scope score, reply check and fixed answers; only the message limits reach the browser), `[weekly_report]` (Weekly Report sessions, plan, job batch, text check; the counts the Report Card shows reach the browser), `[monthly_report]` (Monthly Report job batch, months kept, page size), `[email]` (`app_url`: the deployed address the email buttons open).
 
 ## 11. Operations
 
@@ -870,7 +866,8 @@ CI (`.github/workflows/ci.yml`) runs `uv sync --locked`, Ruff, pytest and the no
 | [ADR-015](docs/adr/ADR-015.md) | Anti-spam limits for script generation and Regenerate |
 | [ADR-016](docs/adr/ADR-016.md) | Real Schedule on the core project, server-side check-in and done, one reminder email per session |
 | [ADR-017](docs/adr/ADR-017.md) | Gibberish guard, category guard and Generate at Turn 1 |
-| [ADR-018](docs/adr/ADR-018.md) | Script check on Use this script |
+| [ADR-018](docs/adr/ADR-018.md) | Script check on Use this script (superseded by ADR-026, D7 stays) |
+| [ADR-026](docs/adr/ADR-026.md) | No check on Use this script, OpenAI Moderation removed |
 | [ADR-020](docs/adr/ADR-020.md) | Client cache and write outbox |
 | [ADR-021](docs/adr/ADR-021.md) | Evaluate queue and thread limit |
 | [ADR-022](docs/adr/ADR-022.md) | Report a problem goes to Discord through the server |
