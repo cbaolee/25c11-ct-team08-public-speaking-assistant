@@ -34,6 +34,8 @@ export function createScheduleCache(loader = loadRange) {
     clear: () => { generation++; cache = empty(); },
     async ensureRange(from, to) {
       const token = generation;
+      // The days not loaded yet, cut into pieces of at most RANGE_MAX_DAYS (the server's limit)
+      const pieces = [];
       let cursor = from;
       while (cursor <= to) {
         const covered = cache.loaded.filter(([a, b]) => a <= cursor && b >= cursor).sort((a, b) => b[1].localeCompare(a[1]))[0];
@@ -41,12 +43,15 @@ export function createScheduleCache(loader = loadRange) {
         let end = shift(cursor, RANGE_MAX_DAYS - 1);
         if (end > to) end = to;
         for (const [a] of cache.loaded) if (a > cursor && a <= end) end = shift(a, -1);
-        const result = await loader(cursor, end);
-        if (token !== generation) return { ok: false, code: 'stale' };
-        if (!result.ok) return { ok: false, code: result.code, status: result.status };
-        cache = mergeRange(cache, cursor, end, result.data);
+        pieces.push([cursor, end]);
         cursor = shift(end, 1);
       }
+      // All pieces at once: the Today Panel needs 63 days, one more than one request may ask for
+      const results = await Promise.all(pieces.map(([a, b]) => loader(a, b)));
+      if (token !== generation) return { ok: false, code: 'stale' };
+      const failed = results.find(result => !result.ok);
+      if (failed) return { ok: false, code: failed.code, status: failed.status };
+      pieces.forEach(([a, b], i) => { cache = mergeRange(cache, a, b, results[i].data); });
       return { ok: true };
     },
   };

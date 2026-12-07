@@ -194,7 +194,8 @@ globalThis.document = {
   getElementById: id => getEl('#' + id),
   querySelector: sel => getEl(sel),
   querySelectorAll: () => [],
-  addEventListener() {}
+  addEventListener() {},
+  dispatchEvent() { return true; }
 };
 globalThis.window = globalThis;
 

@@ -216,3 +216,47 @@ def test_live_parallel_hits_never_exceed_max(live_repo):
     with ThreadPoolExecutor(max_workers=8) as pool:
         answers = list(pool.map(lambda _: repo.hit("test_bucket", key, 3, 600), range(12)))
     assert answers.count(True) == 3
+
+
+# ---------- hits_in_window (read only, Help Assistant quota) ----------
+
+
+def test_memory_hits_in_window_counts_without_adding_a_hit():
+    now = [0.0]
+    repo = _memory(now)
+    assert repo.hits_in_window("help_day", KEY, 600) == 0
+    for _ in range(3):
+        repo.hit("help_day", KEY, 30, 600)
+    assert repo.hits_in_window("help_day", KEY, 600) == 3
+    assert repo.hits_in_window("help_day", KEY, 600) == 3
+    now[0] = 600
+    assert repo.hits_in_window("help_day", KEY, 600) == 0  # the window has ended
+
+
+def _hits(rows: list) -> int:
+    client = MagicMock()
+    _window_query(client).execute.return_value.data = rows
+    return SupabaseRateLimitRepo(client, now=lambda: NOW).hits_in_window("help_day", KEY, 600)
+
+
+@pytest.mark.parametrize(
+    ("rows", "hits"),
+    [
+        ([{"window_start": "2026-11-26T09:58:45+00:00", "hits": 7}], 7),
+        ([{"window_start": "2026-11-26T09:58:45", "hits": 2}], 2),
+        ([{"window_start": "2026-11-26T09:50:00+00:00", "hits": 7}], 0),  # window ended
+        ([], 0),
+        ([{"window_start": None, "hits": 3}], 0),
+        ([{"window_start": "2026-11-26T09:58:45+00:00"}], 0),
+    ],
+)
+def test_supabase_hits_in_window(rows, hits):
+    assert _hits(rows) == hits
+
+
+def test_supabase_hits_in_window_reads_the_row_and_never_counts():
+    client = MagicMock()
+    _window_query(client).execute.return_value.data = []
+    SupabaseRateLimitRepo(client).hits_in_window("help_day", KEY, 600)
+    client.table.return_value.select.assert_called_once_with("window_start,hits")
+    client.rpc.assert_not_called()
