@@ -1,6 +1,6 @@
 import { takeCheckinLink } from '../schedule/schedule_link.js';
 import { takeReportLink } from '../report_link.js';
-import { applyWeekly, loadReports, openReportLink, resetHistoryTabs, resetReports, syncTimezone } from '../screens/report_card.js';
+import { applyWeekly, loadReports, openReportLink, resetReports, syncTimezone } from '../screens/report_card.js';
 import { openScheduleLink } from '../screens/schedule.js';
 import { AUTH_ERR, EMAIL_RE, MIN_PASSWORD, api, readJson, storeAuth } from '../api.js';
 import { T } from '../i18n.js';
@@ -188,7 +188,7 @@ function startFromServer(fresh) {
     applyProfile(j);
     localCache.savePart(S.user.id, 'profile', j);
     syncTimezone(j);
-    S.sessions = []; S.baseline = null; S.baselineLoaded = false; S.savedScripts = null; resetReports(); resetHistoryTabs();
+    S.sessions = []; S.baseline = null; S.baselineLoaded = false; S.savedScripts = null; resetReports();
     S.screen = null;   // no screen is drawn by the first history page; enterApp draws Home once it is in
     const user = S.user;
     // Wait for pending outbox writes (capped) so deletes/patches settle before initial GETs overwrite them.
@@ -211,7 +211,7 @@ function startFromCache(c) {
   if ('baseline' in c) applyBaseline(c.baseline);
   S.savedScripts = null;
   if (c.scripts) applySavedScripts(c.scripts);
-  resetReports(); resetHistoryTabs();
+  resetReports();
   if ('weekly' in c) applyWeekly(c.weekly);
   S.screen = null;
   const user = S.user;

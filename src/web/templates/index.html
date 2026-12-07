@@ -246,26 +246,17 @@
     <section class="panel hist" id="histSection" aria-labelledby="histH">
       <div class="hist-head">
         <h2 id="histH" data-t="history.title"></h2>
-        <span id="histKindWrap"><select id="histKind" style="width:auto" data-t-aria="history.kindPick"><option value="sessions" data-t="history.tabSessions"></option><option value="weekly" data-t="history.tabWeekly"></option><option value="monthly" data-t="history.tabMonthly"></option></select></span>
         <button class="fb-btn" type="button" id="histFbBtn" aria-label="Report a problem with History" title="Report a problem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></button>
         <p class="note hist-sub" id="histSub" data-t="history.sub"></p>
         <button class="btn btn-danger-ghost btn-sm" type="button" id="delAll" data-t="history.deleteAll"></button>
       </div>
-      <button class="btn btn-ghost btn-sm hist-back" type="button" id="histBack" data-t-aria="history.backToList" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
       <div class="hist-stage">
-        <div id="histPane-sessions">
           <div class="tablewrap">
             <table class="t">
               <thead><tr><th scope="col" data-t="history.colDate"></th><th scope="col" data-t="history.colScript"></th><th scope="col"><span class="hist-dur-pc" data-t="history.colDuration"></span></th><th scope="col" data-t="history.colScore"></th><th scope="col" class="hist-del-pc"><span class="sr-only" data-t="history.colActions"></span></th></tr></thead>
               <tbody id="historyBody"></tbody>
             </table>
           </div>
-        </div>
-        <div id="histPane-reports" hidden>
-          <div id="histReportList" class="hist-rep-list"></div>
-          <div class="row"><button class="linkbtn" type="button" id="histReportMore" data-t="reportCard.more" hidden></button></div>
-        </div>
-        <div id="histDetail" class="hist-detail" hidden></div>
       </div>
     </section>
   </div>

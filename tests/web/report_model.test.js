@@ -79,3 +79,27 @@ test('an old report gets its trend from the sessions', async () => {
   const pts = trendFromSessions([{ ts: at(24, 9), sc: { overall: 70, A: 80 } }, { ts: at(24, 18), sc: { overall: 80, A: 90 } }, { ts: at(30, 9), sc: { overall: 50 } }], '2026-11-23', '2026-11-29');
   assert.deepEqual(pts.map(p => [p.day, p.overall, p.accuracy, p.sessions]), [['2026-11-24', 75, 85, 2]]);
 });
+
+
+test('report links select the Home report card', () => {
+  const fs = require('node:fs');
+  const vm = require('node:vm');
+  const source = fs.readFileSync('src/web/static/js/screens/report_card.js', 'utf8');
+  const code = source.slice(source.indexOf('export function openReportLink('), source.indexOf('/* ---- the browser', source.indexOf('export function openReportLink('))).replace('export ', '');
+  const state = {}, picker = {}, calls = [];
+  const ctx = { reports: () => state, $: () => picker, renderReportCard: () => calls.push('render'), go: (screen, opts) => calls.push([screen, opts.scrollTo]) };
+  vm.createContext(ctx); vm.runInContext(code, ctx);
+  for (const kind of ['weekly', 'monthly']) {
+    ctx.openReportLink({ kind, start: '2026-11-01' });
+    assert.equal(state.kind, kind); assert.equal(picker.value, kind);
+  }
+  assert.deepEqual(calls, ['render', ['home', 'reportCard'], 'render', ['home', 'reportCard']]);
+});
+
+test('History contains the sessions table and no report picker', () => {
+  const html = require('node:fs').readFileSync('src/web/templates/index.html', 'utf8');
+  const section = html.slice(html.indexOf('<section class="panel hist"'), html.indexOf('</section>', html.indexOf('<section class="panel hist"')));
+  assert.match(section, /id="historyBody"/);
+  assert.match(section, /id="delAll"/);
+  assert.doesNotMatch(section, /<select|histReport|histDetail|histBack/);
+});

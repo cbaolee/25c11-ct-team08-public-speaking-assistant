@@ -902,33 +902,25 @@ body:has(#screenScriptStudio.active .studio.has-draft) main { max-width: min(152
 .rc-key-l { padding: 4px 12px; border-radius: 999px; background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--accent); font: 700 14px var(--sans); }
 .rc-word { padding: 3px 10px; border-radius: 999px; background: #ffedd5; border: 1px solid #fdba74; color: #9a3412; font: 600 13px var(--sans); }
 .rc-key-v { font-weight: 600; }
-/* History: dropdown (Evaluate report / Weekly report / Monthly report), report rows, a report sliding in */
-/* History head, PC: title, then the dropdown and the flag on the right; the note and Delete all under it */
-.hist-head { display: grid; grid-template-columns: 1fr auto auto; grid-template-areas: "title kind flag" "sub del del"; align-items: center; gap: 8px 10px; }
+/* History sessions */
+/* History head, PC: title and flag on the right; the note and Delete all under it */
+.hist-head { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "title flag" "sub del"; align-items: center; gap: 8px 10px; }
 .hist-head #histH { grid-area: title; margin: 0; }
-.hist-head #histKindWrap { grid-area: kind; }
 .hist-head #histFbBtn { grid-area: flag; justify-self: end; }
 .hist-head .hist-sub { grid-area: sub; margin: 0; }
 .hist-head #delAll { grid-area: del; justify-self: end; }
-.hist-back { margin: 8px 0 0; width: 36px; height: 36px; padding: 0; border-radius: 50%; border: 1.5px solid var(--accent); color: var(--accent); }
-.hist-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .hist-stage { position: relative; overflow: hidden; margin-top: 10px; }
-.hist-rep-list { display: grid; gap: 8px; }
-.hist-detail-p { margin: 0 0 6px; font-weight: 700; }
-.hist-rep { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; }
-.hist-rep-p { flex: 1; font-weight: 600; }
-.hist-rep .num { font: 600 20px var(--serif); }
-.hist-row, .hist-rep { cursor: pointer; }
-.hist-row:hover td, .hist-rep:hover { background: var(--accent-soft); }
-.hist-row:focus-visible, .hist-rep:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hist-row { cursor: pointer; }
+.hist-row:hover td { background: var(--accent-soft); }
+.hist-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .hist-del-pc { text-align: right; }
 .hist-dur-m, .hist-del-m { display: none; }
 .report-card .wk-head { padding-right: 44px; }   /* room for the Report Flag */
 @media (max-width: 720px) { .report-card .wk-head { justify-content: flex-start; } .report-card #reportCardH { display: none; } }   /* phone: the dropdown takes the title's place */
 .btn-ict svg { display: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 720px) {
-  /* History head, phone: title and flag; the dropdown under the title, Delete all on its right */
-  .hist-head { grid-template-columns: 1fr auto; grid-template-areas: "title flag" "kind del"; }
+  /* History head, phone: title and flag; Delete all underneath */
+  .hist-head { grid-template-columns: 1fr auto; grid-template-areas: "title flag" ". del"; }
   .hist-head .hist-sub { display: none; }
   /* Evaluate report rows: length next to the date, Delete in the length's column */
   .hist-dur-m, .hist-del-m { display: inline; }

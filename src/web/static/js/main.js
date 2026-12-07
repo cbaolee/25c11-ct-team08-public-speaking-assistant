@@ -1,7 +1,7 @@
 import { stashCheckinLink } from './schedule/schedule_link.js';
 import { stashReportLink } from './report_link.js';
 import { placeOf, savePlace } from './reload_place.js';
-import { deleteAllReports, historyView, setupReports } from './screens/report_card.js';
+import { setupReports } from './screens/report_card.js';
 import './state.js';
 import './i18n.js';
 import './data.js';
@@ -303,13 +303,13 @@ export function init() {
   $('#seek').addEventListener('input', e => seekTo(+e.target.value / 10, false));
 
   // history (bottom of Home) / profile
-  // Delete all: the recordings, or the Weekly / Monthly Reports when History shows those
-  $('#delAll').onclick = () => (historyView() !== 'sessions' ? deleteAllReports(historyView()) : openConfirmDialog(T('history.delAllT'), T('history.delAllD'), T('history.delAllOk'), () => {
+  // Delete all recordings
+  $('#delAll').onclick = () => openConfirmDialog(T('history.delAllT'), T('history.delAllD'), T('history.delAllOk'), () => {
     // One DELETE per session, sent in the background (at most max_parallel_writes at once).
     const ids = S.sessions.map(x => x.id);
     Promise.all(ids.map(deleteSession)).then(results => { if (results.includes(false)) { RENDER.home(); toast(T('history.delErr'), true); } });
     RENDER.home(); toast(T('history.deletedAll')); focusHeading();
-  }));
+  });
   $('#mcfOk').onclick = () => { const cb = S.confirmCb; S.confirmCb = null; closeModal('confirmDialog'); if (cb) cb(); };
   setupProfileInline();
   $('#avChange').onclick = () => { closeAvatarMenu(); $('#avFile').click(); };

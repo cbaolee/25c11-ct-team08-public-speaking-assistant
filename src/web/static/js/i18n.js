@@ -74,10 +74,9 @@ export const TEXT = {
     title: 'Report', pick: 'Report type', kindWeekly: 'Last week', kindMonthly: 'Last month', kindOverview: 'All time',
     periodMonth: '{month} · last month', periodAll: '{from} – {to} · all your sessions',
     trendTitle: 'Trend', trendAria: '{name} by day', axisDay: 'Day', axisPick: 'Score shown in the trend', overall: 'Overall score',
-    planTitle: 'Recommended plan', practice: 'Practice now', more: 'Show older reports',
+    planTitle: 'Recommended plan', practice: 'Practice now',
     empty: { weekly: 'Your first weekly report comes on Monday, after a week with practice.', monthly: 'Your first monthly report comes when a month with practice ends.', overview: 'Your overview report comes at the end of the month, after your first practice.' },
-    pastNone: { weekly: 'No weekly reports yet.', monthly: 'No monthly reports yet.' },
-    loadErr: 'The report could not be loaded.', linkGone: 'That report is no longer available.'
+    loadErr: 'The report could not be loaded.'
   },
 
   script: {
@@ -350,13 +349,10 @@ export const TEXT = {
 
   history: {
     title: 'History', sub: 'Your saved recordings and scores. Open a row to see its full report.', deleteAll: 'Delete all',
-    kindPick: 'History to show', backToList: 'Back to the report list', tabSessions: 'Evaluate report', tabWeekly: 'Weekly report', tabMonthly: 'Monthly report',
     colDate: 'Date', colScript: 'Script', colDuration: 'Duration', colScore: 'Score', colActions: 'Actions',
     open: 'Open report', delete: 'Delete',
     delT: 'Delete this recording?', delD: 'The audio and its report will be removed. This cannot be undone.', delOk: 'Delete recording',
     delAllT: 'Delete all recordings?', delAllD: 'All audio and reports will be removed. This cannot be undone.', delAllOk: 'Delete all',
-    delRepT: 'Delete this report?', delRepD: 'The report will be removed. This cannot be undone.', deletedRep: 'Report deleted.',
-    delAllRepT: { weekly: 'Delete all weekly reports?', monthly: 'Delete all monthly reports?' }, delAllRepD: 'All these reports will be removed. This cannot be undone.', deletedAllRep: 'All reports deleted.',
     deleted: 'Recording deleted.', deletedAll: 'All recordings deleted.',
     untitled: 'Practice session', loadErr: 'Could not load your history. Reload the page to try again.',
     opening: 'Opening report…', openErr: 'Could not open this report. Please try again.', delErr: 'Could not delete. Please try again.'
