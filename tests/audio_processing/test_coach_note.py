@@ -554,6 +554,48 @@ def test_endpoint_stored_note_skips_generation(endpoint_env, result, monkeypatch
     generate.assert_not_called()
 
 
+def test_endpoint_insufficient_audio_stored_note_skips_generation(
+    endpoint_env, insufficient_result, monkeypatch
+):
+    from src.app.routes import coach as route
+
+    repos, user_id, _ = endpoint_env
+    row = _endpoint_session(repos, user_id, insufficient_result, status="insufficient_audio")
+    value = {**note(), "source": "cerebras"}
+    assert repos.sessions.set_coach_note_if_empty(user_id, row.id, value)
+    generate = Mock()
+    monkeypatch.setattr(route, "generate_coach_note", generate)
+    response = TestClient(app).post(f"/api/sessions/{row.id}/coach-note")
+    assert response.status_code == 200
+    assert response.json() == value
+    generate.assert_not_called()
+
+
+def test_endpoint_unknown_status_with_stored_note_is_unavailable(endpoint_env, result, monkeypatch):
+    from src.app.routes import coach as route
+
+    repos, user_id, _ = endpoint_env
+    row = _endpoint_session(repos, user_id, result)
+    assert repos.sessions.set_coach_note_if_empty(user_id, row.id, {**note(), "source": "cerebras"})
+    stored = repos.sessions.get_session(user_id, row.id).model_copy(update={"status": "unknown"})
+    monkeypatch.setattr(repos.sessions, "get_session", Mock(return_value=stored))
+    generate = Mock()
+    monkeypatch.setattr(route, "generate_coach_note", generate)
+    response = TestClient(app).post(f"/api/sessions/{row.id}/coach-note")
+    assert response.status_code == 409
+    assert response.json()["error_code"] == "coach_note_unavailable"
+    generate.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "field,value", [("strengths", [1]), ("focus", [None]), ("source", "other"), ("source", [])]
+)
+def test_invalid_stored_note(field, value):
+    from src.app.routes.coach import _valid_note
+
+    assert not _valid_note({**note(), "source": "cerebras", field: value})
+
+
 def test_endpoint_rule_not_stored(endpoint_env, result, monkeypatch):
     from src.app.routes import coach as route
 

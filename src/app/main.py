@@ -625,7 +625,9 @@ async def get_session(
     if row is None:
         return JSONResponse(status_code=404, content={"error": "session_not_found"})
 
-    data = row.model_dump(mode="json", exclude={"user_id", "audio_path", "series_path"})
+    data = row.model_dump(
+        mode="json", exclude={"user_id", "audio_path", "series_path", "coach_note"}
+    )
 
     if not row.is_compact and row.series_path:
         if row.series_path != series_path:   # stored under another path: fetch that one instead

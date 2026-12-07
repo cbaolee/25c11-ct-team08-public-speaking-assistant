@@ -25,9 +25,11 @@ def _valid_note(note: object) -> bool:
         isinstance(note, dict)
         and isinstance(note.get("summary"), str)
         and isinstance(note.get("strengths"), list)
+        and all(isinstance(item, str) for item in note["strengths"])
         and isinstance(note.get("focus"), list)
+        and all(isinstance(item, str) for item in note["focus"])
         and isinstance(note.get("next_step"), str)
-        and isinstance(note.get("source"), str)
+        and note.get("source") in ("cerebras", "rule")
         and len(note) == 5
     )
 

@@ -269,6 +269,7 @@ def test_session_audio_503_when_storage_fails(session_api, monkeypatch):
 def test_get_full_session_restores_series_and_returns_signed_audio_url(session_api):
     repos, _ = session_api
     row = _create_session(repos, USER_A, files=True)
+    assert repos.sessions.set_coach_note_if_empty(USER_A, row.id, {"summary": "Stored"})
 
     response = TestClient(main.app).get(f"/api/sessions/{row.id}")
 
@@ -280,6 +281,7 @@ def test_get_full_session_restores_series_and_returns_signed_audio_url(session_a
     assert "audio_path" not in body
     assert "series_path" not in body
     assert "user_id" not in body
+    assert "coach_note" not in body
 
 
 def test_retention_compacts_sessions_beyond_ten(session_api):
