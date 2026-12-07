@@ -47,7 +47,7 @@ export const TEXT = {
   home: {
     guideHint: 'Click here', guideHintHover: 'Click here to see the Guide',
     greetMorning: 'Good morning, {name}', greetAfternoon: 'Good afternoon, {name}', greetEvening: 'Good evening, {name}',
-    summaryNew: 'Pick a script, read it aloud and get your first report.',
+    summaryNew: '0 sessions this week · latest score 0',
     summaryWeek: '{n} sessions this week · latest score {score}', summaryWeekOne: '1 session this week · latest score {score}', summaryIdle: 'No practice this week yet · latest score {score}',
     ctaFirst: 'Practice', ctaFocus: 'Practice', ctaScript: 'Create a script',
     more: 'Your progress and history', moreNew: 'Your progress will appear below',

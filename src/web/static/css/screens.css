@@ -865,8 +865,11 @@ body:has(#screenScriptStudio.active .studio.has-draft) main { max-width: min(152
 #homeHero.hero-anim .hero-mic { transition: opacity .9s .35s, transform .9s .35s; }
 #homeHero.hero-anim .hero-mic-spin { transition: filter .9s .35s; }
 @media (prefers-reduced-motion: reduce) { .hero-mic-float { animation: none; } .screen.leaving .hero-mic, #homeHero.hero-anim .hero-mic { transition: none; } }
-.hero-in { max-width: 720px; }
-.home-hero h1 { font: 500 clamp(40px, 6vw, 68px)/1.08 var(--serif); letter-spacing: -.01em; margin: 0; color: #fff; }
+.hero-in { width: 100%; max-width: 720px; }
+.home-hero h1 { display: flex; flex-wrap: wrap; justify-content: center; column-gap: .28em; row-gap: .08em; text-align: center;
+  font: 500 clamp(40px, 6vw, 68px)/1.08 var(--serif); letter-spacing: -.01em; margin: 0; color: #fff; }
+.home-hero .hero-greet { flex: 0 0 auto; white-space: nowrap; }
+.home-hero .hero-name { flex: 0 1 auto; max-width: 100%; overflow-wrap: anywhere; text-align: center; }
 .hero-summary { margin: 18px auto 0; font-size: 18px; color: rgba(255, 255, 255, .78); max-width: 52ch; }
 .hero-cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 32px; }
 .hero-cta .btn:not(.btn-primary) { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .35); color: #fff; }

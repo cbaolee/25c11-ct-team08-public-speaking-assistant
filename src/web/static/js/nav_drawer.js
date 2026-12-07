@@ -26,7 +26,7 @@ function treePath() {
 }
 const PAGE_NAME = {
   report: () => $('#repH').textContent, guide: () => T('top.guide'), profile: () => $('#profH').textContent,
-  detail: () => T('part.title')
+  settings: () => T('settings.title'), detail: () => T('part.title')
 };
 /* Section headings of a page that only scrolls: [{ label, sub, go() }]; sub: one more indent, under the heading before it */
 function headingsOf(page) {
