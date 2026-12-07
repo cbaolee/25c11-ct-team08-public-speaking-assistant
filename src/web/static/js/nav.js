@@ -35,7 +35,7 @@ export function leaveScreen(el, dir) {
   a.onfinish = done; el._leaveDone = done;
 }
 /* Old screen kept still where it is (pinned like leaveScreen, no motion) until endLeaving() is called;
-   used when the new screen plays its own entrance on top of it (the Guide paper flight). */
+   used when the new screen plays its own entrance on top of it. */
 export function holdScreen(el) {
   el.style.top = (el.offsetTop - window.scrollY) + 'px'; el.style.left = el.offsetLeft + 'px'; el.style.width = el.offsetWidth + 'px';
   el.classList.add('leaving'); el.setAttribute('aria-hidden', 'true');
@@ -170,7 +170,7 @@ export function go(name, opts) {
   if (slide) { if (opts.holdPrev) holdScreen(prev); else leaveScreen(prev, dir); prev._top0 = null; }   // holdPrev: the old screen stays still until endLeaving()
   $$('.screen').forEach(s => s.classList.toggle('active', s.id === screenId(name)));
   if (name === 'home' && prev !== next) heroLightsOn();   // coming back to Home: lights come on, as when scrolling up
-  if (slide && !opts.noSlideIn) slideIn(next, dir, 120);   // noSlideIn: the caller plays its own entrance (Guide paper flight)
+  if (slide && !opts.noSlideIn) slideIn(next, dir, 120);   // noSlideIn: the caller plays its own entrance 
   const navName = name === 'report' ? (['scriptStudio', 'practice'].indexOf(S.from) >= 0 ? S.from : 'home') : name;
   $$('#nav [data-go]').forEach(b => { if (b.getAttribute('data-go') === navName) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   moveNavPill(true);

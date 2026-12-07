@@ -775,8 +775,8 @@ body:has(#screenScriptStudio.active .studio.has-draft) main { max-width: min(152
    warm rim light on the right (the stage light is up and to the right), silver clip, ivory sheets.
    Two faces: at rest we see its back ("Guide" printed on it, two sheet corners showing past the edges)
    while it drifts left and right. Hovering stops the drift and turns it round to the front, where the top
-   sheet shows the Guide; leaving turns it back and the drift goes on. A click shakes it and flies the
-   front view at the viewer into the Guide (guide.js flyToGuide). */
+   sheet shows the Guide; leaving turns it back and the drift goes on. A click opens the Guide with the
+   usual page slide. */
 .hero-stage { position: relative; }
 .hero-guide { position: absolute; left: calc(50% + clamp(120px, 21vh, 170px)); top: 3%; width: clamp(74px, 12vh, 108px); aspect-ratio: 1;   /* square box: the cover is about 4:5 (width:height) */
   padding: 0; border: 0; background: none; cursor: pointer;
@@ -823,23 +823,6 @@ body:has(#screenScriptStudio.active .studio.has-draft) main { max-width: min(152
 .hero-guide:hover .hg-s2, .hero-guide:focus-visible .hg-s2, .hero-guide.hg-open .hg-s2 { transform: translate(14%, 6%) rotate(12deg); }
 .hero-guide:focus-visible { outline: 2px solid #fff; outline-offset: 8px; border-radius: 8px; }
 @media (prefers-reduced-motion: reduce) { .hg-float { animation: none; } .hg-folder, .hg-cover, .hg-sheet { transition: none; } }
-/* Click: a little shake, then the front view flies at the viewer (guide.js flyToGuide) */
-.hero-guide.hg-shake .hg-float { animation: hgShake .42s ease-in-out; }
-@keyframes hgShake { 0%, 100% { transform: none; } 20% { transform: rotate(-6deg); } 45% { transform: rotate(5deg); } 70% { transform: rotate(-3deg); } 88% { transform: rotate(1.5deg); } }
-.hero-guide.hg-flown .hg-s1 { visibility: hidden; }
-.hero-guide.hg-flown { opacity: 1; }   /* stays lit while it flies, though the Home lights go off behind it */
-.hg-paper-flight { position: fixed; z-index: 45; pointer-events: none; border-radius: 3px; background: var(--app-bg); will-change: transform;
-  box-shadow: 0 0 0 12px #FAF7F0, 0 0 0 13px rgba(0, 0, 0, .12), 0 18px 30px rgba(0, 0, 0, .45); }
-#screenGuide.g-flying { position: relative; z-index: 46; will-change: transform; }   /* the real page flies on the paper (z 45); the Top Bar (z 50) stays above */
-/* While it flies, nothing in it moves: the app copies in the slides and the finger are left out, and the
-   only slide in view at the end (Home, first page) is a still picture of its first moment. */
-#screenGuide.g-flying .g-fit, #screenGuide.g-flying .g-finger { display: none; }
-/* guide_home_slide.jpg is taken by scripts/capture_guide_slide.mjs: retake it after changing the Guide (steps in guide.js, flyToGuide) */
-#screenGuide.g-flying #gHome .g-slide:first-child .g-stage { background: url("/static/img/guide_home_slide.jpg") 0 0 / 100% 100% no-repeat; }
-#screenGuide.g-flying #gHome .g-slide:first-child .g-stage::before { display: none; }
-#screenGuide.g-flying .g-menu { visibility: hidden; }   /* the paper carries the Guide's content only; the menu button comes in after */
-/* while it flies: no drop shadow on the growing folder (very costly at that size), kept on its own layer */
-.hero-guide.hg-flown { filter: none; will-change: transform, opacity; }
 .hero-mic-float { position: relative; width: 100%; height: 100%; animation: micEight 6s ease-in-out infinite; }
 .hero-mic-spin { position: relative; width: 100%; height: 100%; }   /* the turn itself is drawn in 3D by hero_mic.js */
 @keyframes micEight {   /* x = 12 sin t, y = 8 sin 2t */
@@ -1396,7 +1379,6 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 .hg-hint-long { width: 126px; opacity: 0; }
 .hero-guide:hover .hg-hint-short, .hero-guide:focus-visible .hg-hint-short { opacity: 0; }
 .hero-guide:hover .hg-hint-long, .hero-guide:focus-visible .hg-hint-long { opacity: 1; transition-delay: .12s; }
-.hero-guide.hg-flown .hg-hint { opacity: 0; transition: none; }
 @media (prefers-reduced-motion: reduce) { .hg-hint { transition: opacity .2s; transform: none; } .hg-hint-txt { transition: none; } }
 /* Phones: the Guide Hint sits at the right edge of the stage, beside the mic, and its bubble opens to the left */
 @media (max-width: 720px) {
@@ -1419,9 +1401,6 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 .hg-pg-title { flex: none; height: 4%; width: 42%; border-radius: 1px; background: #162650; }
 .hg-pg-sub { flex: none; height: 2%; width: 68%; border-radius: 1px; background: #9AA3B5; }
 .hg-card { flex: none; height: 24%; border-radius: 2px; background: linear-gradient(90deg, #0B1020 0 72%, #1D2846 72% 100%); }
-/* while it flies the cover opens all the way, like a book */
-.hero-guide.hg-flown .hg-cover { transform: translateX(-4%) rotateY(-172deg); transition: transform .9s cubic-bezier(.3, .6, .3, 1); }
-.hero-guide.hg-flown .hg-cover-label { opacity: 0; }
 /* the first slide frame on the top sheet is the same still picture of the Guide's first slide.
-   Retake it with scripts/capture_guide_slide.mjs after changing the Guide (steps in guide.js, flyToGuide). */
+   Retake it with scripts/capture_guide_slide.mjs after changing the Guide's first slide. */
 .hg-card.hg-card-shot { background: url("/static/img/guide_home_slide.jpg") 0 0 / 100% 100% no-repeat; }
