@@ -32,14 +32,15 @@
     margin: -20px -16px 12px; padding: 10px 16px; background: var(--app-bg); box-shadow: 0 6px 14px rgba(0, 0, 0, .18); }
   .rep-mbar .btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
   #repHeadActions:has(.btn-primary) .btn-primary { display: none; }   /* already in the bar */
-  /* Order: title, Overview, Overall score, transcript and the rest. Key numbers move to the Detail Page. */
+  /* Order on phones: Overview (AI Coach), Key numbers, Score card (with inline sliding details), Transcript & Volume */
   .rep { display: flex; flex-direction: column; gap: 16px; }
-  .rep > div, .rep-aside { display: contents; }
+  .rep-left, .rep-aside { display: contents; }
   #repOverview { order: 1; margin-bottom: 0 !important; }
-  #repScoreCard { order: 2; }
-  .rep > div > :not(#repOverview) { order: 3; }
-  #repKeyNumbers { display: none; }
-  #player, #volBox { margin-top: 0 !important; }
+  #repKeyNumbers { order: 2; }
+  #repScoreCard { order: 3; }
+  .rep-left > :not(#repOverview):not(#repKeyNumbers) { order: 4; }
+  #player { top: calc(var(--hh, 61px) + 56px); }
+  #volBox { margin-top: 0 !important; }
 
   /* Detail Page: full page under the top bar, slides in from the right */
   .dpage { position: fixed; top: var(--hh, 61px); left: 0; right: 0; bottom: 0; z-index: 45; overflow-y: auto; overscroll-behavior: contain;

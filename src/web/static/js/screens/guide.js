@@ -740,19 +740,33 @@ function flagChoiceBubbles() {
   });
 }
 if (chatFeed) { flagChoiceBubbles(); new MutationObserver(flagChoiceBubbles).observe(chatFeed, { childList: true, subtree: true }); }
-/* Report: Overview (with the Coach Bubble), Key Numbers, Score Card, and the Report State that replaces
+/* Report: Overview (with the Coach Bubble), Transcript, Volume, Score Card, and the Report State that replaces
    them when the audio could not be scored. RENDER.report draws them again for each session. */
 addFlag($('#volBox .chartbox'), 'Report');
-/* Component Detail: one flag on the window's corner, the same for every tab; it names the open tab */
-addFlag($('#componentDetail .box'), 'Report', () => {
-  const tab = $('#mpartTabs [aria-selected="true"]');
-  return 'Component Detail' + (tab ? ' › ' + tab.textContent.trim() : '');
-});
-$('#componentDetail .box').prepend($('#componentDetail .box > .fb-corner'));   // first, so it can stick to the top while the window scrolls
-[['#repOverview', 'Overview'], ['#repKeyNumbers', 'Key Numbers'], ['#repScoreCard', 'Score Card'], ['#repState', 'Report State']].forEach(([sel, name]) => {
+addFlag($('.rep-tx-panel'), 'Report', 'Transcript');
+/* Score Card (with inline sliding Component Detail): reports the open tab when in detail view */
+if ($('#componentDetail .box')) {
+  addFlag($('#componentDetail .box'), 'Report', () => {
+    const tab = $('#mpartTabs [aria-selected="true"]');
+    return 'Component Detail' + (tab ? ' › ' + tab.textContent.trim() : '');
+  });
+  $('#componentDetail .box').prepend($('#componentDetail .box > .fb-corner'));
+}
+[['#repOverview', 'Overview'], ['#repState', 'Report State']].forEach(([sel, name]) => {
   const box = $(sel);
+  if (!box) return;
   addFlag(box, 'Report', name);
   new MutationObserver(() => addFlag(box, 'Report', name)).observe(box, { childList: true });
 });
+if ($('#repScoreCard')) {
+  addFlag($('#repScoreCard'), 'Report', () => {
+    const track = $('#repDeckTrack');
+    if (track && track.classList.contains('show-detail')) {
+      const tab = $('#mpartTabs [aria-selected="true"]');
+      return 'Score Card › ' + (tab ? tab.textContent.trim() : 'Details');
+    }
+    return 'Score Card';
+  });
+}
 /* Settings Modal: the list and each detail pane have their own flag, so it slides with its pane */
 $$('#settingsList, #settingsDetail > section').forEach(pane => addFlag(pane, 'Settings'));

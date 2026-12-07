@@ -2,7 +2,7 @@ import { api, readJson } from '../api.js';
 import { T, TOPICS } from '../i18n.js';
 import { paintAvatar } from '../nav.js';
 import { openSafetyAlert, saveScriptAs } from '../screens/saved_scripts.js';
-import { openReader, runScriptAction } from '../screens/script_reader.js';
+import { closeReader, openReader, runScriptAction, setReaderUpdating, syncDraftMeta } from '../screens/script_reader.js';
 import {
   canTriggerGenerateKeyword,
   classifyRegenerateInput,
@@ -145,8 +145,23 @@ function stopAllLoadingTickers() {
   activeLoadingBubbles.forEach(ai => { if (ai._etaTimer) clearInterval(ai._etaTimer); ai._etaTimer = null; });
   activeLoadingBubbles.clear();
 }
-/* Category and Duration belong to the session once it exists, so they are locked until New chat (disabling the select disables its custom button too) */
-const lockSetup = on => { $('#composerTopic').disabled = on; $('#composerDuration').disabled = on; };
+/* Category and Duration belong to the session once it exists, so they lock until New chat
+   and collapse into 2 compact chips so the Composer stays slim and jump-free in split mode. */
+function syncLockedSetupChips(locked) {
+  const composer = $('#studioComposer'), chips = $('#composerLockedChips');
+  if (composer) composer.classList.toggle('is-locked', Boolean(locked));
+  if (chips) chips.hidden = !locked;
+  if (!locked) return;
+  const topicSel = $('#composerTopic'), durSel = $('#composerDuration');
+  const topicChip = $('#composerTopicChip'), durChip = $('#composerDurationChip');
+  if (topicChip && topicSel) topicChip.textContent = topicLabel(topicSel.value);
+  if (durChip && durSel) durChip.textContent = (durSel.value || '5') + ' ' + T('script.min');
+}
+const lockSetup = on => {
+  $('#composerTopic').disabled = on;
+  $('#composerDuration').disabled = on;
+  syncLockedSetupChips(on);
+};
 /* Chips of the files the session holds (names from files_loaded); view only, the contract has no call to remove a file */
 function setSessionFiles(list) {
   if (!Array.isArray(list)) return;
@@ -217,6 +232,7 @@ export function startNewChat(opts = {}) {
   stopAllLoadingTickers();
   if (S.chatAbort) { S.chatAbort.abort(); S.chatAbort = null; }
   Object.assign(S, NO_SESSION, { chatGenBtns: [] });
+  closeReader(false, { clear: true });
   setComposerBusy(false); lockSetup(false); renderSessionFiles();
   $('#chatFeed').innerHTML = '<p class="note chat-hint">' + esc(T('script.hint')) + '</p>';   // first line of the feed, scrolls away with the chat
   addBubble('ai', '<p></p>', !opts.restore).querySelector('p').textContent = T('script.greeting', { name: S.user ? S.user.name : FALLBACK_USER_NAME });
@@ -279,7 +295,7 @@ export function revealBubble(d) {
 export function renderChatFile() {
   const box = $('#composerFile'), had = !!$('.fchip', box) && !box._closing;   // a chip that is closing counts as gone
   if (!S.chatFile) { if (had) growFileBox(box, false); return; }
-  box.innerHTML = '<span class="fchip"><span></span><button type="button" class="btn btn-ghost btn-sm iconbtn" style="width:30px;height:30px;min-height:30px" id="chatFileX">' + IC.x + '</button></span>';
+  box.innerHTML = '<span class="fchip"><span></span><button type="button" class="btn btn-ghost btn-sm iconbtn" id="chatFileX">' + IC.x + '</button></span>';
   $('.fchip > span', box).textContent = S.chatFile.name;
   $('#chatFileX').setAttribute('aria-label', T('common.delete') + ' ' + S.chatFile.name);
   if (!had) growFileBox(box, true);
@@ -499,8 +515,11 @@ function removePendingUserMsg(ai) {
 }
 /* The file card itself opens the reader; Practice is the main action. */
 function scriptCardHtml() {
-  return '<button type="button" class="fcard fcard-open" data-a="view">' + IC.file + '<span class="fc-main"><span class="fc-name"></span><span class="note"></span></span></button>' +
-    '<div class="acts"><button class="btn btn-primary btn-sm" type="button" data-a="practice"></button><button class="btn btn-sm" type="button" data-a="save"></button><button class="btn btn-sm" type="button" data-a="copy"></button><button class="btn btn-sm" type="button" data-a="download"></button></div>';
+  return '<button type="button" class="fcard fcard-open" data-a="view">' +
+    IC.file +
+    '<span class="fc-main"><span class="fc-name"></span><span class="note"></span></span>' +
+    '<span class="fc-badge"></span>' +
+    '</button>';
 }
 function fillScriptBubble(ai, sc) {
   stopLoadingTicker(ai);
@@ -510,11 +529,12 @@ function fillScriptBubble(ai, sc) {
   /* The name shown in the Script Bubble is the Script Title now, so the Topic label sits in the note (skipped when it equals the name, e.g. old chats) */
   const topic = sc.topic ? topicLabel(sc.topic) : '';
   $('.fc-main .note', ai).textContent = (topic && topic !== sc.cardName ? topic + ' · ' : '') + sc.duration_min + ' ' + T('script.min') + ' · ' + wc + ' ' + T('script.words') + (sc.warnings.length ? ' · ' + T('script.hasNotes') : '');
-  $('[data-a=view]', ai).setAttribute('aria-label', T('script.viewAria', { title: sc.cardName }));
-  $('[data-a=practice]', ai).textContent = T('script.practice');
-  $('[data-a=save]', ai).textContent = T('saved.saveScript');
-  $('[data-a=copy]', ai).textContent = T('script.copy');
-  $('[data-a=download]', ai).textContent = T('script.download');
+  const viewBtn = $('[data-a=view]', ai);
+  viewBtn.setAttribute('aria-label', T('script.viewAria', { title: sc.cardName }));
+  const viewing = S.readerScript === sc;
+  viewBtn.classList.toggle('is-viewing', viewing);
+  const badge = $('.fc-badge', ai);
+  if (badge) badge.textContent = T(viewing ? 'reader.viewing' : 'reader.openCard');
   ai._script = sc;
 }
 export function restoreChat() {
@@ -626,6 +646,18 @@ export function restoreChat() {
     fillScriptBubble(bubble, sc);
     item.bubble = bubble;
   });
+  let latestScript = null;
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    if (history[i] && history[i].role === 'ai' && history[i].script) { latestScript = history[i].script; break; }
+  }
+  if (latestScript) {
+    if ((window.innerWidth || 1024) > 960) openReader(latestScript, { silent: true });
+    else {
+      S.readerScript = latestScript;
+      const toggle = $('#studioDraftToggle');
+      if (toggle) toggle.hidden = false;
+    }
+  }
   return true;
 }
 /* Error bubble; plain text uses textContent (may come from server), while rich coach replies use XSS-safe formatReplyMarkup.
@@ -859,6 +891,7 @@ export function generateScript(req, again, userMsg = null) {
      logout), so comparing the reference also catches logout then login of the same account. */
   const stale = () => ep !== S.chatEpoch || S.user !== owner;
   S.chatAbort = ctl; setComposerBusy(true);
+  if (again === true) setReaderUpdating(true, T('script.regenerating'));
   /* `sent` is what a session error gives back to the text box: for Regenerate the feedback the person typed (blank: nothing), else the first prompt */
   const ai = loadingBubble(again ? T('script.regenerating') : T('script.generating'), again ? (typeof req.feedback === 'string' ? req.feedback : '') : req.txt, null, STEPS_GENERATE, true);
   ai._script = { req, again: again === true, userMsg };   // kept on the bubble so Try again repeats this same mode with the same user message
@@ -874,7 +907,7 @@ export function generateScript(req, again, userMsg = null) {
   if (feedback) fd.append('user_feedback', feedback);
   if (req.msgId) fd.append('client_msg_id', req.msgId);
   /* A stale turn (New chat / other account) stays silent: no render, no busy flag. */
-  const fail = (code, msg, httpStatus, limit, extra) => { if (!stale()) { setComposerBusy(false); handleChatError(ai, code, msg, httpStatus, limit, extra); } };
+  const fail = (code, msg, httpStatus, limit, extra) => { if (!stale()) { setReaderUpdating(false); setComposerBusy(false); handleChatError(ai, code, msg, httpStatus, limit, extra); } };
   const failFrom = (j, httpStatus) => fail(errCode(j), j && j.message, httpStatus, null, j);
   let tries = 0;
   const poll = id => {
@@ -898,6 +931,7 @@ export function generateScript(req, again, userMsg = null) {
     fillScriptBubble(ai, ai._script);
     recordChatMessage({ role: 'ai', script: ai._script, bubble: ai });
     S.chatHasScript = true; S.chatStage = 'generated'; dropGenerateButton(); setComposerBusy(false); persistChatSession(); revealBubble(ai);   // setComposerBusy syncs the button: Send becomes Regenerate here. A failed run never reaches here, so it keeps the earlier stage
+    openReader(ai._script, { silent: true });   // auto-open or update the side-by-side Draft Canvas
     }).catch(() => fail('net', null));
   };
   api('/api/generate-script', { method: 'POST', body: fd, signal: ctl.signal }).then(readJson).then(({ res, ok, status: httpStatus, j }) => {
@@ -1319,7 +1353,15 @@ export function sendChat() {
 /* Save from a chat bubble or the reader menu; the chat copy remembers the saved id. `askName`: the chat bubble's
    Save script first opens the name box (Done / Cancel); the reader menu saves under the name the card shows. */
 export function saveChatScript(sc, askName) {
-  saveScriptAs(sc, askName, askName ? { okLabel: T('common.done') } : undefined).then(j => { if (j) { sc.savedId = j.id; sc.title = sc.cardName = j.title; renameChatScript(j.id, j.title); persistChat(); } });
+  saveScriptAs(sc, askName, askName ? { okLabel: T('common.done') } : undefined).then(j => {
+    if (j) {
+      sc.savedId = j.id;
+      sc.title = sc.cardName = j.title;
+      renameChatScript(j.id, j.title);
+      if (S.readerScript === sc) syncDraftMeta(sc);
+      persistChat();
+    }
+  });
 }
 /* A chat script was edited in the reader: redraw its card and keep the change in localStorage. */
 export function refreshChatScript(sc) {

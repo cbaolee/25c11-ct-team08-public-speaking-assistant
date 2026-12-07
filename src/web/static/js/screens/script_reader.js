@@ -6,13 +6,16 @@ import { patchSavedScript } from '../screens/saved_scripts.js';
 import { canJumpToChatMessage, jumpToChatMessage, refreshChatScript, saveChatScript } from '../screens/script_studio.js';
 import { formatCitationPill, formatCitationSourceLabel } from '../screens/script_studio_state.js';
 import { CONFIG, S } from '../state.js';
-import { caretToStart, closeModal, editedText, fillParagraphs, guardTitle, openModal, popIn, popOut, setEditable, showSavedTick, toast } from '../ui.js';
-import { $, $$, clearErr, showErr } from '../utils.js';
+import { caretToStart, editedText, fillParagraphs, guardTitle, popIn, popOut, setEditable, showSavedTick, toast } from '../ui.js';
+import { $, $$, clearErr, showErr, wordsOf } from '../utils.js';
 
-/* ---------- Script Reader: shows a script (from the chat or from Saved Scripts), edits it in place,
-   renders Gemini-style sentence citations with hover/tap popovers & click-to-jump to chat,
-   and offers Save / Copy / Download / Practice in a menu that slides out from the right. ----------
-   A chat script is edited only in this browser (the chat copy in localStorage); a saved script is edited in the database. */
+/* ---------- Script Draft Canvas (ChatGPT-style right split-pane on desktop, full sheet on mobile):
+   Shows a script beside the chat, edits it in place, renders Gemini-style sentence citations with
+   hover/tap popovers & side-by-side click-to-jump to chat, and exposes 1-click Save / Copy / Download / Practice.
+   A chat script is edited only in this browser (localStorage); a saved script is edited in the database. ---------- */
+
+const MOBILE_SHEET_MAX_W = 960;
+const isMobileSheet = () => (window.innerWidth || 1024) <= MOBILE_SHEET_MAX_W;
 
 let readerTrack = null;
 function clearReaderMarks() {
@@ -43,7 +46,6 @@ function scheduleCiteClose() {
 }
 function ensureCitePopover() {
   if (citePop && citePop.isConnected) return citePop;
-  const host = $('#scriptReader') || document.body;
   citePop = document.createElement('div');
   citePop.id = 'citePopover';
   citePop.className = 'cite-pop';
@@ -64,10 +66,12 @@ function ensureCitePopover() {
     if (sc && body) sc._lastReaderScrollTop = body.scrollTop;
     const src = item._citeSource;
     closeCitePopover(false);
-    closeModal('scriptReader', false);
+    /* On desktop the chat sits beside the draft canvas, so keep the draft open while flashing the source!
+       On narrow mobile screens the draft covers the chat as a sheet, so hide the sheet to reveal the source. */
+    if (isMobileSheet()) closeReader(false);
     jumpToChatMessage(src.source_msg_id, src.source_file);
   });
-  host.appendChild(citePop);
+  document.body.appendChild(citePop);
   return citePop;
 }
 function closeCitePopover(restoreFocus = false) {
@@ -184,16 +188,35 @@ function bindCiteEvents() {
     body.addEventListener('scroll', () => { if (citePop && !citePop.hidden) closeCitePopover(false); });
   }
   document.addEventListener('click', e => {
-    if (!citePop || citePop.hidden) return;
-    if (citePop.contains(e.target) || (citeAnchor && citeAnchor.contains(e.target))) return;
-    closeCitePopover(false);
+    if (citePop && !citePop.hidden && !citePop.contains(e.target) && !(citeAnchor && citeAnchor.contains(e.target))) {
+      closeCitePopover(false);
+    }
+    const menu = $('#mrMenu');
+    if (menu && menu.classList.contains('open') && !menu.contains(e.target) && !e.target.closest('#mrMoreButton')) {
+      closeMenu();
+    }
   });
-  /* Capture phase so Escape closes an open citation popover first instead of closing the whole Reader modal. */
+  /* Capture phase so Escape closes an open citation popover first, then the reader menu, then the mobile sheet. */
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && citePop && !citePop.hidden) {
+    if (e.key !== 'Escape') return;
+    if (citePop && !citePop.hidden) {
       e.preventDefault();
       e.stopImmediatePropagation();
       closeCitePopover(true);
+      return;
+    }
+    const menu = $('#mrMenu');
+    if (menu && menu.classList.contains('open')) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeMenu();
+      const btn = $('#mrMoreButton');
+      if (btn && btn.offsetParent) btn.focus();
+      return;
+    }
+    if (isMobileSheet() && isOpen() && !S.modal.length) {
+      e.preventDefault();
+      closeReader(true);
     }
   }, true);
 }
@@ -220,6 +243,57 @@ function buildCitePillButton(sources) {
     btn.appendChild(more);
   }
   return btn;
+}
+
+function markActiveChatCard(sc) {
+  const feed = $('#chatFeed');
+  if (!feed) return;
+  $$('button.fcard-open', feed).forEach(el => {
+    el.classList.remove('is-viewing');
+    const b = $('.fc-badge', el);
+    if (b) b.textContent = T('reader.openCard');
+  });
+  if (!sc || !isOpen()) return;
+  const item = (S.chatHistory || []).find(m => m && m.script === sc);
+  const btn = item && item.bubble ? $('button.fcard-open', item.bubble) : null;
+  if (btn) {
+    btn.classList.add('is-viewing');
+    const b = $('.fc-badge', btn);
+    if (b) b.textContent = T('reader.viewing');
+  }
+}
+
+export function syncDraftMeta(sc) {
+  if (!sc) return;
+  const kindEl = $('#mrKind'), metaEl = $('#mrMeta');
+  const isSaved = Boolean(sc.fromList || sc.savedId);
+  if (kindEl) {
+    kindEl.textContent = T(isSaved ? 'reader.kindSaved' : 'reader.kindDraft');
+    kindEl.className = 'pill draft-kind ' + (isSaved ? 'ok' : 'info');
+  }
+  if (metaEl) {
+    const parts = [];
+    const topicName = sc.topic && TOPICS[sc.topic] ? TOPICS[sc.topic] : '';
+    if (topicName) parts.push(topicName);
+    if (sc.duration_min) parts.push(sc.duration_min + ' ' + T('script.min'));
+    const wc = wordsOf(sc.text || '');
+    if (wc > 0) parts.push(wc + ' ' + T('script.words'));
+    metaEl.textContent = parts.join(' · ');
+  }
+  const hideSave = Boolean(sc.fromList);
+  $$('[data-ra=save]', $('#scriptReader')).forEach(btn => { btn.hidden = hideSave; });
+}
+
+export function setReaderUpdating(on, text) {
+  const bar = $('#mrUpdating');
+  if (!bar) return;
+  if (on && isOpen()) {
+    const lbl = $('#mrUpdatingText');
+    if (lbl) lbl.textContent = text || T('reader.updating');
+    bar.hidden = false;
+  } else {
+    bar.hidden = true;
+  }
 }
 
 /* Paragraphs with sentence-level Gemini citation pills (Contract D), falling back to paragraph-level badges for legacy scripts. */
@@ -290,42 +364,141 @@ function paintBody(sc) {
   np.textContent = citeNote;
   body.appendChild(np);
   $('#mrTitle').textContent = sc.cardName || sc.title;
+  syncDraftMeta(sc);
 }
 
-/* opts.edit: start in edit mode (the pencil in Saved Scripts). */
+export function isOpen() {
+  const pane = $('#scriptReader');
+  return Boolean(pane && !pane.hidden && pane.classList.contains('open'));
+}
+
+/* opts.edit: start in edit mode (the pencil in Saved Scripts).
+   opts.silent: open side-by-side without stealing keyboard focus from the chat composer. */
 export function openReader(sc, opts) {
   opts = opts || {};
+  const pane = $('#scriptReader'), ws = $('#studioWorkspace'), toggle = $('#studioDraftToggle'), resizer = $('#studioResizer');
+  if (!pane) return;
   clearReaderMarks();
   bindCiteEvents();
   S.readerScript = sc;
   draft = null;                                     // an edit left open last time is dropped
   setEditing(false, false);
   paintBody(sc);
-  $('#mrBody').scrollTop = Number.isFinite(sc._lastReaderScrollTop) ? sc._lastReaderScrollTop : 0;
-  $('[data-ra=save]', $('#mrMenu')).hidden = !!sc.fromList;   // already in the list
+  setReaderUpdating(false);
   closeMenu();
-  openModal('scriptReader', { focus: '[data-close]' });
+  pane.hidden = false;
+  pane.classList.add('open');
+  if (ws) ws.classList.add('has-draft');
+  if (resizer) resizer.hidden = false;
+  if (toggle) toggle.hidden = true;
+  $('#mrBody').scrollTop = Number.isFinite(sc._lastReaderScrollTop) ? sc._lastReaderScrollTop : 0;
+  markActiveChatCard(sc);
   if (opts.edit) startEdit();
+  else if (!opts.silent && isMobileSheet()) {
+    const closeBtn = $('#mrClose');
+    if (closeBtn) closeBtn.focus();
+  }
 }
-function isOpen() {
-  return S.modal.indexOf('scriptReader') >= 0;
+
+export function closeReader(restoreFocus = false, opts = {}) {
+  const pane = $('#scriptReader'), ws = $('#studioWorkspace'), toggle = $('#studioDraftToggle'), resizer = $('#studioResizer');
+  const body = $('#mrBody');
+  if (S.readerScript && body && isOpen()) S.readerScript._lastReaderScrollTop = body.scrollTop;
+  if (pane) {
+    pane.classList.remove('open');
+    pane.hidden = true;
+  }
+  if (ws) ws.classList.remove('has-draft');
+  if (resizer) resizer.hidden = true;
+  setReaderUpdating(false);
+  onReaderClosed();
+  closeMenu();
+  if (opts.clear) {
+    S.readerScript = null;
+    if (toggle) toggle.hidden = true;
+  } else if (toggle) {
+    toggle.hidden = !S.readerScript;
+  }
+  markActiveChatCard(null);
+  if (restoreFocus && toggle && !toggle.hidden) toggle.focus();
 }
+
+export function setupStudioResizer() {
+  const resizer = $('#studioResizer'), ws = $('#studioWorkspace');
+  if (!resizer || !ws || resizer._bound) return;
+  resizer._bound = true;
+  const MIN_PCT = 30, MAX_PCT = 52, DEFAULT_PCT = 38;
+  let currentPct = DEFAULT_PCT;
+  const applyPct = pct => {
+    currentPct = Math.round(Math.max(MIN_PCT, Math.min(MAX_PCT, pct)) * 10) / 10;
+    ws.style.setProperty('--studio-chat-w', currentPct + '%');
+  };
+  resizer.addEventListener('dblclick', () => applyPct(DEFAULT_PCT));
+  resizer.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft') { e.preventDefault(); applyPct(currentPct - 2); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); applyPct(currentPct + 2); }
+    else if (e.key === 'Home') { e.preventDefault(); applyPct(DEFAULT_PCT); }
+  });
+  resizer.addEventListener('pointerdown', e => {
+    if (isMobileSheet()) return;
+    e.preventDefault();
+    resizer.setPointerCapture(e.pointerId);
+    ws.classList.add('is-resizing');
+    const onMove = ev => {
+      const rect = ws.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const rawPct = ((ev.clientX - rect.left) / rect.width) * 100;
+      applyPct(rawPct);
+    };
+    const onUp = () => {
+      ws.classList.remove('is-resizing');
+      resizer.removeEventListener('pointermove', onMove);
+      resizer.removeEventListener('pointerup', onUp);
+      resizer.removeEventListener('pointercancel', onUp);
+    };
+    resizer.addEventListener('pointermove', onMove);
+    resizer.addEventListener('pointerup', onUp);
+    resizer.addEventListener('pointercancel', onUp);
+  });
+}
+
+export function reopenLastDraft() {
+  if (S.readerScript) {
+    openReader(S.readerScript);
+    return;
+  }
+  const list = S.chatHistory || [];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    if (list[i] && list[i].role === 'ai' && list[i].script) {
+      openReader(list[i].script);
+      return;
+    }
+  }
+}
+
 /* A saved script changed elsewhere (or here): show the new version if the reader has it open. */
 export function refreshReader(row) {
   const sc = S.readerScript;
-  if (!sc || sc.savedId !== row.id || !isOpen()) return;
+  if (!sc || sc.savedId !== row.id) return;
   sc.title = sc.cardName = row.title;
   if (row.body !== sc.text) { sc.text = row.body; sc.citations = []; }
-  if (!draft) paintBody(sc);
+  if (isOpen() && !draft) paintBody(sc);
 }
 export function closeReaderIfShowing(savedId) {
-  if (S.readerScript && S.readerScript.savedId === savedId && isOpen()) closeModal('scriptReader');
+  if (S.readerScript && S.readerScript.savedId === savedId) closeReader(false, { clear: true });
 }
 
 /* ---- edit in place: the title and the text stay exactly where and how they look; only a caret appears ---- */
-function swapLabel(btn, label) {                     // Edit <-> Cancel: the button fades its new word in
-  btn.textContent = label;
-  popIn(btn, { y: 4, duration: 220 });
+function paintEditButton(on) {
+  const edit = $('#mrEdit'), surface = $('.draft-surface', $('#scriptReader'));
+  if (surface) surface.classList.toggle('is-editing', on);
+  if (!edit) return;
+  edit.classList.toggle('is-cancel', on);
+  const label = T(on ? 'common.cancel' : 'saved.edit');
+  edit.setAttribute('aria-label', label);
+  edit.title = label;
+  const lbl = $('.lbl-edit', edit);
+  if (lbl) lbl.textContent = label;
 }
 /* `after` runs once Edit is back (leaving edit mode): the saved tick appears then, not before. */
 function setEditing(on, animate, after) {
@@ -333,21 +506,26 @@ function setEditing(on, animate, after) {
   setEditable(title, on); setEditable(body, on);
   body.classList.toggle('reader-editing', on);
   clearErr($('#mrError'));
-  if (!animate) { save.hidden = !on; edit.hidden = false; edit.textContent = T(on ? 'common.cancel' : 'saved.edit'); if (after) after(); return; }
-  popIn(body, { y: 6, duration: 300 });
-  if (on) {
-    swapLabel(edit, T('common.cancel'));
-    save.hidden = false; popIn(save, { y: 4, duration: 220 });
+  if (!animate) {
+    save.hidden = !on;
+    edit.hidden = false;
+    paintEditButton(on);
+    if (after) after();
     return;
   }
-  let left = 2;                                       // Save and Cancel both fade out, then Edit comes back
-  const back = () => {
-    if (--left) return;
-    edit.textContent = T('saved.edit'); edit.hidden = false;
-    popIn(edit, { y: 4, duration: 220 });
+  popIn(body, { y: 6, duration: 260 });
+  if (on) {
+    paintEditButton(true);
+    save.hidden = false;
+    popIn(save, { y: 4, duration: 200 });
+    return;
+  }
+  popOut(save, () => {
+    paintEditButton(false);
+    edit.hidden = false;
+    popIn(edit, { y: 4, duration: 200 });
     if (after) after();
-  };
-  popOut(save, back); popOut(edit, back);
+  });
 }
 export function startEdit() {
   const sc = S.readerScript; if (!sc) return;
@@ -397,11 +575,10 @@ export function setupReaderTitle() {
     readerTrack.items = window.ScriptCheck.trackEdit(readerTrack.lastText, model.text, readerTrack.items).items;
     readerTrack.lastText = model.text; paintFlatMarks($('#mrBody'), 'scr-', readerTrack.items);
   });
-  new MutationObserver(() => { if (!isOpen()) clearReaderMarks(); }).observe($('#scriptReader'), { attributes: true, attributeFilter: ['class'] });
   guardTitle($('#mrTitle'), () => CONFIG.SCRIPT_TITLE_MAX_CHARS, () => caretToStart($('#mrBody')));
 }
 
-/* ---- the menu: Save script / Copy text / Download / Practise. With unsaved edits it uses the last saved version. ---- */
+/* ---- actions: Save script / Copy text / Download / Practise (shared by footer bar and compact menu). ---- */
 export function onMenuClick(e) {
   const b = e.target.closest('[data-ra]'); if (!b || !S.readerScript) return;
   const action = b.getAttribute('data-ra'), sc = S.readerScript;
@@ -417,21 +594,21 @@ export function toggleMenu() {
   if (open) { const first = $$('[data-ra]:not([hidden])', menu)[0]; if (first) first.focus(matchMedia('(max-width: 720px)').matches ? { preventScroll: true } : undefined); }
 }
 export function closeMenu() {
-  $('#mrMenu').classList.remove('open');
-  $('#mrMoreButton').setAttribute('aria-expanded', 'false');
+  const menu = $('#mrMenu');
+  if (menu) menu.classList.remove('open');
+  const btn = $('#mrMoreButton');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
 }
 
-/* The script actions, shared by the reader menu and the chat bubble buttons. */
+/* The script actions, shared by the draft pane footer/menu and the chat bubble buttons. */
 export function runScriptAction(sc, action) {
   if (action === 'practice') {
     if (practiceLocked()) return;   // an evaluation runs in the background: leave the Practice text alone
-    /* Practice does not save: the text goes to Practice as it is, and only a finished evaluation keeps it
-       (sessions.script_snapshot). A script the user saved before still links its session by id. */
     const lbl = sc.cardName || sc.title || TOPICS[sc.topic] || sc.topic;
     S.texts.mine = { id: sc.savedId || null, title: lbl, short: lbl, text: sc.text, topic: sc.topic, duration_min: sc.duration_min || null };
-    // ADR-018: scripts sent from Script Studio pass the same check as My script; unsaved ones are sent as source "generated"
     S.pickerTab = 'mine'; S.choosing = true;
-    if (isOpen()) closeModal('scriptReader', false);
+    closeCitePopover(false);
+    if (isMobileSheet() && isOpen()) closeReader(false);
     go('practice');
     practiceAfterCheck();
   } else if (action === 'save') {
@@ -444,8 +621,9 @@ export function runScriptAction(sc, action) {
     a.href = url; a.download = T('script.downloadName'); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 500);
   }
 }
-/* Closing the window drops an unsaved edit. */
+/* Closing the draft pane drops an unsaved edit and clears any highlight marks. */
 export function onReaderClosed() {
   closeCitePopover(false);
+  clearReaderMarks();
   draft = null;
 }
