@@ -218,7 +218,7 @@ export function renderPractice() {
     const host = $('#practiceReportHost'); mountReport(host);
     if (host.dataset.sid !== String(S.currentSession.id)) {
       renderReportBody(S.currentSession, { inPractice: true }); host.dataset.sid = String(S.currentSession.id);
-      $('#practiceReportMeta').textContent = T('report.meta', { title: S.currentSession.title, accent: S.currentSession.accent ? T('report.accentPart', { accent: S.currentSession.accent }) : '' });
+      $('#practiceReportMeta').textContent = S.currentSession.title || '';
       $('#practiceReportH').focus({ preventScroll: true });
     }
   }
