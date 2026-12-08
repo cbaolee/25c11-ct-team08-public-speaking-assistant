@@ -8,11 +8,10 @@ questions:
   - What is the overview report?
   - What should I practise this week?
   - Why does my report say based on my last sessions?
-  - Where are my past weekly reports?
   - Where are my charts?
   - How do I read the trend chart?
-actions: [open_weekly_report, open_history, open_practice]
-screens: [Home, Report Card, History, Tooltip]
+actions: [open_weekly_report, open_practice]
+screens: [Home, Report Card, Tooltip]
 context: [weekly_report]
 ---
 
@@ -24,4 +23,6 @@ The {{t:reportCard.title}} card on Home, next to {{t:home.latestTitle}}, shows o
 
 Each report shows your average score and the change since the last report of the same kind, a {{t:reportCard.trendTitle}} chart of your overall score by day, your scores by part (A = Accuracy, F = Fluency and pacing, C = Clarity and intonation, M = Meaning match), what went well, what needs work, up to three things to practise next as short keys (for example the words you missed, or your pace and its target), and a recommended plan. On a computer, the buttons under the trend chart switch it to one part.
 
-Older weekly and monthly reports are in {{t:history.title}}: pick {{t:history.tabWeekly}} or {{t:history.tabMonthly}} in its dropdown.
+The report card at the top of Home shows the latest weekly, monthly, or all-time report.
+
+Weekly and monthly reports cannot be deleted individually.

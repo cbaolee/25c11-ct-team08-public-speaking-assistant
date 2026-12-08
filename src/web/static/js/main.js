@@ -40,7 +40,7 @@ import { openSettings, setupSettings } from './modals/settings_modal.js';
 import { go, moveNavPill, moveSegPills, paintAvatar, renderAccount, showView, syncHeader, syncScrollThumb } from './nav.js';
 import { deleteSession, openReport } from './screens/history.js';
 import { kickFollow, setStageAuth, syncHero, syncStage } from './screens/landing.js';
-import { cancelEval, dropRecording, togglePause, onSheetClick, toggleMineEdit, goStep, loadFollowWpm, onAudioFile, onFollowWpm, paintFollowWpm, pickSample, renderPractice, runEval, saveMineEdit, saveOwn, setupMineTitle, toggleMineList, selectPickerTab, toggleEvalDock, toggleRecording, updateOwnCount, useScript, userCancelEval } from './screens/practice.js';
+import { minimizeEval, cancelEval, discardPracticeReport, dropRecording, practiceAgain, recordAgainUnscored, togglePause, onSheetClick, toggleMineEdit, goStep, loadFollowWpm, onAudioFile, onFollowWpm, paintFollowWpm, pickSample, renderPractice, runEval, saveMineEdit, saveOwn, setupMineTitle, toggleMineList, selectPickerTab, toggleEvalDock, toggleRecording, updateOwnCount, useScript, userCancelEval } from './screens/practice.js';
 import { closeStudioSavedMenu, confirmScriptName, onSavedListClick, paintNameCount, toggleStudioSavedMenu } from './screens/saved_scripts.js';
 import { closeReader, onMenuClick, reopenLastDraft, saveEdit, setupReaderTitle, setupStudioResizer, toggleEdit, toggleMenu } from './screens/script_reader.js';
 import { closeAvatarMenu, discardBaseline, listenBaseline, onBaselineAudioError, openBaselineRecorder, pauseBaseline, setupBaselinePlayer, setupProfileInline, toggleBaseline } from './screens/profile.js';
@@ -67,7 +67,7 @@ export function loadConfig() {
     const job = c.evaluate_job || {};
     CONFIG.EVAL_JOB = { pollMs: job.poll_interval_ms ?? CONFIG.EVAL_JOB.pollMs, maxWaitS: job.max_wait_s ?? CONFIG.EVAL_JOB.maxWaitS, weights: job.stage_weights ?? CONFIG.EVAL_JOB.weights, tauS: job.stt_estimate_tau_s ?? CONFIG.EVAL_JOB.tauS, closeDelayMs: job.done_close_delay_ms ?? CONFIG.EVAL_JOB.closeDelayMs, announcePct: job.announce_step_pct ?? CONFIG.EVAL_JOB.announcePct };
     CONFIG.RETENTION = { insufficientDays: (c.retention || {}).insufficient_days ?? CONFIG.RETENTION.insufficientDays };
-    CONFIG.COACH = { maxFocus: (c.coach || {}).max_focus_items ?? CONFIG.COACH.maxFocus };
+    CONFIG.COACH = { maxFocus: (c.coach || {}).max_focus_items ?? CONFIG.COACH.maxFocus, reportWaitS: c.coach?.report_wait_s ?? 8 };
     const fb = c.feedback || {};
     CONFIG.FEEDBACK = { minChars: fb.message_min_chars ?? CONFIG.FEEDBACK.minChars, maxChars: fb.message_max_chars ?? CONFIG.FEEDBACK.maxChars, sendsPerHour: fb.sends_per_hour ?? CONFIG.FEEDBACK.sendsPerHour, cooldownS: fb.send_cooldown_s ?? CONFIG.FEEDBACK.cooldownS, timeoutMs: fb.send_timeout_ms ?? CONFIG.FEEDBACK.timeoutMs };
     const hp = c.help || {};
@@ -104,7 +104,7 @@ export function loadConfig() {
     CONFIG.COMPOSER_MAX_WORDS = c.composer_max_words ?? CONFIG.COMPOSER_MAX_WORDS;
     CONFIG.COMPOSER_MAX_LINES = c.composer_max_lines ?? CONFIG.COMPOSER_MAX_LINES;
     CONFIG.SCRIPT_POLL_INTERVAL_MS = c.script_poll_interval_ms ?? CONFIG.SCRIPT_POLL_INTERVAL_MS;
-    CONFIG.EVALUATE_BACKGROUND_AFTER_MS = c.evaluate_background_after_ms ?? CONFIG.EVALUATE_BACKGROUND_AFTER_MS;
+    CONFIG.EVAL_DONE_NOTICE_MS = c.eval_done_notice_ms ?? 6000;
     CONFIG.MAX_SAVED_SCRIPTS = c.max_saved_scripts ?? CONFIG.MAX_SAVED_SCRIPTS;
     CONFIG.SCRIPT_TITLE_MAX_CHARS = c.script_title_max_chars ?? CONFIG.SCRIPT_TITLE_MAX_CHARS;
     CONFIG.MAX_PDF_SIZE_BYTES = c.max_pdf_size_bytes ?? CONFIG.MAX_PDF_SIZE_BYTES;
@@ -151,9 +151,10 @@ export function init() {
   $('#composerTopic').innerHTML = Object.keys(TOPICS).map(k => '<option value="' + k + '">' + esc(TOPICS[k]) + '</option>').join('');
 
   // generic delegated clicks
-  document.addEventListener('click', e => {
+  document.addEventListener('click', async e => {
     const g = e.target.closest('[data-go]');
     if (g) {
+      if (g.closest('#repHeadActions') && g.getAttribute('data-go') === 'practice') practiceAgain(S.currentSession).catch(console.error);
       closeUserMenu(); go(g.getAttribute('data-go'), { scrollTo: g.getAttribute('data-scroll') });   // data-scroll: open the screen at that element
       return;
     }
@@ -178,7 +179,7 @@ export function init() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       const top = S.modal[S.modal.length - 1];
-      if (top) { e.preventDefault(); if (top === 'evaluatingOverlay') userCancelEval(); else if (!$('#' + top)._lock) closeModal(top); return; }
+      if (top) { e.preventDefault(); if (top === 'evaluatingOverlay') minimizeEval(); else if (!$('#' + top)._lock) closeModal(top); return; }
       if (!$('#userMenu').hidden) { closeUserMenu(true); return; }
     }
     if (e.key === 'Tab' && S.modal.length) {
@@ -280,21 +281,24 @@ export function init() {
   $('#sheet').addEventListener('click', onSheetClick);
   $('#ownText').addEventListener('input', () => { updateOwnCount(); clearErr($('#ownErr')); $('#ownText').removeAttribute('aria-invalid'); renderPractice(); });
   $('#ownSave').onclick = saveOwn;
-  $('#voiceRecordTab').onclick = () => { if (S.rec) return; S.voiceTab = 'rec'; renderPractice(); };
-  $('#voiceUploadTab').onclick = () => { if (S.rec) return; S.voiceTab = 'up'; renderPractice(); };
+  $('#voiceRecordTab').onclick = () => { if (S.rec || S.evaluation) return; S.voiceTab = 'rec'; renderPractice(); };
+  $('#voiceUploadTab').onclick = () => { if (S.rec || S.evaluation) return; S.voiceTab = 'up'; renderPractice(); };
   $('#recBtn').onclick = toggleRecording;
-  $$('#steps [data-step]').forEach(b => { b.onclick = () => goStep(+b.getAttribute('data-step')); });
-  $('#recClear').onclick = () => openConfirmDialog(T('practice.discardT'), T('practice.discardD'), T('practice.discardOk'), () => { S.audio = null; dropRecording('evaluate'); renderPractice(); $('#recBtn').focus(); });
+  $('#practiceReportAgain').onclick = () => practiceAgain().catch(console.error);
+  $('#unscoredAgain').onclick = recordAgainUnscored;
+  $('#returnPrepare').onclick = () => goStep(1);
+  $('#recClear').onclick = () => { if (S.evaluation) return; openConfirmDialog(T('practice.discardT'), T('practice.discardD'), T('practice.discardOk'), () => { S.audio = null; dropRecording('evaluate'); renderPractice(); $('#recBtn').focus(); }); };
   $('#dropBtn').onclick = () => $('#fileIn').click();
   $('#fileIn').onchange = onAudioFile;
   $('#evalBtn').onclick = runEval;
   $('#ovCancel').onclick = userCancelEval;
+  $('#ovMinimize').onclick = minimizeEval;
   $('#evDockHead').onclick = toggleEvalDock;
   $('#evDockCancel').onclick = userCancelEval;
   window.addEventListener('pagehide', () => { if (S.evaluation) cancelEval(); });
   // Reload Place: keep the screen, the open report and the scroll position for a reload of this tab
   window.addEventListener('pagehide', () => { try { savePlace(window.sessionStorage, placeOf(S, window.scrollY, Date.now())); } catch (_) {} });
-  new MutationObserver(() => { if (S.evaluation && !S.evaluation.background && S.screen !== 'practice') cancelEval(); }).observe($('#screenPractice'), { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(() => { if (S.evaluation && !S.evaluation.background && S.screen !== 'practice') minimizeEval(); }).observe($('#screenPractice'), { attributes: true, attributeFilter: ['class'] });
   $('#meRetry').onclick = () => { closeModal('errorDialog', false); runEval(); };
 
   // report

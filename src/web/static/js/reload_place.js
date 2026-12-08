@@ -9,9 +9,11 @@ export const PLACE_SCREENS = ['home', 'scriptStudio', 'practice', 'schedule', 'g
 /* What to keep for this state, or null when there is nothing worth coming back to */
 export function placeOf(state, scrollY, now) {
   if (!state.user || state.view !== 'app' || !PLACE_SCREENS.includes(state.screen)) return null;
-  const session = state.screen === 'report' && state.currentSession ? state.currentSession.id : null;
+  const practiceSession = state.screen === 'practice' && state.practiceReport?.session?.remote && state.practiceReport.session.id ? state.practiceReport.session : null;
+  const screen = practiceSession ? 'report' : state.screen;
+  const session = practiceSession ? practiceSession.id : state.screen === 'report' && state.currentSession ? state.currentSession.id : null;
   if (state.screen === 'report' && !session) return null;
-  return { user: state.user.id, screen: state.screen, from: state.from || null, session, scroll: Math.max(0, Math.round(scrollY || 0)), at: now };
+  return { user: state.user.id, screen, from: practiceSession ? 'practice' : state.from || null, session, scroll: Math.max(0, Math.round(scrollY || 0)), at: now };
 }
 export function savePlace(storage, place) {
   try { if (place) storage.setItem(KEY, JSON.stringify(place)); else storage.removeItem(KEY); } catch (_) { /* storage blocked */ }

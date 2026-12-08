@@ -64,7 +64,7 @@
   #screenReport > .head h1 { min-height: 40px; display: flex; align-items: center; }
   #repMeta { clear: both; margin-top: 8px; max-width: none; width: 100%; }
   #repHeadActions { margin-top: 10px; }
-  #screenReport .rep-actions, #repHeadActions .btn[data-scroll] { display: none; }
+  #screenReport .rep-actions, #screenPractice.is-report .rep-actions, #repHeadActions .btn[data-scroll] { display: none; }
   /* Order on phones: Overview (AI Coach), Key numbers, Score card (with inline sliding details), Transcript & Volume */
   .rep { display: flex; flex-direction: column; gap: 16px; }
   .rep-left, .rep-aside { display: contents; }

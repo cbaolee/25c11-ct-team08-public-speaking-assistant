@@ -205,6 +205,13 @@ def rule_based_note(payload) -> dict:
 
 
 def rule_based_insufficient_note(payload) -> dict:
+    if payload.get("reason") == "off_script":
+        return {
+            "summary": "The recording did not match enough of the script to be checked.",
+            "strengths": [],
+            "focus": ["Follow the script as you speak."],
+            "next_step": "Record again and read the script aloud.",
+        }
     if payload.get("reason") == "low_voiced_ratio":
         return {
             "summary": "Most of this recording was silence, so it could not be checked.",

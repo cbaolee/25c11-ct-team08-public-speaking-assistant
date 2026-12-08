@@ -1,4 +1,4 @@
-# Public Speaking Assistant
+# Voxora - Speaking Assistant
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
@@ -50,7 +50,7 @@ An AI coach for English learners: turn your own material into a presentation scr
 | --- | --- |
 | Backend | Python 3.12, FastAPI, Uvicorn |
 | Script generation | Groq (LLM), PyMuPDF4LLM, sentence-transformers (`all-MiniLM-L6-v2`) |
-| Content safety | Rule-based blocklist, OpenAI Moderation, optional Llama Guard 3 via Ollama |
+| Content safety | Rule-based blocklist, optional Llama Guard 3 via Ollama |
 | Speech | Deepgram, Gladia (fallback), FFmpeg, Silero VAD, Parselmouth, jiwer, CMUdict |
 | Coach note | Cerebras (LLM), rule-based fallback |
 | Help Assistant | Groq (LLM), sentence-transformers search over `docs/help_kb` |

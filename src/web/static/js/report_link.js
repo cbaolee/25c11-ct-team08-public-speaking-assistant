@@ -2,7 +2,7 @@
    Monthly Report Email ----------
    Same flow as the Check-in Deep Link (schedule_link.js): the page load moves the value to
    sessionStorage and removes it from the address, so it survives Log in; after Log in (and the
-   Baseline Gate) auth_panel.js opens that report in History (report_card.js openReportLink). */
+   Baseline Gate) auth_panel.js opens the corresponding report card on Home (report_card.js openReportLink). */
 const KEY = 'psa.report.deeplink';
 const KINDS = ['weekly', 'monthly'];
 function realDate(value) {

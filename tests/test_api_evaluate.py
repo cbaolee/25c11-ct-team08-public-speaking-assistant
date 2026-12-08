@@ -106,7 +106,7 @@ def _post(
     def fake(audio_path, script, baseline, *, vad_params, on_stage=None, should_cancel=None):
         if captured is not None:
             captured["baseline"] = baseline
-        return _minimal_result()
+        return _ok_result()
 
     monkeypatch.setattr(main, "evaluate_session", fake)
     if save_handler is not None:
@@ -221,7 +221,7 @@ def test_evaluate_save_failure_keeps_result_and_logs_without_script(monkeypatch,
     monkeypatch.setattr(
         main,
         "evaluate_session",
-        lambda audio_path, script, baseline, *, vad_params, **callbacks: _minimal_result(),
+        lambda audio_path, script, baseline, *, vad_params, **callbacks: _ok_result(),
     )
     monkeypatch.setattr(main, "_save_result_to_history", fail_save)
 
@@ -233,7 +233,7 @@ def test_evaluate_save_failure_keeps_result_and_logs_without_script(monkeypatch,
     )
 
     assert response.status_code == 200
-    assert response.json()["status"] == "insufficient_audio"
+    assert response.json()["status"] == "ok"
     assert response.json()["saved"] is False
     assert response.json()["session_id"] is None
     assert "Failed to save evaluation result to session history" in caplog.text
@@ -318,7 +318,7 @@ def _post_with(monkeypatch, data: dict, saved: dict):
         return str(uuid4())
 
     def fake(audio_path, script, baseline, *, vad_params, on_stage=None, should_cancel=None):
-        return _minimal_result()
+        return _ok_result()
 
     monkeypatch.setattr(main, "evaluate_session", fake)
     monkeypatch.setattr(main, "_save_result_to_history", fake_save)
@@ -422,3 +422,17 @@ def test_save_result_stores_script_topic_and_accent_on_row(monkeypatch, repos):
     )
     row = repos.sessions.get_session(USER_A, UUID(session_id))
     assert (row.script_id, row.topic, row.accent) == (script.id, "Keystone species", "British")
+
+
+def test_insufficient_job_does_not_store(monkeypatch, repos):
+    monkeypatch.setattr(main, "evaluate_session", lambda *a, **k: _minimal_result())
+    monkeypatch.setattr(
+        repos.sessions, "create_session", lambda *a, **k: pytest.fail("row created")
+    )
+    monkeypatch.setattr(repos.files, "upload_file", lambda *a, **k: pytest.fail("storage uploaded"))
+    response = post_and_wait(
+        TestClient(main.app), "/api/evaluate",
+        files={"audio": ("a.wav", b"x", "audio/wav")}, data={"script": "Hello."},
+    )
+    assert response.json()["saved"] is False
+    assert response.json()["session_id"] is None

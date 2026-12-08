@@ -93,7 +93,7 @@ def test_values_show_the_period_and_the_change():
 def test_email_has_the_report_link_and_escapes_text(smtp):
     mailer.send_weekly_report("user@example.com", REPORT, "Vi")
     (message,) = smtp.sent
-    assert message["Subject"] == "PS Assistant - Your last week report"
+    assert message["Subject"] == "Voxora Speaking Assistant - Your last week report"
     text = message.get_body(("plain",)).get_content()
     page = message.get_body(("html",)).get_content()
     assert "Open report: https://example.org/?weekly=2026-11-23" in text

@@ -202,15 +202,11 @@ def test_storage_errors(repos, monkeypatch):
     assert _run(TestClient(app)).status_code == 503
 
 
-def test_delete_hides_monthly_and_weekly_reports(repos):
-    _profile(repos)
-    _session(repos, datetime(2026, 11, 5, 12, 0, tzinfo=UTC))
-    client = TestClient(app)
-    _run(client)
-    assert client.delete("/api/monthly-reports/2026-11-01").json() == {"deleted": 1}
-    assert client.get("/api/monthly-reports/latest").json() == {"report": None}
-    assert client.delete("/api/monthly-reports/2026-11-01").status_code == 404
-    # the hidden month is not built again
-    assert _run(client).json()["created"] == 0
-    assert client.delete("/api/monthly-reports").json() == {"deleted": 0}
-    assert client.delete("/api/weekly-reports").json() == {"deleted": 0}
+@pytest.mark.parametrize("path", [
+    "/api/weekly-reports",
+    "/api/weekly-reports/2026-11-02",
+    "/api/monthly-reports",
+    "/api/monthly-reports/2026-11-01",
+])
+def test_report_delete_is_not_allowed(path):
+    assert TestClient(app).delete(path).status_code == 405

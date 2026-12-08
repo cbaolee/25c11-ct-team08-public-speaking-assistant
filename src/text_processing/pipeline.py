@@ -397,7 +397,7 @@ class ScriptGenerationPipeline:
             self.moderator.assert_safe("\n".join(parts), user_id=request.user_id)
         except ScriptGenerationError as exc:
             if exc.error_code == "content_rejected":
-                from src.text_processing.script_validation import finding_dict, layer1_findings
+                from src.text_processing.script_findings import finding_dict, layer1_findings
 
                 feedback = request.user_feedback or ""
                 source = "feedback" if feedback.strip() else "prompt"

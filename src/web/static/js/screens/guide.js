@@ -127,7 +127,7 @@ const FEATURES = [
     { title: 'Your reports', text: 'Weekly, monthly and overall: your trend, scores by part, what went well, what to practise next and a plan you can add to Schedule.',
       build: r => r.append(screen('screenHome', wrap('home-data', wrap('home-progress', SNAP.latest, weeklySample())))),
       steps: [{ at: '.bigscore', wait: 1100 }, { at: '.wk-score', wait: 1300 }, { at: '.rc-keys li', wait: 1300 }, { at: '.wk-add', tap: true, wait: 1500 }] },
-    { title: 'History', text: 'Every session is kept. Open its report again, or delete it. The tabs show your past weekly and monthly reports.',
+    { title: 'History', text: T('guide.historyDescription'),
       build: r => { const h = SNAP.hist.cloneNode(true); $$('#historyBody tr', h).slice(4).forEach(x => x.remove()); r.append(screen('screenHome', wrap('home-data', h))); },
       reset: r => { const tr = pick(r, '#historyBody tr'); if (tr) tr.classList.remove('g-gone'); },
       steps: [{ at: '#historyBody tr', tap: true, wait: 1100 }, { at: '#historyBody tr [data-del]', tap: true, run: r => pick(r, '#historyBody tr').classList.add('g-gone'), wait: 1800 }] },

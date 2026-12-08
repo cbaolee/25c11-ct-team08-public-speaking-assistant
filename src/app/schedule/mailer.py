@@ -35,7 +35,7 @@ _CATEGORIES = {
 
 
 # Every email of the app starts its subject with this (the Auth emails too, set in Supabase)
-SUBJECT_PREFIX = "PS Assistant - "
+SUBJECT_PREFIX = "Voxora Speaking Assistant - "
 
 
 def app_url() -> str:

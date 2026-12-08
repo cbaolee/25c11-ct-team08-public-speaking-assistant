@@ -4,7 +4,7 @@ export const CONFIG = {
   EVAL_JOB: { pollMs: 700, maxWaitS: 360, weights: { upload: 5, decode: 10, vad: 10, stt: 35, align: 10, fluency: 5, pitch: 10, semantic: 10, save: 5 }, tauS: 20, closeDelayMs: 400, announcePct: 25 }, // fallback mirrors app_constants.toml [evaluate_job]
   PART_GOOD_MIN: 85,                   // a part score from here counts as good (Overview, key numbers, coach note)
   RETENTION: { insufficientDays: 7 }, // fallback mirrors app_constants.toml [retention] insufficient_days and SQL pg_cron
-  COACH: { maxFocus: 3 },             // fallback mirrors app_constants.toml [coach] max_focus_items
+  COACH: { maxFocus: 3, reportWaitS: 8 },             // fallback mirrors app_constants.toml [coach] max_focus_items
   HELP: { perDay: 30, perMinute: 5, maxChars: 500, historyTurns: 6, historyMaxChars: 800 }, // fallback mirrors app_constants.toml [help]
   WEEKLY: { minLastWeek: 3, maxRecent: 7, maxPracticeNext: 3, planMax: 5, keepWeeks: 12, pageSize: 6 }, // fallback mirrors app_constants.toml [weekly_report]
   MONTHLY: { keepMonths: 12, pageSize: 6 }, // fallback mirrors app_constants.toml [monthly_report]
@@ -36,9 +36,8 @@ export const CONFIG = {
   COMPOSER_MAX_WORDS: 2000,            // most words in one Script Studio message
   COMPOSER_MAX_LINES: 5.5,             // the Script Studio text box grows up to this many lines
   SCRIPT_POLL_INTERVAL_MS: 650,        // wait between two status checks of a script being generated
-  EVALUATE_BACKGROUND_AFTER_MS: 5000,  // after this the evaluation goes on in the background and the user is sent Home
+  EVAL_DONE_NOTICE_MS: 6000,
   EVAL_COUNT_STEP_MS: 30,              // the shown percent moves one step per tick toward the real progress
-  EVAL_DOCK_HOLD_MS: 3000,             // the progress dock stays at 100% this long, then slides out
   MAX_SAVED_SCRIPTS: 10,               // saved scripts per user (app_constants.toml [storage])
   SCRIPT_TITLE_MAX_CHARS: 70,          // longest saved script name ([storage])
   MAX_PDF_SIZE_BYTES: 26214400,        // largest PDF for Script Studio ([script], 25 MB)

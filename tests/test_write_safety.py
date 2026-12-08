@@ -3,6 +3,7 @@
 Uses the in-memory repositories and the test user from tests/conftest.py.
 """
 
+from datetime import timedelta
 from uuid import uuid4
 
 import pytest
@@ -275,3 +276,44 @@ def test_script_list_carries_the_version_for_if_match(client, repos):
     repos.scripts.update_script(TEST_USER_ID, script.id, ScriptPatch(title="Renamed"))
     items = client.get("/api/scripts").json()["items"]
     assert [(item["title"], item["version"]) for item in items] == [("Renamed", 2)]
+
+
+def test_stale_pending_route_takeover_completes(client, repos):
+    key = _key()
+    script = _script(repos)
+    path = f"/api/scripts/{script.id}"
+    repos.idempotency.claim(TEST_USER_ID, key, request_hash("DELETE", path, b""))
+    state = repos.idempotency._state
+    row = state.idempotency_keys[(TEST_USER_ID, key)]
+    state.idempotency_keys[(TEST_USER_ID, key)] = row.model_copy(
+        update={"created_at": row.created_at - timedelta(seconds=31)}
+    )
+    response = client.delete(path, headers={"Idempotency-Key": key})
+    assert response.status_code == 200
+    assert state.idempotency_keys[(TEST_USER_ID, key)].status == "done"
+
+
+def test_stale_pending_different_hash_is_rejected(client, repos):
+    key = _key()
+    script = _script(repos)
+    repos.idempotency.claim(TEST_USER_ID, key, "other")
+    state = repos.idempotency._state
+    row = state.idempotency_keys[(TEST_USER_ID, key)]
+    state.idempotency_keys[(TEST_USER_ID, key)] = row.model_copy(
+        update={"created_at": row.created_at - timedelta(seconds=31)}
+    )
+    response = client.delete(f"/api/scripts/{script.id}", headers={"Idempotency-Key": key})
+    assert response.status_code == 422
+    assert response.json()["error_code"] == "idempotency_key_reused"
+
+
+def test_claim_storage_error_returns_503(client, repos, monkeypatch):
+    def fail_claim(*args):
+        raise StorageError("insert failed and key was not found")
+
+    monkeypatch.setattr(repos.idempotency, "claim", fail_claim)
+    script = _script(repos)
+    response = client.delete(f"/api/scripts/{script.id}", headers={"Idempotency-Key": _key()})
+    assert response.status_code == 503
+    assert response.json()["error_code"] == "storage_unavailable"
+    assert repos.scripts.get_script(TEST_USER_ID, script.id) is not None

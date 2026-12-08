@@ -139,3 +139,12 @@ def test_comparator_detects_drift():
         mutate(copy)
         assert compare(copy, base) != []
     assert compare(1.0 + 1e-12, 1.0) == []  # trong dung sai
+
+
+def test_mixed_fixture_preserves_middle_alignment(run):  # noqa: F811
+    result = run(**CASES["evaluation_ok_mixed.json"])
+    items = [(item.ref_word, item.hyp_word, item.status) for item in result.alignment]
+    assert ("my", None, "del") in items
+    assert ("friends", "friend", "near_miss") in items
+    assert result.accuracy_detail["n_sub"] == 1
+    assert result.accuracy_detail["n_near_miss"] == 1

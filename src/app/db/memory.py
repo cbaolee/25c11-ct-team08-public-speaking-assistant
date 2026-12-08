@@ -9,9 +9,8 @@ from urllib.parse import quote
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from src.app.config import max_list_page_size
+from src.app.config import IDEMPOTENCY_PENDING_LEASE_S, max_list_page_size
 from src.app.db.models import (
-    EMPTIED_REPORT,
     BaselineRow,
     ConflictError,
     IdempotencyRecord,
@@ -363,6 +362,13 @@ class MemorySessionRepo:
             return None
         return row.model_copy(deep=True)
 
+    def set_coach_note_if_empty(self, user_id: UUID, session_id: UUID, note: dict) -> bool:
+        row = self._state.sessions.get(session_id)
+        if row is None or row.user_id != user_id or row.coach_note is not None:
+            return False
+        self._state.sessions[session_id] = row.model_copy(update={"coach_note": note}, deep=True)
+        return True
+
     def list_sessions(self, user_id: UUID, limit: int, cursor: str | None) -> list[SessionSummary]:
         _validate_limit(limit)
         rows = _newest_first(
@@ -526,6 +532,16 @@ class MemoryIdempotencyRepo:
             self._purge()
             existing = self._state.idempotency_keys.get((user_id, key))
             if existing is not None:
+                if (
+                    existing.status == "pending"
+                    and existing.request_hash == request_hash
+                    and existing.created_at
+                    < self._now() - timedelta(seconds=IDEMPOTENCY_PENDING_LEASE_S)
+                ):
+                    self._state.idempotency_keys[(user_id, key)] = existing.model_copy(
+                        update={"created_at": self._now()}, deep=True
+                    )
+                    return None
                 return existing.model_copy(deep=True)
             self._state.idempotency_keys[(user_id, key)] = IdempotencyRecord(
                 user_id=user_id,
@@ -565,11 +581,6 @@ def _zone_or(name: object, default_timezone: str) -> str:
         except (ZoneInfoNotFoundError, ValueError):
             pass
     return default_timezone
-
-
-def _emptied(row):
-    """A deleted report: the same row with basis and source "none" and no content."""
-    return row.model_copy(update=EMPTIED_REPORT | {"session_ids": [], "stats": {}})
 
 
 class MemoryWeeklyReportRepo:
@@ -633,17 +644,6 @@ class MemoryWeeklyReportRepo:
             row = self._state.weekly_reports.get((user_id, week_start))
             if row is not None:
                 row.emailed_at = emailed_at
-
-    def hide_reports(self, user_id: UUID, week_start: date | None) -> int:
-        with self._state.weekly_lock:
-            keys = [
-                k
-                for k, r in self._state.weekly_reports.items()
-                if k[0] == user_id and r.basis != "none" and week_start in (None, k[1])
-            ]
-            for key in keys:
-                self._state.weekly_reports[key] = _emptied(self._state.weekly_reports[key])
-        return len(keys)
 
     def delete_before(self, user_id: UUID, keep_from: date) -> int:
         with self._state.weekly_lock:
@@ -732,19 +732,6 @@ class MemoryPeriodReportRepo:
         rows = self._shown(user_id, "monthly")
         rows = [r for r in rows if before is None or r.period_start < before]
         return [r.model_copy(deep=True) for r in rows[:limit]]
-
-    def hide_monthly(self, user_id: UUID, month_start: date | None) -> int:
-        with self._state.period_lock:
-            keys = [
-                k
-                for k, r in self._state.period_reports.items()
-                if k[:2] == (user_id, "monthly")
-                and r.basis != "none"
-                and month_start in (None, k[2])
-            ]
-            for key in keys:
-                self._state.period_reports[key] = _emptied(self._state.period_reports[key])
-        return len(keys)
 
     def set_monthly_emailed(self, user_id: UUID, month_start: date, emailed_at: datetime) -> None:
         with self._state.period_lock:

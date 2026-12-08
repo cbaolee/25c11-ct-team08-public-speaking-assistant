@@ -4,7 +4,7 @@ import { requireConsent, startRecorder } from '../recorder.js';
 import { CONFIG, S } from '../state.js';
 import { fmtTime } from '../utils.js';
 import { EXT_BY_MIME, practiceLocked } from './practice.js';
-import { PA, hasAudio, stopPlayback } from './report.js';
+import { PA, hasAudio, reportVisible, stopPlayback, isTailWord } from './report.js';
 
 const ACCENT_LANG = { 'American English': 'en-US', 'British English': 'en-GB' };
 let anchor = null, session = null, recorder = null, request = null, clipStop = null, voiceListener = null, generation = 0;
@@ -61,8 +61,9 @@ function open(words, kind, target, clicked, word) {
   const updateVoices = () => { if (token !== generation) return; const voices = synth ? synth.getVoices() : [], lang = ACCENT_LANG[S.currentSession.accent || S.profile?.accent] || 'en-US'; voice = voices.find(v => v.lang.toLowerCase() === lang.toLowerCase()) || voices.find(v => v.lang.toLowerCase().startsWith('en')); hear.hidden = !voice; voiceNote.hidden = !voice; };
   updateVoices(); if (synth) { voiceListener = updateVoices; synth.addEventListener('voiceschanged', voiceListener); }
   hear.onclick = () => { if (!voice) return; stopClip(); synth.cancel(); const u = new SpeechSynthesisUtterance(target); u.voice = voice; u.lang = voice.lang; synth.speak(u); };
-  const range = bounds(words, word); self.hidden = !session.audioUrl || session.compact || !range || !hasAudio();
-  self.onclick = () => { stopClip(); stopPlayback(); if (synth) synth.cancel(); PA.currentTime = range[0]; clipStop = () => { if (PA.currentTime >= range[1]) stopClip(); }; PA.addEventListener('timeupdate', clipStop); PA.addEventListener('playing', attachClip, { once: true }); PA.play().catch(stopClip); };
+  const tail = words.every(w => isTailWord(session, w.i));
+  const range = tail ? null : bounds(words, word); self.hidden = !session.audioUrl || session.compact || (!range && !tail) || !hasAudio();
+  self.onclick = () => { if (tail) { result.className = 'wc-result wc-bad'; result.setAttribute('role', 'alert'); result.textContent = T('report.noTailAudio'); place(); return; } stopClip(); stopPlayback(); if (synth) synth.cancel(); PA.currentTime = range[0]; clipStop = () => { if (PA.currentTime >= range[1]) stopClip(); }; PA.addEventListener('timeupdate', clipStop); PA.addEventListener('playing', attachClip, { once: true }); PA.play().catch(stopClip); };
   const setResult = (text, state) => { result.className = 'wc-result' + (state ? ' wc-' + state : ''); result.textContent = text; place(); };
   const idle = () => { retry.disabled = false; retry.className = 'btn btn-sm btn-primary'; retry.textContent = T('wc.tryAgain'); timer.textContent = ''; };
   retry.onclick = () => {
@@ -94,4 +95,4 @@ export function openSentenceCoach(si, clicked) { const s = S.currentSession, wor
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && panel() && !panel().hidden && !S.modal.length) { e.preventDefault(); closeWordCoach(); } });
 document.addEventListener('click', e => { const p = panel(); if (p && !p.hidden && !recorder && !p.contains(e.target) && !(anchor && anchor.contains(e.target)) && !e.target.closest('#consentModal')) closeWordCoach(); });
 window.addEventListener('resize', place); window.addEventListener('scroll', place, { passive: true, capture: true });
-new MutationObserver(() => { if (session && (S.currentSession !== session || S.screen !== 'report' || S.view !== 'app')) closeWordCoach(false); }).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ['class', 'hidden'] });
+new MutationObserver(() => { if (session && (S.currentSession !== session || !reportVisible() || S.view !== 'app')) closeWordCoach(false); }).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ['class', 'hidden'] });

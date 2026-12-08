@@ -78,8 +78,8 @@ function setupDetailPage() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !page.hidden) { e.stopPropagation(); closeDetailPage(); } }, true);
   matchMedia(PHONE_QUERY).addEventListener('change', e => { if (!e.matches) closeDetailPage(false); });
   // leaving the Report (top bar, nav) closes the page
-  new MutationObserver(() => { if (!$('#screenReport').classList.contains('active')) closeDetailPage(false); })
-    .observe($('#screenReport'), { attributes: true, attributeFilter: ['class'] });
+  const reportObserver = new MutationObserver(() => { if (!$('#screenReport').classList.contains('active') && !($('#screenPractice').classList.contains('active') && $('#screenPractice').classList.contains('is-report'))) closeDetailPage(false); });
+  [$('#screenReport'), $('#screenPractice')].forEach(el => reportObserver.observe(el, { attributes: true, attributeFilter: ['class'] }));
 }
 
 /* ---- 2. Script Studio ---- */
@@ -308,7 +308,7 @@ function setupEvalDock() {
     if (dock.hidden || !isPhone()) { dock.classList.remove('placed', 'ev-deep'); dock.style.left = dock.style.top = ''; return; }
     if (dock.classList.contains('placed')) return;
     dock.classList.add('placed');
-    placeFloating(dock, 'psa.evDock.v1', [el => window.innerWidth - el.offsetWidth, () => 0]);
+    placeFloating(dock, 'psa.evDock.v1', [el => window.innerWidth - el.offsetWidth, el => window.innerHeight - el.offsetHeight]);
     setDockDeep(true);   // phones start with the dock tucked away: the percent alone
   }).observe(dock, { attributes: true, attributeFilter: ['hidden'] });
   // opening the steps makes the card wider: keep it on screen

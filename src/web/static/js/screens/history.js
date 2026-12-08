@@ -111,7 +111,7 @@ function applyDetail(s, d, audioUrl) {
   const m = EvaluateClient.mapResult(json, d.script_snapshot);
   if (d.is_compact) { m.sc.nSent = null; m.sc.cosOk = null; }   // sentence checks are not kept in compact sessions
   Object.assign(s, { an: m.an, sc: m.sc, dur: m.an.dur != null ? m.an.dur : s.dur, accent: d.accent || null, compact: !!d.is_compact,
-    audioUrl, detailAt: Date.now() });
+    audioUrl, script_id: d.script_id, script_snapshot: d.script_snapshot, raw: json, detailAt: Date.now() });
   if (d.topic) s.title = d.topic;
 }
 /* Edits of the cached 'sessions' list run one after another: "Delete all" calls deleteSession

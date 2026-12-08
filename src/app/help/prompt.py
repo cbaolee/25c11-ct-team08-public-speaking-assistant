@@ -10,7 +10,7 @@ from collections.abc import Sequence
 
 from src.app.help.kb import Match
 
-SYSTEM_PROMPT = """You are the help assistant inside the Public Speaking Assistant web app.
+SYSTEM_PROMPT = """You are the help assistant inside the Voxora web app.
 You only explain how to use this app: its screens, buttons and steps, what its scores and \
 numbers mean, and the user's own practice results shown in USER DATA.
 

@@ -11,10 +11,9 @@ import { toast } from '../ui.js';
 import { $, IC, esc, minus } from '../utils.js';
 import { dayLabel, markNumbers, monthLabel, practiceKeys, trendFromSessions, trendSvg, upcomingItems } from '../report_model.js';
 
-/* ---------- Report Card (Home › Your progress) and History › Weekly report / Monthly report ----------
+/* ---------- Report Card (Home › Your progress) ----------
    The server builds the reports (ADR-023 weekly, ADR-025 monthly and overview); this file only reads them:
    GET /api/weekly-reports/latest, /api/monthly-reports/latest and /api/overview-report for the card,
-   GET /api/weekly-reports?before= and /api/monthly-reports?before= for History.
    Numbers come from stats, the sentences from narrative, the suggested sessions from plan.
    Practice next is drawn as short keys from stats (practiceKeys), not from the narrative.
    Add to Schedule creates the plan's sessions that are still ahead (POST /api/schedule/events). */
@@ -79,12 +78,12 @@ function trendHtml(st, axis, fallback) {
     trendSvg(points, key, { x: esc(T('reportCard.axisDay')), y: esc(name), aria: esc(T('reportCard.trendAria', { name })) }) + '</div>';
 }
 
-/* The inner HTML of one report. opts.past: inside History (no plan). opts.static: the Guide (no S).
+/* The inner HTML of one report. opts.static: the Guide (no S).
    opts.axis: the score the Trend Chart draws. */
 export function reportCardHtml(r, kind, opts) {
   const o = opts || {}, st = r.stats || {}, text = r.narrative || {}, score = (st.scores || {}).overall;
   let h = '';
-  if (!o.past) h += '<p class="note wk-period">' + esc(periodLine(r, kind)) + '</p>';   // History shows it in the row
+  h += '<p class="note wk-period">' + esc(periodLine(r, kind)) + '</p>';
   h += '<div class="wk-score"><b class="num">' + (score == null ? '–' : sh(score)) + '</b><span class="mute">' + esc(T('weekly.average')) + '</span>' + changePill((st.change || {}).overall) + '</div>';
   if (text.summary) h += '<p class="wk-summary">' + markNumbers(text.summary, esc) + '</p>';
   const charts = trendHtml(st, o.axis, o.trend) + scoreBarsHtml(st);
@@ -117,7 +116,6 @@ function planHtml(r, kind, o) {
     h += '<li class="' + (past ? 'wk-past' : '') + '">' + esc(dayLabel(item.date, true)) + '</li>';
   });
   h += '</ul>';
-  if (o.past) return h + '</div>';
   if (o.static) return h + '<button class="btn btn-primary btn-sm wk-add" type="button">' + esc(T('weekly.add')) + '</button></div>';
   if ((o.added || []).includes(addedKey(kind, r))) return h + '<p class="note wk-added">' + esc(T('weekly.added')) + '</p></div>';
   if (!ahead.length) return h + '<p class="note">' + esc(T('weekly.planOver')) + '</p></div>';
@@ -211,13 +209,14 @@ export function deleteButton(delAttr, label) {
 
 /* ---- Report link (?weekly=<Monday> or ?monthly=<day 1>, from the report emails): open that report in Report Card ---- */
 export async function openReportLink(link) {
-  const kind = link.kind === 'monthly' ? 'monthly' : 'weekly', url = LIST_URL[kind] + '/' + encodeURIComponent(link.start);
+  const kind = link.kind === 'monthly' ? 'monthly' : 'weekly';
   const all = reports();
   all.kind = kind;
   try { localStorage.setItem(KIND_KEY, kind); } catch (_) { /* storage blocked */ }
   go('home', { scrollTo: 'reportCard' });
   renderReportCard();
-  const res = await api(url).then(readJson).catch(() => null);
+  if (!link.start) return;
+  const res = await api(LIST_URL[kind] + '/' + encodeURIComponent(link.start)).then(readJson).catch(() => null);
   if (!res || !res.ok || !res.j || !res.j.report) { toast(T('reportCard.linkGone')); return; }
   all[kind] = { loaded: true, report: res.j.report, failed: false };
   renderReportCard();

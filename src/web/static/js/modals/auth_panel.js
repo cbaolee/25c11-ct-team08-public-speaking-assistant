@@ -13,7 +13,7 @@ import { loadHistory, openReport, sessionFromSummary } from '../screens/history.
 import { takePlace } from '../reload_place.js';
 import { setStageAuth } from '../screens/landing.js';
 import { applySavedScripts, loadSavedScripts } from '../screens/saved_scripts.js';
-import { applyFollowWpm, offerPendingRecording } from '../screens/practice.js';
+import { applyFollowWpm, offerPendingRecording, clearPendingUnscored } from '../screens/practice.js';
 import { addBubble, fillTopicSelect, renderChatFile, restoreChat } from '../screens/script_studio.js';
 import { CONFIG, RENDER, S } from '../state.js';
 import { toast, withBusy } from '../ui.js';
@@ -176,6 +176,7 @@ export function applyProfile(p) {
   const user = { id: p.id, email: p.email, name: userName(p.display_name, p.email) };
   // Same account (a profile reload, a conflict answer): change the object in place. Background
   // loads compare S.user with the object they started with, so a new one would drop their results.
+  if (S.user?.id !== p.id) clearPendingUnscored();
   if (S.user && S.user.id === p.id) Object.assign(S.user, user); else S.user = user;
   S.profile = { displayName: p.display_name || null, gender: p.gender || null, age: p.age != null ? p.age : null, accent: p.target_accent };
   S.profile.emailReminders = p.preferences?.email_reminders !== false;
