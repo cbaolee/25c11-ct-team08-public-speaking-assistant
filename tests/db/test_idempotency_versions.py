@@ -6,6 +6,7 @@ repository with a fake client.
 
 import hashlib
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -23,6 +24,7 @@ from src.app.db.models import (
     ProfileUpsert,
     ScheduleEventPatch,
     ScriptPatch,
+    StorageError,
 )
 from src.app.db.supabase_repo import SupabaseIdempotencyRepo
 
@@ -139,6 +141,7 @@ def test_memory_keys_expire_after_24_hours():
     now = [datetime(2026, 12, 1, tzinfo=UTC)]
     repo = MemoryIdempotencyRepo(MemoryState(), now=lambda: now[0])
     repo.claim(USER, "key-00001", HASH)
+    repo.complete(USER, "key-00001", 200, {})
     now[0] += timedelta(hours=23, minutes=59)
     assert repo.claim(USER, "key-00001", HASH) is not None
     now[0] += timedelta(minutes=1)
@@ -199,3 +202,46 @@ def test_supabase_complete_stores_the_answer(status_code):
     SupabaseIdempotencyRepo(client).complete(USER, "key-00001", status_code, {"ok": True})
     values = client.table.return_value.update.call_args.args[0]
     assert values == {"status": "done", "response_status": status_code, "response": {"ok": True}}
+
+
+def test_memory_concurrent_stale_takeovers_have_one_winner():
+    now = [datetime(2026, 12, 1, tzinfo=UTC)]
+    repo = MemoryIdempotencyRepo(MemoryState(), now=lambda: now[0])
+    repo.claim(USER, "key-00001", HASH)
+    now[0] += timedelta(seconds=31)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: repo.claim(USER, "key-00001", HASH), range(2)))
+    assert sum(row is None for row in results) == 1
+    assert next(row for row in results if row is not None).status == "pending"
+
+
+def test_supabase_ambiguous_insert_and_conditional_takeover():
+    client = MagicMock()
+    table = client.table.return_value
+    table.insert.return_value.execute.side_effect = OSError("disconnected")
+    select = table.select.return_value.eq.return_value.eq.return_value.limit.return_value
+    row = _stored_row("pending")
+    row["created_at"] = datetime.now(UTC).isoformat()
+    select.execute.return_value = MagicMock(data=[row])
+    repo = SupabaseIdempotencyRepo(client)
+    assert repo.claim(USER, "key-00001", HASH).status == "pending"
+    row["created_at"] = (datetime.now(UTC) - timedelta(seconds=31)).isoformat()
+    update = table.update.return_value.eq.return_value.eq.return_value.eq.return_value
+    update = update.lt.return_value
+    update.execute.return_value = MagicMock(data=[row])
+    assert repo.claim(USER, "key-00001", HASH) is None
+    update.execute.return_value = MagicMock(data=[])
+    row["status"] = "done"
+    select.execute.side_effect = [MagicMock(data=[{**row, "status": "pending"}]),
+                                  MagicMock(data=[row])]
+    assert repo.claim(USER, "key-00001", HASH).status == "done"
+
+
+def test_supabase_ambiguous_insert_without_row_raises():
+    client = MagicMock()
+    table = client.table.return_value
+    table.insert.return_value.execute.side_effect = OSError("disconnected")
+    select = table.select.return_value.eq.return_value.eq.return_value.limit.return_value
+    select.execute.return_value = MagicMock(data=[])
+    with pytest.raises(StorageError):
+        SupabaseIdempotencyRepo(client).claim(USER, "key-00001", HASH)

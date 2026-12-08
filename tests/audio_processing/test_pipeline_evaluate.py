@@ -6,6 +6,8 @@ Every number is hand-computed (noted in each test), not measured.
 """
 
 import json
+import logging
+from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -604,3 +606,65 @@ def test_insufficient_stage_callbacks(run):
     stages.clear()
     run(words=[], on_stage=stages.append)
     assert stages == ["decode", "vad", "stt"]
+
+
+@pytest.mark.parametrize(("accuracy", "semantic", "status"), [
+    (19.999, 100, "insufficient_audio"),
+    (20, 19.999, "insufficient_audio"),
+    (20, 20, "ok"),
+    (49.9, 0, "insufficient_audio"),
+    (50, 0, "ok"),
+    (None, 0, "insufficient_audio"),
+    (20, None, "ok"),
+])
+def test_score_gate_uses_unrounded_values(run, monkeypatch, accuracy, semantic, status):
+    original = pipeline.accuracy_scores
+
+    def fake_accuracy(result):
+        return replace(original(result), accuracy=accuracy)
+
+    monkeypatch.setattr(pipeline, "accuracy_scores", fake_accuracy)
+    monkeypatch.setattr(pipeline, "score_semantic", lambda _: semantic)
+    stages = []
+    result = run(stt_flags=("test_flag",), on_stage=stages.append)
+    expected_stages = ["decode", "vad", "stt", "align"]
+    if accuracy is None or accuracy >= 20:
+        expected_stages += ["fluency", "pitch", "semantic"]
+    assert stages == expected_stages
+    assert result.status == status
+    if status != "ok":
+        assert result.reason == "off_script"
+        assert result.stt == {"provider": "deepgram", "model": "nova-2"}
+        assert "test_flag" in result.flags
+
+
+def test_one_sentence_misheard_word_passes_semantic_gate(run, monkeypatch):
+    monkeypatch.setattr(pipeline, "score_semantic", lambda _: 0)
+    result = run(
+        script="Hi guys I'm Bao",
+        words=[w("Hi", 0.0, 0.4), w("guys", 0.5, 0.9),
+               w("I'm", 1.0, 1.4), w("Bob", 1.5, 2.0)],
+    )
+    assert result.components["accuracy"] == pytest.approx(75)
+    assert result.components["semantic"] == 0
+    assert result.status == "ok"
+
+
+@pytest.mark.parametrize(("accuracy", "semantic", "expected"), [
+    (19.9, 0, "accuracy=19.9 semantic=None n_sentences=1 gate=accuracy"),
+    (49.9, 0, "accuracy=49.9 semantic=0 n_sentences=1 gate=semantic"),
+    (None, 0, "accuracy=nan semantic=0 n_sentences=1 gate=semantic"),
+])
+def test_off_script_gate_log(run, monkeypatch, caplog, accuracy, semantic, expected):
+    original = pipeline.accuracy_scores
+    monkeypatch.setattr(
+        pipeline, "accuracy_scores", lambda result: replace(original(result), accuracy=accuracy)
+    )
+    monkeypatch.setattr(pipeline, "score_semantic", lambda _: semantic)
+    with caplog.at_level(logging.WARNING, logger=pipeline.__name__):
+        result = run()
+    assert result.reason == "off_script"
+    messages = [
+        record.getMessage() for record in caplog.records if record.name == pipeline.__name__
+    ]
+    assert messages == ["off_script gate: " + expected]

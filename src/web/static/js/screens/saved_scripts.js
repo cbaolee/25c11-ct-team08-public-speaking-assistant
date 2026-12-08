@@ -27,10 +27,11 @@ export function loadSavedScripts() {
   if (!S.user) return Promise.resolve();
   const user = S.user;
   return api('/api/scripts').then(r => (r.ok ? r.json() : null)).then(d => {
-    if (!d || S.user !== user) return;
+    if (!d || S.user !== user) return false;
     applySavedScripts(d);
     localCache.savePart(user.id, 'scripts', d);
-  }).catch(() => {});
+    return true;
+  }).catch(() => false);
 }
 /* GET /api/scripts body (or the cached copy of it) -> S.savedScripts, then the lists are drawn again. */
 export function applySavedScripts(d) {

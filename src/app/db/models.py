@@ -201,6 +201,7 @@ class NewSession(BaseModel):
 
 
 class SessionRow(NewSession):
+    coach_note: dict | None = None
     user_id: UUID
     is_compact: bool
     mistakes: list[dict] | None
@@ -406,14 +407,6 @@ class NewWeeklyReport(BaseModel):
             raise ValueError("only a week without sessions has basis and source none")
         return self
 
-
-# What a deleted report becomes (also in supabase_repo.py): kept, never shown, never rebuilt
-EMPTIED_REPORT: dict[str, Any] = {
-    "basis": "none",
-    "source": "none",
-    "narrative": None,
-    "plan": None,
-}
 
 
 class WeeklyReportRow(NewWeeklyReport):

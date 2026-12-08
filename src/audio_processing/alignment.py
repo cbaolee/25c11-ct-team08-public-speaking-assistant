@@ -196,8 +196,10 @@ def align_tokens(
     """Token-level Levenshtein; a match = equal strings or overlapping pron_keys.
 
     Cost: match 0; sub, del, ins 1 each. Among paths with the same minimum cost, choose the one
-    with the most equal steps (ADR-005 P8, clarified 11/11); if still tied, backtrack from (n, m)
-    preferring equal > sub > del > ins in each cell. The result runs from start to end.
+    with the most equal steps. During backtracking, prefer optimal deletions until the first
+    equal or sub step, except when an optimal sub is phonetically close. Then prefer
+    equal > sub > del > ins as in the original backtrack.
+    Insertions do not end the tail phase. The result runs from start to end.
     """
     n, m = len(ref), len(hyp)
 
@@ -233,12 +235,24 @@ def align_tokens(
                     best_c, best_e = c, q
             d[i][j], e[i][j] = best_c, best_e
 
-    # Backtrack from (n, m); try equal, sub, del, ins in that order and take the first step whose
-    # previous cell's (cost, n_eq) plus that step gives exactly the current cell's pair.
+    # Backtrack from (n, m), using optimal tail deletions before the usual preference order.
+    # A step is valid when its previous cell plus the step gives the current (cost, n_eq).
     ops: list[TokenOp] = []
     i, j = n, m
+    tail_phase = True
     while i > 0 or j > 0:
-        if (
+        close_sub = (
+            tail_phase and i > 0 and j > 0 and not match[i - 1][j - 1]
+            and d[i - 1][j - 1] + 1 == d[i][j] and e[i - 1][j - 1] == e[i][j]
+            and classify_pair(ref[i - 1][1], hyp[j - 1].text, pron=pron).status
+            in {"near_miss", "equal"}
+        )
+        if (tail_phase and not close_sub and i > 0 and d[i - 1][j] + 1 == d[i][j]
+                and e[i - 1][j] == e[i][j]):
+            r = ref[i - 1]
+            ops.append(TokenOp("del", r[0], r[1], None, None, False))
+            i -= 1
+        elif (
             i > 0
             and j > 0
             and match[i - 1][j - 1]
@@ -248,6 +262,7 @@ def align_tokens(
             r, h = ref[i - 1], hyp[j - 1]
             ops.append(TokenOp("equal", r[0], r[1], h.hyp_index, h.text, r[1] != h.text))
             i, j = i - 1, j - 1
+            tail_phase = False
         elif (
             i > 0
             and j > 0
@@ -258,6 +273,7 @@ def align_tokens(
             r, h = ref[i - 1], hyp[j - 1]
             ops.append(TokenOp("sub", r[0], r[1], h.hyp_index, h.text, False))
             i, j = i - 1, j - 1
+            tail_phase = False
         elif i > 0 and d[i - 1][j] + 1 == d[i][j] and e[i - 1][j] == e[i][j]:
             r = ref[i - 1]
             ops.append(TokenOp("del", r[0], r[1], None, None, False))

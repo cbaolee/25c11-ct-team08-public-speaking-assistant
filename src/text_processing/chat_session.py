@@ -1820,7 +1820,7 @@ def build_followup_reply(
 
     target_model = (
         model
-        or getattr(settings, "groq_llm_fallback_model_2", FOLLOWUP_DEFAULT_MODEL)
+        or getattr(settings, "groq_llm_fallback_model_1", FOLLOWUP_DEFAULT_MODEL)
         or FOLLOWUP_DEFAULT_MODEL
     )
 

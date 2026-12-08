@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { MAX_PASSWORD_LENGTH, isValidAge, isSignupReady, isPasswordTooLongError } = require('../../src/web/static/js/signup_form.js');
+const { MAX_PASSWORD_LENGTH, isValidAge, isSignupReady, isPasswordTooLongError, evaluateSignupPassword } = require('../../src/web/static/js/signup_form.js');
 
 const READY = { email: 'ana@example.com', password: 'password-1', password2: 'password-1', displayName: 'Ana', age: '21', accent: 'American', consent: true };
 
@@ -39,4 +39,13 @@ test('isPasswordTooLongError matches password_too_long error_code and FastAPI 42
   assert.equal(isPasswordTooLongError(422, { detail: [{ type: 'string_too_long', loc: ['body', 'email'] }] }), false);
   assert.equal(isPasswordTooLongError(422, { detail: [{ type: 'string_too_short', loc: ['body', 'password'] }] }), false);
   assert.equal(isPasswordTooLongError(500, null), false);
+});
+test('evaluateSignupPassword reports idle, err, and ok states for length and repeat mismatch', () => {
+  assert.deepEqual(evaluateSignupPassword('', '', 8, 72, {}), { lenState: 'idle', matchState: 'idle', boxState: 'idle' });
+  assert.deepEqual(evaluateSignupPassword('short', '', 8, 72, { pw: true }), { lenState: 'err', matchState: 'idle', boxState: 'err' });
+  assert.deepEqual(evaluateSignupPassword('a'.repeat(73), '', 8, 72, { pw: true }), { lenState: 'err', matchState: 'idle', boxState: 'err' });
+  assert.deepEqual(evaluateSignupPassword('password1', '', 8, 72, { pw: true }), { lenState: 'ok', matchState: 'idle', boxState: 'idle' });
+  assert.deepEqual(evaluateSignupPassword('password1', 'pass', 8, 72, { pw: true, pw2: true }), { lenState: 'ok', matchState: 'err', boxState: 'err' });
+  assert.deepEqual(evaluateSignupPassword('password1', '', 8, 72, { pw: true, pw2: true }), { lenState: 'ok', matchState: 'err', boxState: 'err' });
+  assert.deepEqual(evaluateSignupPassword('password1', 'password1', 8, 72, { pw: true, pw2: true }), { lenState: 'ok', matchState: 'ok', boxState: 'ok' });
 });

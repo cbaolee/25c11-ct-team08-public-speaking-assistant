@@ -5,7 +5,7 @@ import { $$ } from './utils.js';
    data-t="group.key" (HTML) and T('group.key', {vars}) (JS) read from here.
    ===================================================================== */
 export const TEXT = {
-  app: { loading: 'Loading your practice…', name: 'Public Speaking Assistant', tagline: 'Read your script aloud. See exactly where to improve.' },
+  app: { loading: 'Loading your practice…', name: 'Voxora', tagline: 'Read your script aloud. See exactly where to improve.' },
   busy: { saving: 'Saving…', writesWaiting: 'Saving… {n} more waiting', sending: 'Sending the code…', deleting: 'Deleting…', loading: 'Loading…', signingIn: 'Logging in…', signingUp: 'Creating your account…', verifying: 'Checking the code…' },
   common: { skip: 'Skip to content', copyMessage: 'Copy message', copied: 'Copied', back: 'Back', cancel: 'Cancel', save: 'Save', saveChanges: 'Save changes', done: 'Done', close: 'Close', play: 'Play', pause: 'Pause', delete: 'Delete', na: 'N/A' },
   /* Same slugs and labels as CATEGORY_SLUG_MAP (src/text_processing/contracts.py) and data/templates/<slug>/ */
@@ -22,7 +22,7 @@ export const TEXT = {
     sampleCap: 'Red = a word that did not match. Yellow = a close match. Struck through = a word that was skipped.',
     h1n: 'Step 1', h1t: 'Prepare', h1d: 'Generate a script from your topic or a PDF, or paste your own.',
     h2n: 'Step 2', h2t: 'Record', h2d: 'Read it aloud into your microphone, or upload an audio file.',
-    h3n: 'Step 3', h3t: 'Review', h3d: 'Click any marked word to hear that moment, then practice what stands out.'
+    h3n: 'Report', h3t: 'Review your report', h3d: 'See your report right after Evaluate and practice what stands out.'
   },
 
   auth: {
@@ -40,15 +40,16 @@ export const TEXT = {
     okSignup: 'Account created. Please log in.', okLogin: 'Signed in.',
     consentLabel: 'I agree that the app records my voice to analyse my speaking. Recording is required to use the app.',
     consentNote: 'You cannot create an account without agreeing to recording.', errConsent: 'Tick the recording box to create an account.',
-    errTaken: 'An account with this email already exists. Log in instead.', password2: 'Repeat password', errMismatch: 'The two passwords do not match.', errRepeat: 'Repeat your password.', hintSignedUp: 'Account created. Log in to continue.'
+    errTaken: 'An account with this email already exists. Log in instead.', password2: 'Repeat password', errMismatch: 'The two passwords do not match.', errRepeat: 'Repeat your password.', hintSignedUp: 'Account created. Log in to continue.',
+    pwRulesTitle: 'Password requirements', pwRuleLen: '{min}–{max} characters', pwRuleMatch: 'Matches repeated password'
   },
 
   home: {
     guideHint: 'Click here', guideHintHover: 'Click here to see the Guide',
     greetMorning: 'Good morning, {name}', greetAfternoon: 'Good afternoon, {name}', greetEvening: 'Good evening, {name}',
-    summaryNew: 'Pick a script, read it aloud and get your first report.',
+    summaryNew: '0 sessions this week · latest score 0',
     summaryWeek: '{n} sessions this week · latest score {score}', summaryWeekOne: '1 session this week · latest score {score}', summaryIdle: 'No practice this week yet · latest score {score}',
-    ctaFirst: 'Start your first practice', ctaFocus: 'Practice', ctaScript: 'Create a script',
+    ctaFirst: 'Practice', ctaFocus: 'Practice', ctaScript: 'Create a script',
     more: 'Your progress and history', moreNew: 'Your progress will appear below',
     later: 'Your charts and practice history will appear here after your first practice.',
     progressTitle: 'Your progress',
@@ -74,9 +75,8 @@ export const TEXT = {
     title: 'Report', pick: 'Report type', kindWeekly: 'Last week', kindMonthly: 'Last month', kindOverview: 'All time',
     periodMonth: '{month} · last month', periodAll: '{from} – {to} · all your sessions',
     trendTitle: 'Trend', trendAria: '{name} by day', axisDay: 'Day', axisPick: 'Score shown in the trend', overall: 'Overall score',
-    planTitle: 'Recommended plan', practice: 'Practice now', more: 'Show older reports',
+    planTitle: 'Recommended plan', practice: 'Practice now',
     empty: { weekly: 'Your first weekly report comes on Monday, after a week with practice.', monthly: 'Your first monthly report comes when a month with practice ends.', overview: 'Your overview report comes at the end of the month, after your first practice.' },
-    pastNone: { weekly: 'No weekly reports yet.', monthly: 'No monthly reports yet.' },
     loadErr: 'The report could not be loaded.', linkGone: 'That report is no longer available.'
   },
 
@@ -180,20 +180,12 @@ export const TEXT = {
   },
   safety: { titleFlagged: 'the script name', more: 'and {n} more', marksHint: 'The blocked sentences are underlined in your text. Edit them and save again.', title: 'This material cannot be used', msg: 'It contains inappropriate or restricted language. Edit your text and try again.', ack: 'Edit my text' },
 
-  check: {
-    checkSafety: 'Checking content safety\u2026',
-    blockedTitle: "This script can't be used yet",
-    fixedProgress: '{fixed} of {total} fixed', allFixed: 'All marked issues are fixed. Choose Use this script to check again.',
-    errorMsg: "We couldn't check this script. Check your connection and try again.",
-    nextIssue: 'Next issue', nextIssueHint: 'Next issue (F8)',
-    retry: 'Try again', edit: 'Edit script', viewMore: 'View more ({n})', viewLess: 'View less',
-    basicMsg: 'Only a basic safety check was done. The full content check is not available right now.',
-    closeNotice: 'Close notice',
-    kindUnsafe: 'Possibly unsafe content', listLabel: 'Issues in this script'
-  },
+  check: { kindUnsafe: 'Possibly unsafe content' },
+  guide: { historyDescription: 'Every session is kept here. Open its report again, or delete it.' },
   practice: {
+    returnPrepareDisabled: { recording: 'Stop recording before returning to prepare.', evaluating: 'Wait for evaluation to finish before returning to prepare.', locked: 'This scheduled practice keeps its script locked.' },
     title: 'Practice', sub: 'Get your text, read it aloud, then record or upload your audio.', stepsLabel: 'Progress',
-    step1: 'Choose text', step2: 'Record', step3: 'Review',
+    step1: 'Prepare', step2: 'Record', returnPrepare: 'Return to prepare',
     tabsLabel: 'Text to read', tabMine: 'My script', tabSample: 'Sample', tabOwn: 'Write my own',
     sheetLabel: 'Text to read aloud',
     makeScript: 'Generate a script',
@@ -281,13 +273,13 @@ export const TEXT = {
   },
 
   eval: {
-    stages: { upload: 'Upload', decode: 'Decode audio', vad: 'Find speech', stt: 'Transcribe', align: 'Match words', fluency: 'Pace and pauses', pitch: 'Pitch and loudness', semantic: 'Meaning match', save: 'Save' },
+    unscored: { title: 'We could not score this recording', again: 'Record again', low_voiced_ratio: 'We could not hear enough speech. Please record again closer to the microphone.', empty_transcript: 'We could not recognise any words. Please record again in a quieter place.', off_script: 'Your recording did not match enough of the script. Read the script aloud and try again.', generic: 'We could not score this recording. Please record again.' },
+    stages: { upload: 'Upload', decode: 'Decode audio', vad: 'Find speech', stt: 'Transcribe', align: 'Match words', fluency: 'Pace and pauses', pitch: 'Pitch and loudness', semantic: 'Meaning match', save: 'Save', coach: 'AI feedback' },
     percentLabel: '{n}% done', waiting: 'Waiting · #{n} in line', pendingT: 'A recording was not scored', pendingD: 'Your recording for "{title}" did not reach the server. Send it again now?', pendingOk: 'Send again', pendingDrop: 'Delete it', stepSkipped: 'Skipped', estimateNote: 'Transcription progress is estimated.',
     title: 'Analysing your recording',
-    bgT: 'Your evaluation keeps running', bgD: 'You can keep using the app. Practice and recording open again when your report is ready. The progress card at the top right shows how far it is.',
+    minimize: 'Minimize', doneNotice: 'Done \u2014 your report is ready', doneBadge: 'Report ready', failBadge: 'Evaluate failed', failNotice: 'Evaluate failed \u2014 open Practice to try again',
     dockLabel: 'Evaluating', dockHide: 'Tuck away', dockShow: 'Show progress',
-    busyT: 'An evaluation is still running', busyD: 'Practice and recording open again when your report is ready. Please wait a moment.', busyOk: 'OK',
-    readyT: 'Your report is ready', readyD: 'The evaluation of "{title}" has finished.', readyView: 'View report',
+    busyT: 'An evaluation is still running', busyD: 'Please wait until the current evaluation finishes before starting another recording.', busyOk: 'OK',
     errTitle: 'We could not transcribe your recording', errMsg: 'Nothing was scored or saved. Check your connection and try again.', retry: 'Try again',
     saved: 'Saved to History.', notSaved: 'Could not save to History. Your report is shown below.',
     errBaselineRequired: 'Record your baseline voice first, then try again.',
@@ -314,6 +306,7 @@ export const TEXT = {
   },
 
   report: {
+    noTailAudio: 'We could not get your audio for this part.',
     title: 'Evaluation report', again: 'Practice again', history: 'View history',
     meta: '{title}{accent}', accentPart: ' · {accent}',
     txSr: 'Hover or focus a marked word to see what went wrong. Click any word or time to jump to that moment in the recording.', transcript: 'Transcript',
@@ -359,13 +352,10 @@ export const TEXT = {
 
   history: {
     title: 'History', sub: 'Your saved recordings and scores. Open a row to see its full report.', deleteAll: 'Delete all',
-    kindPick: 'History to show', backToList: 'Back to the report list', tabSessions: 'Evaluate report', tabWeekly: 'Weekly report', tabMonthly: 'Monthly report',
     colDate: 'Date', colScript: 'Script', colDuration: 'Duration', colScore: 'Score', colActions: 'Actions',
     open: 'Open report', delete: 'Delete',
     delT: 'Delete this recording?', delD: 'The audio and its report will be removed. This cannot be undone.', delOk: 'Delete recording',
     delAllT: 'Delete all recordings?', delAllD: 'All audio and reports will be removed. This cannot be undone.', delAllOk: 'Delete all',
-    delRepT: 'Delete this report?', delRepD: 'The report will be removed. This cannot be undone.', deletedRep: 'Report deleted.',
-    delAllRepT: { weekly: 'Delete all weekly reports?', monthly: 'Delete all monthly reports?' }, delAllRepD: 'All these reports will be removed. This cannot be undone.', deletedAllRep: 'All reports deleted.',
     deleted: 'Recording deleted.', deletedAll: 'All recordings deleted.',
     untitled: 'Practice session', loadErr: 'Could not load your history. Reload the page to try again.',
     opening: 'Opening report…', openErr: 'Could not open this report. Please try again.', delErr: 'Could not delete. Please try again.'
@@ -378,7 +368,7 @@ export const TEXT = {
     discardT: 'Discard unsaved changes?', discardD: 'You have unsaved changes to your profile details. Leave without saving?', discardOk: 'Discard',
     rowName: 'Name', rowGender: 'Gender', rowAge: 'Age', rowAccent: 'Target accent', rowBaseline: 'Baseline voice', rowBaselineDone: 'Recorded on {date}', rowNotSet: 'Not set',
     baselineTitle: 'Baseline voice', baselineNote: 'Read the passage naturally, as in a normal conversation. Your pitch and pauses are compared with this recording.',
-    start: 'Start recording', stop: 'Stop recording', again: 'Record again', recording: 'Recording...',
+    start: 'Start recording', stop: 'Stop recording', again: 'Record again', discard: 'Discard & restart', recording: 'Recording...',
     saved: 'Baseline saved on {date}', none: 'No baseline yet', tooShort: 'Too short: record at least {n} s',
     analysing: 'Analysing your baseline...',
     listen: 'Listen to my baseline', listenAria: 'Your baseline recording',

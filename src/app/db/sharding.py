@@ -76,6 +76,9 @@ class ShardedSessionRepo:
     def get_session(self, user_id: UUID, session_id: UUID) -> SessionRow | None:
         return self._repo(user_id).get_session(user_id, session_id)
 
+    def set_coach_note_if_empty(self, user_id: UUID, session_id: UUID, note: dict) -> bool:
+        return self._repo(user_id).set_coach_note_if_empty(user_id, session_id, note)
+
     def list_sessions(self, user_id: UUID, limit: int, cursor: str | None) -> list[SessionSummary]:
         return self._repo(user_id).list_sessions(user_id, limit, cursor)
 
