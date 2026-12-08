@@ -613,7 +613,8 @@ export function runScriptAction(sc, action) {
     if (practiceLocked()) return;   // an evaluation runs in the background: leave the Practice text alone
     discardPracticeReport();
     const lbl = sc.cardName || sc.title || TOPICS[sc.topic] || sc.topic;
-    S.texts.mine = { id: sc.savedId || null, title: lbl, short: lbl, text: sc.text, topic: sc.topic, duration_min: sc.duration_min || null };
+    const generated = ['generated', 'template', 'llm', 'generated_template', 'generated_llm'].includes(sc.source);
+    S.texts.mine = { id: sc.savedId || null, title: lbl, short: lbl, text: sc.text, topic: sc.topic, duration_min: sc.duration_min || null, scriptKind: sc.savedId ? 'saved' : generated ? 'ai' : 'free' };
     // ADR-026: no check before Practice, the script goes straight to Record
     S.pickerTab = 'mine'; S.choosing = true;
     closeCitePopover(false);

@@ -21,6 +21,7 @@ from pydantic import (
 from src.app.constants import CONSTANTS
 
 SessionStatus = Literal["ok", "insufficient_audio"]
+SessionScriptKind = Literal["free", "saved", "ai"]
 
 
 class StorageError(Exception):
@@ -175,6 +176,7 @@ class NewSession(BaseModel):
     result: dict
     result_schema_version: str
     script_id: UUID | None = None
+    script_kind: SessionScriptKind | None = None
     baseline_id: UUID | None = None
     topic: str | None = None
     accent: str | None = None

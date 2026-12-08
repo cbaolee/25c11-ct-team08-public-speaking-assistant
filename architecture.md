@@ -208,7 +208,8 @@ tests/                        pytest: API, pipelines (tests/audio_processing), r
 | `GET /api/schedule` | Schedule events of a date range with their check-ins and reminder states |
 | `POST /api/schedule/events` | New practice event (one-off or repeating) |
 | `PATCH`, `DELETE /api/schedule/events/{id}/occurrences/{day}` | Edit or delete one session, or that session and the ones after it |
-| `POST /api/schedule/checkins`, `POST /api/schedule/checkins/{event_id}/{day}/complete` | Check in; mark the session done after a scored practice |
+| `POST /api/schedule/checkins`, `POST /api/schedule/checkins/{event_id}/{day}/complete` | Check in; mark a matching scored practice done |
+| `POST /api/schedule/auto-complete` | Automatically check in and complete one unique eligible matching schedule occurrence |
 | `POST /internal/schedule/reminders/run` | Reminder job, called by pg_cron with `X-Cron-Secret` |
 | `POST /api/help/chat` | Help Assistant message (8.8, [ADR-024](docs/adr/ADR-024.md)) |
 | `GET /api/help/quota?timezone=` | Help Assistant messages left today |
@@ -222,9 +223,9 @@ tests/                        pytest: API, pipelines (tests/audio_processing), r
 | `GET /api/overview-report` | The Overview Report, or `null` |
 | `POST /internal/monthly-reports/run` | Monthly and Overview Report job, called by pg_cron with `X-Cron-Secret` |
 
-Idempotency (`Idempotency-Key`): `POST`, `PATCH`, `DELETE /api/scripts*`, `DELETE /api/sessions/{id}`, `PATCH /api/profile`, `POST /api/schedule/events`, `PATCH`, `DELETE /api/schedule/events/{id}/occurrences/{day}`, `POST /api/schedule/checkins*`. A repeat with the same key gets the stored answer with `Idempotent-Replayed: true`. Answers of 5xx and 429 are not kept, so a retry runs. A pending key older than the provisional 30-second lease can be taken over by the same request; a slow or already-applied write may therefore run again. `If-Match` (a row `version`): `PATCH /api/scripts/{id}`, `PATCH /api/profile`, `PATCH /api/schedule/events/{id}/occurrences/{day}`; saved script summaries and Schedule events carry `version`.
+Idempotency (`Idempotency-Key`): `POST`, `PATCH`, `DELETE /api/scripts*`, `DELETE /api/sessions/{id}`, `PATCH /api/profile`, `POST /api/schedule/events`, `PATCH`, `DELETE /api/schedule/events/{id}/occurrences/{day}`, `POST /api/schedule/checkins*`, and `/api/schedule/auto-complete`. A repeat with the same key gets the stored answer with `Idempotent-Replayed: true`. Answers of 5xx and 429 are not kept, so a retry runs. A pending key older than the provisional 30-second lease can be taken over by the same request; a slow or already-applied write may therefore run again. `If-Match` (a row `version`): `PATCH /api/scripts/{id}`, `PATCH /api/profile`, `PATCH /api/schedule/events/{id}/occurrences/{day}`; saved script summaries and Schedule events carry `version`.
 
-Schedule rules ([ADR-016](docs/adr/ADR-016.md), `src/app/schedule/rules.py`, the same values in `schedule_model.js`): dates and times follow the event's own time zone; a session can be checked in from its start for `checkin_window_h` (6) hours, never past midnight; date, time and repeat lock once the reminder time passes, the other details and Delete lock at the start; at most `max_events_per_user` events; one reminder email `reminder_lead_min` (30) minutes before, 08:00 for an all-day session, unless `email_reminders` is off.
+Schedule rules ([ADR-016](docs/adr/ADR-016.md), `src/app/schedule/rules.py`, the same values in `schedule_model.js`): dates and times follow the event's own time zone; a session can be checked in from its start for `checkin_window_h` (6) hours, never past midnight; date, time and repeat lock once the reminder time passes, the other details and Delete lock at the start; at most `max_events_per_user` events; one reminder email `reminder_lead_min` (30) minutes before, 08:00 for an all-day session, unless `email_reminders` is off. Auto-completion requires a successful saved practice, minimum planned duration, matching script kind (free, AI, or exact saved script), and a clear script/category alignment unless the event category is Any. Ambiguous matches are left incomplete.
 
 ### 3.2 Profile preferences
 
@@ -440,7 +441,7 @@ erDiagram
 | `profiles` | One row per user | `id` = `auth.users.id`; delete cascades; `avatar_path`, `preferences`, `version` |
 | `baselines` | Voice baseline measures | One row per user, always `is_current` |
 | `scripts` | Saved scripts | `title`, `body`, `content_hash`, `version`; cap `max_saved_scripts`; unique `(user_id, lower(title))` and `(user_id, content_hash)` |
-| `sessions` | Practice results | Score columns, `result` JSON, `script_snapshot`; `is_compact`, `mistakes`; in the user's shard |
+| `sessions` | Practice results | Score columns, `result` JSON, `script_snapshot`, `script_kind`; `is_compact`, `mistakes`; in the user's shard |
 | `accounts` | Shard of each user | Core only; `shard_ref` set on the first session save; service key only |
 | `auth_rate_limits` | Attempt counters | Core only; key = SHA-256 of email or user id; rows older than a day deleted hourly; service key only; also holds the script generation (ADR-015) and Schedule write buckets |
 | `schedule_events` | Practice events and their repeat settings | Core only; local dates and times follow the event's IANA time zone; deleting cascades to check-ins and reminders; `version` |
@@ -788,8 +789,9 @@ Core project, in this order:
 | 16 | `0017_weekly_report_cron.sql` | required, after the weekly report endpoint is deployed | pg_cron job that calls the Weekly Report endpoint every ten minutes on Monday and Tuesday, same Vault secrets as `0013` |
 | 17 | `0018_period_reports.sql` | required, before the monthly report routes are used | `period_reports`, `monthly_report_candidates` |
 | 18 | `0019_monthly_report_cron.sql` | required, after the monthly report endpoint is deployed | pg_cron job that calls the Monthly Report endpoint every ten minutes from day 28 to day 2, same Vault secrets as `0013` |
+| 19 | `0020_session_script_kind.sql` | required for schedule script-type matching | `sessions.script_kind` |
 
-Shard project, in this order: `migration_shard/0001_sessions.sql` (once), `migration_shard/0002_purge_insufficient_sessions.sql` (required), then the remaining shard migrations in order including `migration_shard/0004_session_coach_note.sql`. The core also requires `migration_main/0021_session_coach_note.sql`. Then add the shard to `SUPABASE_SHARDS` and restart. Never run core migrations on a shard or the reverse.
+Shard project, in this order: `migration_shard/0001_sessions.sql` (once), `migration_shard/0002_purge_insufficient_sessions.sql` (required), then the remaining shard migrations in order: `migration_shard/0003_session_script_kind.sql` (required for schedule script-type matching) and `migration_shard/0004_session_coach_note.sql`. The core also requires `migration_main/0021_session_coach_note.sql`. Then add the shard to `SUPABASE_SHARDS` and restart. Never run core migrations on a shard or the reverse.
 
 Checks: `select jobname, schedule from cron.job;`, `select * from cron.job_run_details order by start_time desc limit 20;` and `uv run pytest -m integration tests/db/test_shards_live.py`.
 

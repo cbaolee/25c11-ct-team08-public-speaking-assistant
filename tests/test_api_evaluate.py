@@ -212,6 +212,33 @@ def test_evaluate_returns_saved_session_id(monkeypatch):
     assert saved["script"] == "Hello."
 
 
+def test_evaluate_rejects_saved_script_kind_without_script_id(monkeypatch):
+    saved: dict = {}
+
+    def fake_save(**kwargs):
+        saved.update(kwargs)
+        return str(uuid4())
+
+    response = _post_with(monkeypatch, {"script_kind": "saved"}, saved)
+
+    assert response.status_code == 422
+    assert response.json()["error_code"] == "invalid_script_id"
+    assert saved == {}
+
+
+def test_evaluate_persists_ai_script_kind(monkeypatch):
+    saved: dict = {}
+
+    def fake_save(**kwargs):
+        saved.update(kwargs)
+        return str(uuid4())
+
+    response = _post_with(monkeypatch, {"script_kind": "ai"}, saved)
+
+    assert response.status_code == 200
+    assert saved["script_kind"] == "ai"
+
+
 def test_evaluate_save_failure_keeps_result_and_logs_without_script(monkeypatch, caplog):
     script = "Private practice script"
 
@@ -357,6 +384,7 @@ def test_evaluate_saves_own_script_id_and_its_topic(monkeypatch, repos):
     assert r.status_code == 200
     assert saved["script_id"] == script.id
     assert saved["topic"] == "T"  # from the saved script title when no topic is sent
+    assert saved["script_kind"] == "saved"
 
 
 def test_evaluate_topic_from_form_wins(monkeypatch, repos):
@@ -371,6 +399,7 @@ def test_evaluate_without_script_id_saves_null_script(monkeypatch):
     _post_with(monkeypatch, {"topic": "Free text"}, saved)
     assert saved["script_id"] is None
     assert saved["topic"] == "Free text"
+    assert saved["script_kind"] == "free"
 
 
 def test_evaluate_other_users_script_returns_404_and_does_not_score(monkeypatch, repos):
@@ -417,11 +446,17 @@ def test_save_result_stores_script_topic_and_accent_on_row(monkeypatch, repos):
         result=result,
         source_audio_path=None,
         script_id=script.id,
+        script_kind="ai",
         topic="Keystone species",
         accent="British",
     )
     row = repos.sessions.get_session(USER_A, UUID(session_id))
-    assert (row.script_id, row.topic, row.accent) == (script.id, "Keystone species", "British")
+    assert (row.script_id, row.script_kind, row.topic, row.accent) == (
+        script.id,
+        "ai",
+        "Keystone species",
+        "British",
+    )
 
 
 def test_insufficient_job_does_not_store(monkeypatch, repos):
