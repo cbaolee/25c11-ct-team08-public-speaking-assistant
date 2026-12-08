@@ -165,6 +165,27 @@
   .reader-tools .rd-right { grid-column: 2; grid-row: 2; display: flex; align-items: center; gap: 6px; }
   .reader-head #mrMoreButton { grid-column: 3; grid-row: 2; }
   .reader-tools .btn { padding: 0 10px; min-height: 40px; font-size: 14px; }
+
+  /* ---- Script Studio Draft Canvas head, two rows. Row 1 (right): Report Flag, Reader Menu button, Close.
+     Row 2: the title, then two 64px slots: Edit (pencil) under the menu button and Practice (mic) under Close;
+     while editing, Cancel fills the first slot and Done the second. Columns are fixed, so nothing moves
+     when Edit is pressed. The Draft badge and the topic / length / words line are hidden. ---- */
+  #screenScriptStudio .draft-head { display: grid; grid-template-columns: minmax(0, 1fr) 64px 64px;
+    grid-template-rows: 40px auto; align-items: center; column-gap: 8px; row-gap: 10px; }
+  #screenScriptStudio .draft-head .reader-tools { display: contents; }
+  #screenScriptStudio .draft-head .draft-title-wrap { grid-column: 1; grid-row: 2; align-self: start; min-width: 0; }
+  #screenScriptStudio .draft-badges, #screenScriptStudio .draft-act, #screenScriptStudio .draft-sep { display: none; }
+  #screenScriptStudio #readerFbBtn { grid-column: 2; grid-row: 1; justify-self: start; width: 40px; height: 40px; }
+  #screenScriptStudio #mrMoreButton { grid-column: 2 / 4; grid-row: 1; justify-self: center; display: inline-grid; }
+  #screenScriptStudio #mrClose { grid-column: 3; grid-row: 1; justify-self: end; }
+  #screenScriptStudio #mrEdit { grid-column: 2 / 4; grid-row: 2; justify-self: center; align-self: start; }
+  #screenScriptStudio .draft-practice-btn { grid-column: 3; grid-row: 2; justify-self: end; align-self: start; }
+  #screenScriptStudio #mrSave { grid-column: 3; grid-row: 2; justify-self: end; align-self: start; }
+  #screenScriptStudio #mrSavedTick { grid-column: 1; grid-row: 1; justify-self: start; }
+  #screenScriptStudio .reader-tools .btn.iconbtn, #screenScriptStudio .reader-tools .draft-practice-btn {
+    width: 40px; height: 40px; min-height: 40px; padding: 0; }
+  #screenScriptStudio .draft-practice-btn span { display: none; }
+  #screenScriptStudio .reader-tools #mrSave { width: 64px; height: 40px; min-height: 40px; padding: 0 8px; font-size: 14px; white-space: nowrap; }
   /* Edit (pencil, or x while editing), the Reader Menu button and Close (the Close Icon): round icons, the word stays for screen readers */
   #mrEdit, #mineEditCancel, #mrMoreButton, .reader-tools [data-close] { width: 40px; height: 40px; min-height: 40px; padding: 0; gap: 0; line-height: 0; font-size: 0; border-radius: 50%;
     display: inline-grid; place-items: center; box-sizing: border-box; position: relative; }
@@ -175,12 +196,18 @@
   #mrEdit[data-mode="cancel"], #mineEditCancel[data-mode="cancel"], .reader-tools [data-close] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E"); }
   /* Cancel while editing a draft in the Script Reader: a plain text button with square corners (no round x) */
   #mrEdit.is-cancel { width: auto !important; padding: 0 12px !important; line-height: 1.2; border-radius: var(--r-ctl); }
+  #screenScriptStudio .reader-tools #mrEdit.is-cancel { grid-column: 2; justify-self: stretch; width: 64px !important; height: 40px; padding: 0 8px !important;
+    font-size: 14px; white-space: nowrap; }
   #mrEdit.is-cancel::before { content: none; }
   .reader-tools [data-close] { border: 2px solid var(--accent) !important; background: var(--surface) !important; color: var(--accent) !important; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
   .box.reader-box > .row { padding: 0 20px 12px; }
   .box.reader-box .reader { padding: 8px 20px 24px; font-size: 1.125rem; }
   /* the Reader Menu slides out from the left, under its button */
   .reader-menu { top: 128px; left: 0; right: auto; border-right: 1px solid var(--line); border-left: 0; border-radius: 0 var(--r-panel) var(--r-panel) 0; transform: translateX(-105%); }
+  /* Script Studio: the Reader Menu drops down right under its button, right edges lined up
+     (the menu button's right edge is 14px head padding + 48px from the right; its bottom is 11px + 40px from the top) */
+  #screenScriptStudio .reader-menu { top: 55px; left: auto; right: 62px; border: 1px solid var(--line); border-radius: var(--r-panel); transform: translateY(-6px); }
+  #screenScriptStudio .reader-menu.open { transform: none; }
 
   /* ---- Top Bar: only as tall as the Brand; a smaller Nav Toggle; the User Button shows the last word of the name, no arrow ---- */
   .top-in { padding: 4px 12px; }
