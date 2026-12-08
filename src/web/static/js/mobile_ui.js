@@ -192,6 +192,7 @@ function setupMineDrawer() {
 
 /* ---- 5. Floating controls (Rec Float, Eval Dock): drag with a finger, let go and they move to the nearest screen edge ---- */
 const EDGE_GAP = 10, DRAG_START_PX = 6, TUCK_PX = 14;   // TUCK_PX: a finger this close to a side edge tucks the Eval Dock away
+const DRAG_CLICK_MS = 400;   // a click this soon after a drag ends came from the drag
 function clampToScreen(el, x, y) {
   const top = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hh')) || 61) + EDGE_GAP;
   return [Math.min(Math.max(EDGE_GAP, x), window.innerWidth - el.offsetWidth - EDGE_GAP), Math.min(Math.max(top, y), window.innerHeight - el.offsetHeight - EDGE_GAP)];
@@ -241,8 +242,11 @@ function makeDraggable(el, store, onDrop) {
     const over = Math.max(-e.clientX, e.clientX - window.innerWidth, 0) + Math.max(0, TUCK_PX - Math.min(e.clientX, window.innerWidth - e.clientX));
     snapToEdge(el, store);
     if (onDrop) onDrop(over);
-    // the click that follows a drag is not a tap
-    el.addEventListener('click', ev => { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true });
+    // the click that follows a drag is not a tap; touch browsers often send no click after a drag,
+    // so the blocker only waits a moment, or it would eat the next real tap
+    const eat = ev => { ev.stopPropagation(); ev.preventDefault(); };
+    el.addEventListener('click', eat, { capture: true, once: true });
+    setTimeout(() => el.removeEventListener('click', eat, { capture: true }), DRAG_CLICK_MS);
     setTimeout(() => { moved = false; }, 0);
   };
   el.addEventListener('pointerup', end);

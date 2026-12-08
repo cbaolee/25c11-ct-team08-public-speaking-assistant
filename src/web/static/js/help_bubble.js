@@ -9,6 +9,7 @@ import { $ } from './utils.js';
    It hides while recording, while the Evaluating Overlay, App Loader or Busy Overlay is shown, and
    it moves out of the way of the Rec Float, Eval Dock and Write Queue Notice. */
 const EDGE_GAP = 12, DRAG_START_PX = 6, SNAP_MS = 300;
+const DRAG_CLICK_MS = 400;   // a click this soon after a drag ends came from the drag
 const OTHERS = ['#recFloat', '#evDock', '#writeQueueNote'];   // floating parts the bubble must not cover
 let wasShown = false, onOpen = () => {};
 
@@ -108,8 +109,11 @@ function makeDraggable(el) {
     el.classList.remove('dragging');
     snap(el);
     document.dispatchEvent(new CustomEvent('help:moved'));
-    // the click that follows a drag is not a tap
-    el.addEventListener('click', ev => { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true });
+    // the click that follows a drag is not a tap; touch browsers often send no click after a drag,
+    // so the blocker only waits a moment, or it would eat the next real tap
+    const eat = ev => { ev.stopPropagation(); ev.preventDefault(); };
+    el.addEventListener('click', eat, { capture: true, once: true });
+    setTimeout(() => el.removeEventListener('click', eat, { capture: true }), DRAG_CLICK_MS);
     setTimeout(() => { moved = false; }, 0);
   };
   el.addEventListener('pointerup', end);
