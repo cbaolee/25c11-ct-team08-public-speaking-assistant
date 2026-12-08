@@ -54,7 +54,6 @@ from src.text_processing.limiter import TokenBucketLimiter
 from src.text_processing.moderation import ContentModerator
 from src.text_processing.parser import (
     FILE_SIZE_LIMITS_BYTES,
-    MAX_PDF_SIZE_BYTES,
     MAX_TEXT_FILE_BYTES,
     DocumentParserError,
     max_bytes_for_extension,
@@ -650,10 +649,8 @@ class TestPipelineJobCapacityEviction:
 
 class TestPerTurnLimitsAndExtensionCaps:
     def test_file_size_limits_mapping_matches_constants(self) -> None:
-        assert FILE_SIZE_LIMITS_BYTES[".pdf"] == MAX_PDF_SIZE_BYTES
         assert FILE_SIZE_LIMITS_BYTES[".md"] == MAX_TEXT_FILE_BYTES
         assert FILE_SIZE_LIMITS_BYTES[".txt"] == MAX_TEXT_FILE_BYTES
-        assert max_bytes_for_extension("notes.PDF") == MAX_PDF_SIZE_BYTES
         assert max_bytes_for_extension("outline.md") == MAX_TEXT_FILE_BYTES
         with pytest.raises(DocumentParserError) as exc_info:
             max_bytes_for_extension("slides.pptx")

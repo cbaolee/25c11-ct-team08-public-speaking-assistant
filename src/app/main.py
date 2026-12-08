@@ -39,8 +39,6 @@ from src.app.config import (
     eta_buffer_s,
     max_audio_seconds,
     max_list_page_size,
-    max_pdf_pages,
-    max_pdf_size_bytes,
     max_request_bytes,
     max_saved_scripts,
     max_script_chars,
@@ -305,12 +303,9 @@ async def web_config() -> dict[str, Any]:
         "max_audio_seconds": max_audio_seconds,
         "script_title_max_chars": script_title_max_chars,
         "max_turn_text_chars": max_turn_text_chars,
-        "max_pdf_size_bytes": max_pdf_size_bytes,
-        "max_pdf_pages": max_pdf_pages,
         "max_text_file_bytes": max_text_file_bytes,
         "max_text_file_words": max_text_file_words,
         "file_size_limits_bytes": {
-            ".pdf": max_pdf_size_bytes,
             ".md": max_text_file_bytes,
             ".txt": max_text_file_bytes,
         },
@@ -1012,7 +1007,6 @@ async def generate_script_endpoint(
     duration_min: Annotated[int, Form()] = 5,
     greeting: Annotated[str, Form()] = "",
     raw_text: Annotated[str, Form()] = "",
-    pdf: Annotated[UploadFile | None, File()] = None,
     session_id: Annotated[str, Form()] = "",
     user_feedback: Annotated[str, Form()] = "",
     client_msg_id: Annotated[str, Form()] = "",
@@ -1028,7 +1022,6 @@ async def generate_script_endpoint(
     _validate_turn_text(user_feedback)
     _validate_turn_text(raw_text)
 
-    pdf_path: str | None = None
     clean_topic = topic.strip()
     clean_session_id = session_id.strip() or None
     clean_feedback = user_feedback.strip() or None
@@ -1049,8 +1042,7 @@ async def generate_script_endpoint(
     # Order matters (ADR-015): bad input and a busy user are refused before anything is counted,
     # and the limits are counted before an upload is written to disk.
     validate_generate_input(clean_topic, duration_min, clean_feedback)
-    has_pdf = pdf is not None and (pdf.filename or "").lower().endswith(".pdf") and pdf.size != 0
-    reject_gibberish(user_feedback, raw_text, has_file=has_pdf)
+    reject_gibberish(user_feedback, raw_text, has_file=False)
     await run_in_threadpool(
         guard_category_generate,
         pipeline,
@@ -1071,34 +1063,10 @@ async def generate_script_endpoint(
     if block is not None:
         return rate_limited_response(block)
 
-    if pdf is not None and pdf.filename:
-        # Fixed ".pdf" suffix; enforce the 25 MB PDF ceiling (not the 100 MB audio ceiling).
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp_file:
-            pdf_path = tmp_file.name
-        try:
-            await run_in_threadpool(
-                save_upload_limited,
-                pdf,
-                Path(pdf_path),
-                max_bytes=max_pdf_size_bytes,
-                audio=False,
-            )
-        except AudioRejected as exc:
-            Path(pdf_path).unlink(missing_ok=True)
-            raise ScriptGenerationError(
-                error_code="file_too_large" if exc.code == "too_large" else exc.code,
-                message=exc.message,
-                status_code=422,
-            ) from exc
-        except Exception:
-            Path(pdf_path).unlink(missing_ok=True)
-            raise
-
     req = ScriptGenerationRequest(
         topic=clean_topic,
         category=category or None,
         duration_min=duration_min,
-        pdf_path=pdf_path,
         raw_text=raw_text or None,
         greeting=greeting or None,
         user_id=user_id,
@@ -1109,11 +1077,9 @@ async def generate_script_endpoint(
     # Checked again: another request of this user may have created a job during the awaits above.
     # Nothing is awaited between this check and create_job, so two requests cannot both pass.
     if pipeline.has_active_job(user_id):
-        if pdf_path:
-            Path(pdf_path).unlink(missing_ok=True)
         return rate_limited_response(job_running_block())
     job = pipeline.create_job(user_id=user_id, duration_min=duration_min)
-    background_tasks.add_task(pipeline.run_job, job.job_id, req, True)
+    background_tasks.add_task(pipeline.run_job, job.job_id, req)
     return {
         "job_id": job.job_id,
         "status": job.status,
@@ -1171,7 +1137,7 @@ def _validate_turn_text(text: str) -> None:
 async def _read_document_upload_limited(
     upload: UploadFile, *, chunk_size: int = upload_read_chunk_bytes
 ) -> bytes:
-    """Stream-read an uploaded .pdf/.md/.txt file up to its per-type byte ceiling."""
+    """Stream-read an uploaded .md/.txt file up to its per-type byte ceiling."""
     filename = upload.filename or ""
     try:
         max_bytes = max_bytes_for_extension(filename)

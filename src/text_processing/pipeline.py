@@ -10,7 +10,6 @@ import time
 import uuid
 from collections import OrderedDict
 from copy import deepcopy
-from pathlib import Path
 
 from src.app.config import (
     citable_note_min_words,
@@ -41,7 +40,6 @@ from .parser import (
     DocumentParserError,
     _split_long_chunk_text,
     parse_input_to_chunks,
-    validate_pdf_file,
 )
 from .retrieval import SemanticRetriever, align_script_citations
 from .sanitizer import sanitize_chunks, sanitize_text
@@ -342,12 +340,9 @@ class ScriptGenerationPipeline:
                 citable_notes.append(cleaned_ctx)
         effective_chat_context = "\n".join(chat_parts).strip() or None
 
-        if request.pdf_path or request.raw_text:
+        if request.raw_text:
             try:
-                if request.pdf_path:
-                    validate_pdf_file(request.pdf_path)
                 raw_chunks = parse_input_to_chunks(
-                    pdf_path=request.pdf_path,
                     raw_text=request.raw_text,
                 )
                 sanitized = sanitize_chunks(raw_chunks)
@@ -362,8 +357,8 @@ class ScriptGenerationPipeline:
                     chunk.chunk_id = id_offset + idx
                 chunks.extend(sanitized)
             except DocumentParserError as exc:
-                no_text = exc.error_code in ("empty_pdf", "no_text_layer")
-                error_code = "no_text_layer" if no_text else "invalid_pdf"
+                no_text = exc.error_code in ("empty_document", "no_text_layer")
+                error_code = "no_text_layer" if no_text else "invalid_document"
                 raise ScriptGenerationError(
                     error_code=error_code,
                     message=exc.message,
@@ -599,7 +594,6 @@ class ScriptGenerationPipeline:
         self,
         job_id: str,
         request: ScriptGenerationRequest,
-        cleanup_pdf: bool = False,
     ) -> ScriptJobState:
         """Execute `run()` for an in-memory job and record completion or error state."""
         job = self._jobs.get(job_id)
@@ -637,9 +631,6 @@ class ScriptGenerationPipeline:
             job.estimated_remaining_s = 0.0
             job.error_code = "generation_unavailable"
             job.error_message = str(exc)
-        finally:
-            if cleanup_pdf and request.pdf_path:
-                Path(request.pdf_path).unlink(missing_ok=True)
         return job
 
     def has_active_job(self, user_id: str, *, now: float | None = None) -> bool:

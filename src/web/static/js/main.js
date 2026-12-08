@@ -107,8 +107,6 @@ export function loadConfig() {
     CONFIG.EVAL_DONE_NOTICE_MS = c.eval_done_notice_ms ?? 6000;
     CONFIG.MAX_SAVED_SCRIPTS = c.max_saved_scripts ?? CONFIG.MAX_SAVED_SCRIPTS;
     CONFIG.SCRIPT_TITLE_MAX_CHARS = c.script_title_max_chars ?? CONFIG.SCRIPT_TITLE_MAX_CHARS;
-    CONFIG.MAX_PDF_SIZE_BYTES = c.max_pdf_size_bytes ?? CONFIG.MAX_PDF_SIZE_BYTES;
-    CONFIG.MAX_PDF_PAGES = c.max_pdf_pages ?? CONFIG.MAX_PDF_PAGES;
     CONFIG.MAX_TURN_TEXT_CHARS = c.max_turn_text_chars ?? CONFIG.MAX_TURN_TEXT_CHARS;
     CONFIG.MAX_TEXT_FILE_BYTES = c.max_text_file_bytes ?? CONFIG.MAX_TEXT_FILE_BYTES;
     CONFIG.MAX_TEXT_FILE_WORDS = c.max_text_file_words ?? CONFIG.MAX_TEXT_FILE_WORDS;

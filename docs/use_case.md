@@ -16,7 +16,7 @@ flowchart LR
         fix([Fix a word or sentence said wrong])
         progress([Track progress over time])
         habit([Keep a regular practice habit])
-        pdf([Extract content from a PDF])
+        doc([Extract content from a Markdown or text file])
         moderate([Check the request for safety])
         generate([Generate a script with AI])
         check([Check the script for safety])
@@ -41,7 +41,7 @@ flowchart LR
     learner --- habit
     learner --- report
 
-    prepare <-.-|"«extend»"| pdf
+    prepare <-.-|"«extend»"| doc
     prepare -.->|"«include»"| moderate
     prepare -.->|"«include»"| generate
     practise -.->|"«include»"| check
@@ -73,7 +73,7 @@ flowchart LR
 
 | Supporting use case | What the system does |
 | --- | --- |
-| Extract content from a PDF | Only when the learner attaches a PDF: its content becomes context for the script |
+| Extract content from a Markdown or text file (PDF removed 08/12/2026) | Only when the learner attaches a `.md` or `.txt` file: its content becomes context for the script |
 | Check the request for safety | Blocks prompt injection, harmful content, junk input and material that clearly belongs to another category before the script is generated |
 | Generate a script with AI | Uses a matching template first; without one, the LLM writes the script for the topic and length |
 | Check the script for safety | When the learner saves or edits a script: Layer 1 rules, and Llama Guard on edit. Use this script is not checked (ADR-026) |

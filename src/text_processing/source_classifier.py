@@ -13,7 +13,7 @@ Categories & Decision Rule (documented in ``docs/citation_policy.md``):
    Greetings, acknowledgements, emotional small-talk, or conversational remarks
    (e.g. "I'm happy", "thanks!", "sounds good", "I feel nervous today"). Never cited.
 
-Uploaded files (``.pdf``, ``.md``, ``.txt``) bypass this classifier and are always
+Uploaded files (``.md``, ``.txt``) bypass this classifier and are always
 treated as citable source documents.
 
 For multi-sentence or multi-line messages that mix instructions/pleasantries with
