@@ -1,4 +1,4 @@
-"""Text processing package for parsing PDF/text and generating scripts."""
+"""Text processing package for parsing text and generating scripts."""
 
 from .chat_session import (
     CHAT_TURN_STEP_DURATIONS,
@@ -77,7 +77,6 @@ from .parser import (
     DocumentParserError,
     max_bytes_for_extension,
     parse_input_to_chunks,
-    validate_pdf_file,
     validate_turn_text_length,
 )
 from .pipeline import ScriptGenerationPipeline
@@ -195,7 +194,6 @@ __all__ = [
     "sanitize_text",
     "slugify_topic",
     "validate_assembled_script",
-    "validate_pdf_file",
     "validate_turn_text_length",
     "verify_paragraph_citation",
     "wrap_untrusted_document_context",

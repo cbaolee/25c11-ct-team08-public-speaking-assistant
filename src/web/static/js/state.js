@@ -40,8 +40,6 @@ export const CONFIG = {
   EVAL_COUNT_STEP_MS: 30,              // the shown percent moves one step per tick toward the real progress
   MAX_SAVED_SCRIPTS: 10,               // saved scripts per user (app_constants.toml [storage])
   SCRIPT_TITLE_MAX_CHARS: 70,          // longest saved script name ([storage])
-  MAX_PDF_SIZE_BYTES: 26214400,        // largest PDF for Script Studio ([script], 25 MB)
-  MAX_PDF_PAGES: 10,                   // most PDF pages ([script])
   MAX_TURN_TEXT_CHARS: 18000,          // most NFC characters in one Script Studio turn ([script])
   MAX_TEXT_FILE_BYTES: 2097152,        // largest .md / .txt upload ([script], 2 MB)
   MAX_TEXT_FILE_WORDS: 15000,          // most words in an uploaded .md / .txt file ([script])

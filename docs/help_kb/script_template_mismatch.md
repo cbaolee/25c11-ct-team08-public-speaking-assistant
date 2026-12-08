@@ -13,5 +13,5 @@ The assistant starts from ready-made templates of the {{t:script.topic}} you pic
 
 1. Pick the {{t:script.topic}} closest to your event, or Any.
 2. Describe your event in one or two full sentences: who listens, the goal, and the key points.
-3. Attach your own material (PDF, Markdown or text) if you have it. The script then follows your file.
+3. Attach your own material (Markdown or text) if you have it. The script then follows your file.
 4. After the script arrives, type what to change and press {{t:script.regenerate}}.

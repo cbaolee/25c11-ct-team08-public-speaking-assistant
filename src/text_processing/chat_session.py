@@ -8,7 +8,7 @@ Responsibilities:
 - Compact older context entries using a configurable smaller Groq model (with rule fallback).
 - Run a continuous Groq-powered Q&A loop (Turn 1 gating + Turn 2+ JSON evaluation).
 - Track granular processing steps and +10s-buffered ETA telemetry per chat turn.
-- Ingest .pdf, .md, and .txt files into DocumentChunk items with immediate disk cleanup.
+- Ingest .md and .txt files into DocumentChunk items with immediate disk cleanup.
 """
 
 from __future__ import annotations
@@ -73,7 +73,6 @@ from .input_guard import (
 from .limiter import TokenBucketLimiter
 from .moderation import wrap_untrusted_document_context
 from .parser import (
-    MAX_PDF_SIZE_BYTES,
     MAX_TEXT_FILE_BYTES,
     DocumentParserError,
     validate_and_parse_document,
@@ -1860,22 +1859,16 @@ def build_followup_reply(
 def ingest_upload_file(
     file_bytes: bytes,
     filename: str,
-    ocr_runner: Any | None = None,
 ) -> list[DocumentChunk]:
-    """Ingest uploaded .pdf, .md, or .txt document into DocumentChunks and clean up temp file."""
+    """Ingest uploaded .md or .txt document into DocumentChunks and clean up temp file."""
     if not file_bytes:
         raise DocumentParserError("empty_file", "The uploaded file is empty.")
 
     suffix = Path(filename).suffix.lower()
-    if suffix not in (".pdf", ".md", ".txt"):
+    if suffix not in (".md", ".txt"):
         raise DocumentParserError(
             "unsupported_file_type",
-            f"Unsupported file format '{suffix}'. Only .pdf, .md, and .txt files are supported.",
-        )
-    if suffix == ".pdf" and len(file_bytes) > MAX_PDF_SIZE_BYTES:
-        raise DocumentParserError(
-            "file_too_large",
-            f"Uploaded PDF exceeds {MAX_PDF_SIZE_BYTES // (1024 * 1024)}MB limit.",
+            f"Unsupported file format '{suffix}'. Only .md and .txt files are supported.",
         )
     if suffix in (".md", ".txt"):
         if len(file_bytes) > MAX_TEXT_FILE_BYTES:
@@ -1895,7 +1888,6 @@ def ingest_upload_file(
         return validate_and_parse_document(
             file_path=temp_file.name,
             filename=filename,
-            ocr_runner=ocr_runner,
         )
     finally:
         Path(temp_file.name).unlink(missing_ok=True)

@@ -41,7 +41,7 @@ flowchart LR
 | --- | --- | --- |
 | Frontend | HTML, CSS, ES modules (no build) | UI served by FastAPI from `src/web/` |
 | Backend | Python 3.12, FastAPI | HTTP API, validation, orchestration, background jobs |
-| Script Pipeline | PyMuPDF4LLM, sentence-transformers, Groq | Turn a topic, a chat and an optional document into an MC script |
+| Script Pipeline | sentence-transformers, Groq | Turn a topic, a chat and an optional document into an MC script |
 | Evaluate / Baseline Pipeline | FFmpeg, Silero VAD, Parselmouth, jiwer, Deepgram, Gladia | Score a recording against its script and the user's baseline |
 | Database | Supabase PostgreSQL | Core: accounts, profiles, baselines, scripts, rate limits, Schedule events, check-ins and reminders. User's shard: sessions (7.6) |
 | Object storage | Supabase Storage | Core: avatars, baselines. User's shard: recordings, chart series |
@@ -94,7 +94,7 @@ src/app/
     └── session_helpers.py    Opus encoding, series split/merge, compaction
 src/text_processing/          Script Pipeline (4)
 ├── pipeline.py               ScriptGenerationPipeline: 8 stages, LRU cache, background jobs
-├── parser.py                 Stage 1–2: file checks, PDF/text to chunks
+├── parser.py                 Stage 1–2: file checks, text to chunks
 ├── sanitizer.py              Stage 3: control characters, CID artefacts, broken hyphens
 ├── moderation.py             Stage 4: blocklist, optional Llama Guard, decision cache
 ├── input_guard.py            Gibberish guard (ADR-017)
@@ -187,7 +187,7 @@ tests/                        pytest: API, pipelines (tests/audio_processing), r
 | Method and path | Purpose |
 | --- | --- |
 | `GET /health` | Liveness |
-| `GET /api/config` | `[web]` constants plus shared limits (`max_saved_scripts`, `script_title_max_chars`, `max_pdf_size_bytes`, `max_pdf_pages`), so each number is declared once |
+| `GET /api/config` | `[web]` constants plus shared limits (`max_saved_scripts`, `script_title_max_chars`, `max_text_file_bytes`), so each number is declared once |
 | `/api/auth/*` | Accounts (6) |
 | `GET`, `PATCH /api/profile` | Profile with `email`, `preferences`, signed `avatar_url`; `preferences` keys are merged, not replaced |
 | `PUT`, `DELETE /api/profile/avatar` | Upload (checked by content, resized to square WebP) or remove the avatar |
@@ -287,7 +287,7 @@ Technical analysis: [challenge_analysis.md, Challenge 1](docs/challenge_analysis
 
 ```mermaid
 flowchart LR
-    In["Topic, chat notes,<br/>optional PDF/text"] --> S13["1–3 Validate, parse,<br/>sanitize"]
+    In["Topic, chat notes,<br/>optional text file"] --> S13["1–3 Validate, parse,<br/>sanitize"]
     S13 --> S4["4 Moderation"]
     S4 --> R{"5 Template for<br/>topic and length?"}
     R -->|yes| T["6T Template branch"]
@@ -299,8 +299,8 @@ flowchart LR
 
 | Stage | Module | Does |
 | --- | --- | --- |
-| 1 Validate | `parser.py` | Type, size and page limits (`max_pdf_size_bytes`, `max_pdf_pages`) before any parsing |
-| 2 Parse | `parser.py` | PyMuPDF4LLM to Markdown chunks per page; pypdf as fallback; pages without a text layer are reported |
+| 1 Validate | `parser.py` | Type and size limits (`max_text_file_bytes`) before any parsing |
+| 2 Parse | `parser.py` | Markdown or plain text to heading chunks |
 | 3 Sanitize | `sanitizer.py` | Removes control and zero-width characters, `(cid:N)` artefacts; rejoins words broken by line-end hyphens |
 | 4 Moderation | `moderation.py` | Layer 1 blocklist (prompt-injection phrases, profanity) always; layer 2 Llama Guard via Ollama only for text that passed layer 1, when enabled; decisions cached by text hash and user |
 | 5 Route | `template_store.py` | Template exists for the topic and duration → 6T, else → 6L |
@@ -319,7 +319,7 @@ When the learner presses **Use this script** in Practice, the text goes straight
 | --- | --- |
 | Model chain `GROQ_LLM_MODEL` → `GROQ_LLM_FALLBACK_MODEL_1` → `_2`; every key is tried for one model before the next model | Free-tier limits differ per model |
 | `limiter.py` tracks RPM and TPM per model and waits, or refuses a request larger than the model's TPM | No 429 storms |
-| Document text is wrapped in delimiters inside the prompt | A PDF cannot inject instructions |
+| Document text is wrapped in delimiters inside the prompt | Document text cannot inject instructions |
 | `retrieval.py` loads `all-MiniLM-L6-v2` once per process, shared with semantic scoring | One model in memory |
 | Older chat entries are compacted with `GROQ_COMPACTION_MODEL` ([ADR-014](docs/adr/ADR-014.md)) | The chat context stays within a bounded window |
 

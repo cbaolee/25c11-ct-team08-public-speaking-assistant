@@ -1,3 +1,4 @@
+import { isAudioFile } from '../audio_file.js';
 import { clearEvalNotice, showEvalNotice } from '../nav.js';
 import { api } from '../api.js';
 import { SAMPLE_TEXTS, sh, tokenize } from '../data.js';
@@ -729,7 +730,7 @@ export function onAudioFile(e) {
   const f = e.target.files && e.target.files[0], err = $('#upErr');
   e.target.value = '';
   if (!f) return;
-  if (!(f.type || '').startsWith('audio/') && !/\.(mp3|wav|webm|m4a)$/i.test(f.name)) { showErr(err, T('practice.errAudio')); return; }
+  if (!isAudioFile(f)) { showErr(err, T('practice.errAudio')); return; }
   clearErr(err); S.audio = { kind: 'file', name: f.name, dur: null, file: f, mime: f.type || '' }; S.choosing = false; renderPractice();
 }
 
@@ -808,7 +809,7 @@ export function minimizeEval() {
 export function toggleEvalDock() { setDockOpen(!$('#evDock').classList.contains('open')); }
 
 /* ---- real evaluation: POST /api/evaluate. S.audio is kept until a scored result is saved, so Retry re-sends the same audio. ---- */
-export const EXT_BY_MIME = { 'audio/webm': '.webm', 'audio/ogg': '.ogg', 'audio/mp4': '.m4a' };
+export const EXT_BY_MIME = { 'audio/webm': '.webm', 'audio/ogg': '.ogg', 'audio/mp4': '.m4a', 'audio/x-m4a': '.m4a', 'audio/m4a': '.m4a' };
 export const EVAL_ERR = { too_long: 'errTooLong', too_large: 'errTooLarge', stt_unavailable: 'errStt', no_audio_stream: 'errNoStream', unsupported_format: 'errFormat', corrupt: 'errCorrupt', invalid_baseline: 'errBaseline',
   baseline_required: 'errBaselineRequired', baseline_unavailable: 'errBaselineUnavailable', baseline_not_saved: 'errBaselineNotSaved',
   script_not_found: 'errScriptNotFound', invalid_script_id: 'errScriptNotFound', script_storage_unavailable: 'errScriptStorage', script_empty: 'errScriptEmpty', script_too_long: 'errScriptTooLong' };

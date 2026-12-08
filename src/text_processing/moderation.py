@@ -5,7 +5,7 @@ Responsibilities (Brief §5.2 Stage 4, §5.8):
 - Layer 2 (Optional, `enable_llama_guard` + `ollama_url`): Llama-Guard-3-8B via Ollama
   `POST {ollama_url}/api/chat`. Only text that PASSED Layer 1 is sent (a Layer 1 block is final).
 - In-memory LRU + TTL cache keyed by `(sha256(text), user_id)`
-- Delimiter wrapping helper to protect against indirect prompt injection from PDFs
+- Delimiter wrapping helper to protect against indirect prompt injection from documents
 
 Layer 2 design, `fail_mode` semantics and unverified Ollama assumptions (model tag, chat template,
 reply format; no live call was made): docs/adr/ADR-006.md.
@@ -86,7 +86,7 @@ DEFAULT_BLOCKED_TERMS: tuple[str, ...] = (
 DEFAULT_CACHE_MAX_ENTRIES = 1024
 # Picked for now, not measured.
 DEFAULT_CACHE_TTL_S = 3600.0
-# Picked for now, not measured; based on the upstream limits: PDF <= 25 MiB and <= 10 pages
+# Picked for now, not measured; based on upstream document limits
 # (parser.py:30,62,70), no limit on extracted text, raw_text or topic length (no text route
 # yet), so 1M characters = a wide multiple of ~10 dense pages. This is a SIZE cap after
 # normalization (regex/RAM cost), NOT a judgement about the content; the upload layer/Layer 2 should

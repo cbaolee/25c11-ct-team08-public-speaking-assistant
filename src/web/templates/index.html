@@ -311,7 +311,7 @@
         </div>
         <div class="row composer-input-row">
           <button class="btn iconbtn" type="button" id="attachBtn" data-t-aria="script.attach" data-t-title="script.fileHint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg></button>
-          <input type="file" id="composerFileInput" accept=".pdf,.md,.txt,application/pdf,text/markdown,text/plain" hidden>
+          <input type="file" id="composerFileInput" accept=".md,.txt,text/markdown,text/plain" hidden>
           <div class="sc-editor" id="composerEditor"><div class="sc-backdrop" id="composerBackdrop" aria-hidden="true"></div><textarea id="composerInput" rows="1" enterkeyhint="send" data-t-aria="script.inputLabel" data-t-ph="script.placeholder"></textarea></div>
           <button class="btn btn-primary iconbtn composer-send send-btn" type="button" id="composerSend" data-t-aria="script.send" data-t-title="script.send"><svg class="ic-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg><svg class="ic-regen" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8M21 3v5h-5"/></svg><span class="lbl-regen" data-t="script.regenerate"></span></button>
         </div>
@@ -383,7 +383,7 @@
       </div>
       <div id="pStep1Go" class="row between use-row">
         <div class="use-left">
-          <button class="btn btn-ghost iconbtn mine-drawer-btn" type="button" id="mineDrawerBtn" aria-expanded="false" aria-controls="mineSide" data-t-aria="saved.showList" data-t-title="saved.showList"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7zM15 2v5h5"/><text x="12" y="13.2" text-anchor="middle" font-size="5.6" font-weight="800" font-family="system-ui, sans-serif" fill="currentColor" stroke="none">MY</text><text x="12" y="18.6" text-anchor="middle" font-size="4" font-weight="800" font-family="system-ui, sans-serif" textLength="13" lengthAdjust="spacingAndGlyphs" fill="currentColor" stroke="none">SCRIPTS</text></svg></button>
+          <button class="btn btn-sm mine-drawer-btn" type="button" id="mineDrawerBtn" aria-expanded="false" aria-controls="mineSide" data-t-aria="saved.showList" data-t-title="saved.showList"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/></svg></button>
           <span class="pill num" id="mineCount"></span>
           <div id="pickerSamplePane" class="row"><button class="btn" type="button" id="sampleBtn" data-t="practice.sampleBtn"></button></div>
         </div>
@@ -431,7 +431,7 @@
       </div>
       <div id="voiceUploadPane" class="prrec pane-off" aria-hidden="true" inert>
         <button class="drop" type="button" id="dropBtn"><span id="dropText"></span></button>
-        <input type="file" id="fileIn" accept="audio/*" hidden>
+        <input type="file" id="fileIn" accept=".mp3,.wav,.webm,.m4a,.ogg,.oga,.opus,.flac,audio/*,audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/wave,audio/webm,audio/mp4,audio/x-m4a,audio/m4a,audio/aac,audio/x-aac,audio/ogg,audio/opus,audio/flac,audio/x-flac,video/mp4" hidden>
         <div class="ferr" id="upErr" role="alert"></div>
       </div>
       <p class="note" id="recNote" aria-live="polite"></p>

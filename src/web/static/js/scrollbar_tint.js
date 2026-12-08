@@ -16,6 +16,10 @@ function paintAt(el) {
   }
   return null;
 }
+/* the page element at a point, under the floating buttons (Help Bubble, Rec Float, Eval Dock): they move
+   without a new tint, so their colour must not be painted into the track */
+const FLOATING = '.help-bubble, .rec-float, .ev-dock';
+const pageAt = (x, y) => document.elementsFromPoint(x, y).find(e => !e.closest(FLOATING)) || null;
 const css = c => 'rgb(' + c.join(',') + ')';
 const isLight = c => (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) > 150;
 
@@ -27,7 +31,7 @@ function tint() {
   const stops = [];
   let last = null, start = 0;
   for (let y = hh; y < h; y += STEP_PX) {
-    const c = paintAt(document.elementFromPoint(x, Math.min(y + STEP_PX / 2, h - 1))) || base;
+    const c = paintAt(pageAt(x, Math.min(y + STEP_PX / 2, h - 1))) || base;
     const key = css(c);
     if (!last) { last = c; start = y; continue; }
     if (key !== css(last)) { stops.push([last, start, y]); last = c; start = y; }

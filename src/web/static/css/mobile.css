@@ -69,8 +69,28 @@
   .rep { display: flex; flex-direction: column; gap: 16px; }
   .rep-left, .rep-aside { display: contents; }
   #repOverview { order: 1; margin-bottom: 0 !important; }
-  #repKeyNumbers { order: 2; }
-  #repScoreCard { order: 3; }
+  /* Like #repScoreCard, this .rep column flex item needs stretching to avoid shrinking to its content (~300px) under align-items: start. */
+  #repKeyNumbers { order: 2; align-self: stretch; min-width: 0; }
+  /* Three equal tiles above two centered tiles. */
+  .kn-list { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .kn-list > li:nth-child(-n+3) { grid-column: span 2; }
+  .kn-list > li:nth-child(4) { grid-column: 2 / span 2; }
+  .kn-list > li:nth-child(5) { grid-column: 4 / span 2; }
+  .g-two .kn-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g-two .kn-list > li:nth-child(n) { grid-column: auto; }
+  .kn { padding: 11px 6px; }
+  .kn-lab { font-size: 11px; }
+  .kn-target { font-size: 10px; }
+  /* the Score Card keeps to the column width: as a fit-content flex item it grew to the width of its
+     sliding track and ran off the right edge; the ring and verdict are also smaller on a phone */
+  #repScoreCard { order: 3; align-self: stretch; min-width: 0; }
+  #repScoreOverview { padding: 16px; }
+  .rep-ring-head { gap: 12px; padding-bottom: 12px; }
+  .rep-ring-wrap { width: 72px; height: 72px; }
+  .rep-ring-center b { font-size: 20px; }
+  .rep-ring-center span { font-size: 10px; }
+  .rep-ring-verdict { font-size: 14px; }
+  .rep-parts-head { flex-wrap: wrap; margin: 12px 0 8px; }
   .rep-left > :not(#repOverview):not(#repKeyNumbers) { order: 4; }
   #player { top: calc(var(--hh, 61px) + 8px); gap: 8px; padding: 8px 10px; }
   #player .t { min-width: 70px; font-size: 12px; }
@@ -145,6 +165,27 @@
   .reader-tools .rd-right { grid-column: 2; grid-row: 2; display: flex; align-items: center; gap: 6px; }
   .reader-head #mrMoreButton { grid-column: 3; grid-row: 2; }
   .reader-tools .btn { padding: 0 10px; min-height: 40px; font-size: 14px; }
+
+  /* ---- Script Studio Draft Canvas head, two rows. Row 1 (right): Report Flag, Reader Menu button, Close.
+     Row 2: the title, then two 64px slots: Edit (pencil) under the menu button and Practice (mic) under Close;
+     while editing, Cancel fills the first slot and Done the second. Columns are fixed, so nothing moves
+     when Edit is pressed. The Draft badge and the topic / length / words line are hidden. ---- */
+  #screenScriptStudio .draft-head { display: grid; grid-template-columns: minmax(0, 1fr) 64px 64px;
+    grid-template-rows: 40px auto; align-items: center; column-gap: 8px; row-gap: 10px; }
+  #screenScriptStudio .draft-head .reader-tools { display: contents; }
+  #screenScriptStudio .draft-head .draft-title-wrap { grid-column: 1; grid-row: 2; align-self: start; min-width: 0; }
+  #screenScriptStudio .draft-badges, #screenScriptStudio .draft-act, #screenScriptStudio .draft-sep { display: none; }
+  #screenScriptStudio #readerFbBtn { grid-column: 2; grid-row: 1; justify-self: start; width: 40px; height: 40px; }
+  #screenScriptStudio #mrMoreButton { grid-column: 2 / 4; grid-row: 1; justify-self: center; display: inline-grid; }
+  #screenScriptStudio #mrClose { grid-column: 3; grid-row: 1; justify-self: end; }
+  #screenScriptStudio #mrEdit { grid-column: 2 / 4; grid-row: 2; justify-self: center; align-self: start; }
+  #screenScriptStudio .draft-practice-btn { grid-column: 3; grid-row: 2; justify-self: end; align-self: start; }
+  #screenScriptStudio #mrSave { grid-column: 3; grid-row: 2; justify-self: end; align-self: start; }
+  #screenScriptStudio #mrSavedTick { grid-column: 1; grid-row: 1; justify-self: start; }
+  #screenScriptStudio .reader-tools .btn.iconbtn, #screenScriptStudio .reader-tools .draft-practice-btn {
+    width: 40px; height: 40px; min-height: 40px; padding: 0; }
+  #screenScriptStudio .draft-practice-btn span { display: none; }
+  #screenScriptStudio .reader-tools #mrSave { width: 64px; height: 40px; min-height: 40px; padding: 0 8px; font-size: 14px; white-space: nowrap; }
   /* Edit (pencil, or x while editing), the Reader Menu button and Close (the Close Icon): round icons, the word stays for screen readers */
   #mrEdit, #mineEditCancel, #mrMoreButton, .reader-tools [data-close] { width: 40px; height: 40px; min-height: 40px; padding: 0; gap: 0; line-height: 0; font-size: 0; border-radius: 50%;
     display: inline-grid; place-items: center; box-sizing: border-box; position: relative; }
@@ -153,11 +194,20 @@
     -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
   #mrEdit, #mineEditCancel { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='M13 7l4 4'/%3E%3C/svg%3E"); }
   #mrEdit[data-mode="cancel"], #mineEditCancel[data-mode="cancel"], .reader-tools [data-close] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E"); }
+  /* Cancel while editing a draft in the Script Reader: a plain text button with square corners (no round x) */
+  #mrEdit.is-cancel { width: auto !important; padding: 0 12px !important; line-height: 1.2; border-radius: var(--r-ctl); }
+  #screenScriptStudio .reader-tools #mrEdit.is-cancel { grid-column: 2; justify-self: stretch; width: 64px !important; height: 40px; padding: 0 8px !important;
+    font-size: 14px; white-space: nowrap; }
+  #mrEdit.is-cancel::before { content: none; }
   .reader-tools [data-close] { border: 2px solid var(--accent) !important; background: var(--surface) !important; color: var(--accent) !important; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
   .box.reader-box > .row { padding: 0 20px 12px; }
   .box.reader-box .reader { padding: 8px 20px 24px; font-size: 1.125rem; }
   /* the Reader Menu slides out from the left, under its button */
   .reader-menu { top: 128px; left: 0; right: auto; border-right: 1px solid var(--line); border-left: 0; border-radius: 0 var(--r-panel) var(--r-panel) 0; transform: translateX(-105%); }
+  /* Script Studio: the Reader Menu drops down right under its button, right edges lined up
+     (the menu button's right edge is 14px head padding + 48px from the right; its bottom is 11px + 40px from the top) */
+  #screenScriptStudio .reader-menu { top: 55px; left: auto; right: 62px; border: 1px solid var(--line); border-radius: var(--r-panel); transform: translateY(-6px); }
+  #screenScriptStudio .reader-menu.open { transform: none; }
 
   /* ---- Top Bar: only as tall as the Brand; a smaller Nav Toggle; the User Button shows the last word of the name, no arrow ---- */
   .top-in { padding: 4px 12px; }
@@ -191,8 +241,9 @@
   #pStep1Go #mineCount { display: none; }   /* the drawer heads its list with the count */
   #pStep1Go #useScript { flex: none; margin-left: auto; margin-right: 0; white-space: nowrap; padding-left: 12px; padding-right: 12px; font-size: 14px; }
   #pStep1:has(#pickerMinePane[hidden]) #mineDrawerBtn { display: none; }
-  .mine-drawer-btn { display: inline-grid; place-items: center; width: 42px; height: 42px; min-height: 42px; padding: 0; flex: none; border-radius: 50%; border: 2px solid var(--accent) !important; color: var(--accent); }
-  .mine-drawer-btn svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  /* the Mine List icon looks like Show my scripts in Script on a phone (round, page icon) */
+  .mine-drawer-btn { display: inline-grid; place-items: center; width: 34px; height: 34px; min-height: 34px; padding: 0; flex: none; border-radius: 50%; }
+  .mine-drawer-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .mine-drawer-btn[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
   .mine-fold { display: none !important; }
   .mine-view-head { position: static; margin-top: 0; }
@@ -208,7 +259,7 @@
     transform: translateX(-105%); visibility: hidden; transition: transform .3s cubic-bezier(.65, 0, .35, 1), visibility 0s .3s; }
   .mine-clip.drawer-open .mine-side { transform: none; visibility: visible; transition: transform .3s cubic-bezier(.65, 0, .35, 1); }
   #mineList { max-height: none; overflow: visible; }
-  .mine-scrim { position: absolute; inset: 0; pointer-events: auto; background: rgba(5, 7, 13, .45); border-radius: 0 0 var(--r-panel, 16px) var(--r-panel, 16px); }
+  .mine-scrim { position: absolute; inset: 0; pointer-events: auto; background: transparent; }   /* no dimming: it only catches a tap outside the list to close it */
   .mine-scrim[hidden] { display: none; }
 
   /* Rec Float: the recording controls float at a screen edge while recording */
@@ -254,8 +305,13 @@
   .box.settings-box { height: min(600px, calc(100dvh - 32px - var(--kb, 0px))); overflow: hidden; overflow: clip; }
   .box.reader-box { height: calc(100dvh - 32px - var(--kb, 0px)); max-height: none; }
   #screenScriptStudio .studio { height: calc(100dvh - var(--hh, 61px) - var(--kb, 0px)); }
+  /* the Composer sits on the bottom edge of the screen: no gap under it, flat bottom corners */
+  #screenScriptStudio .studio { padding-bottom: env(safe-area-inset-bottom, 0px); }
+  #screenScriptStudio .composer { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom-width: 0; }
   .dpage { bottom: var(--kb, 0px); }
 }
+
+@media (max-width: 380px) { .kn-val { font-size: 16px; } }
 
 @media (max-width: 720px) and (prefers-reduced-motion: reduce) {
   .dpage, .mine-side, .mine-clip.drawer-open .mine-side, .rec-float.snap, .ev-dock.snap { transition: none; }
