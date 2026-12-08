@@ -846,8 +846,7 @@ function loadingBubble(text, sent, file, fallbackSteps = STEPS_MESSAGE, isScript
   const ai = addBubble(
     'ai',
     '<div class="turn-head"><p class="note turn-status" role="status"></p><span class="pill num turn-eta" hidden></span></div>' +
-    '<ol class="turn-steps"></ol>' +
-    '<div class="skel" style="width:88%"></div><div class="skel" style="width:62%"></div>'
+    '<ol class="turn-steps"></ol>'
   );
   const rawRemove = ai.remove;
   ai.remove = () => { stopLoadingTicker(ai); rawRemove(); };

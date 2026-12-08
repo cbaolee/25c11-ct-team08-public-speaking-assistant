@@ -4,7 +4,7 @@
    Behaviour that goes with these rules is in mobile_ui.js. --kb is the on-screen keyboard height. */
 
 /* Elements that exist for phones only */
-.nav-tree, .mine-drawer-btn, .studio-saved-btn .ic-scripts, .rec-float, .ev-dock-hide, .close-icon { display: none; }
+.nav-tree, .mine-drawer-btn, .studio-saved-btn .ic-scripts, .rec-float, .ev-dock-hide, .close-icon, .back-btn.phone-back { display: none; }
 .dpage[hidden] { display: none; }
 /* Back buttons: the arrow and the word Back on wider screens; phones show the Back Icon (see below) */
 .back-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -28,6 +28,9 @@
   .back-btn, .close-icon { display: inline-grid; place-items: center; width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; cursor: pointer;
     border: 2px solid var(--accent) !important; background: var(--surface) !important; color: var(--accent) !important; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
   .back-btn { float: left; position: sticky; top: calc(var(--hh, 61px) + 8px); z-index: 25; margin: 0 12px 4px 0; }
+  /* Phone Back Icon on pages with no Back of their own (Practice, Report, Schedule); Practice step 2 has Return to prepare */
+  .back-btn.phone-back { display: inline-grid; }
+  #screenPractice:has(#practiceWork:not([hidden])) > .phone-back { display: none; }
   .back-btn > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .back-btn .ic-arrow { display: none; }
   .back-btn .ic-chev, .close-icon svg { display: block; width: 20px; height: 20px; stroke-width: 2.4; }
@@ -57,7 +60,8 @@
   .copy-msg-menu { position: fixed; z-index: 120; padding: 4px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: var(--shadow-pop); }
   .copy-msg-menu button { display: block; padding: 10px 16px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: 600 15px var(--sans); cursor: pointer; }
   .copy-msg-menu button:focus-visible, .copy-msg-menu button:active { background: var(--accent-soft); color: var(--accent); }
-  #wordCoach .wc-close { width: 36px; height: 36px; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); color: var(--accent); font-size: 22px; }
+  #wordCoach .wc-close { width: 40px; height: 40px; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); color: var(--accent); box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+  #wordCoach .wc-close svg { width: 20px; height: 20px; stroke-width: 2.4; }
 
   /* ---- Report ---- */
   #screenReport > .head { display: block; margin-bottom: 16px; }
@@ -92,7 +96,7 @@
   .rep-ring-verdict { font-size: 14px; }
   .rep-parts-head { flex-wrap: wrap; margin: 12px 0 8px; }
   .rep-left > :not(#repOverview):not(#repKeyNumbers) { order: 4; }
-  #player { top: calc(var(--hh, 61px) + 8px); gap: 8px; padding: 8px 10px; }
+  #player { top: calc(var(--hh, 61px) + 8px); gap: 8px; padding: 8px 10px; margin-left: 26px; }   /* starts right of the Back Icon; the right edge stays put */
   #player .t { min-width: 70px; font-size: 12px; }
   #volBox { margin-top: 0 !important; }
 
@@ -147,7 +151,7 @@
   .composer > .row:has(#composerTopic) > .studio-saved { grid-column: 4; grid-row: 2; position: static; margin: 0; }
   .studio-saved-btn.csel-btn { position: static; width: 40px; height: 40px !important; min-height: 40px !important; padding: 0; justify-content: center; border-radius: 50%; border: 2px solid var(--accent); color: var(--accent); }
   .studio-saved-btn .v, .studio-saved-btn > svg:not(.ic-scripts) { display: none; }
-  .studio-saved-btn .ic-scripts { display: block; width: 28px; height: 28px; }   /* the My Scripts Icon: a page with MY SCRIPTS on it */
+  .studio-saved-btn .ic-scripts { display: block; width: 28px; height: 28px; }   /* the Mine Icon: a page with MI / NE on it */
   .studio-saved-btn[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
   .studio-saved-btn[aria-expanded] .ic-scripts { transform: none !important; transition: none; }   /* the icon never turns */
   .studio-saved-menu { left: 0; right: 0; width: auto; max-height: 60dvh; overflow-y: auto; }
@@ -192,7 +196,7 @@
   #mrMoreButton svg { display: block; width: 20px; height: 20px; margin: 0; }
   #mrEdit::before, #mineEditCancel::before, .reader-tools [data-close]::before { content: ""; position: absolute; inset: 0; margin: auto; width: 20px; height: 20px; background: currentColor;
     -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
-  #mrEdit, #mineEditCancel { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='M13 7l4 4'/%3E%3C/svg%3E"); }
+  #mrEdit, #mineEditCancel { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16zM14 6l4 4'/%3E%3C/svg%3E"); }
   #mrEdit[data-mode="cancel"], #mineEditCancel[data-mode="cancel"], .reader-tools [data-close] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E"); }
   /* Cancel while editing a draft in the Script Reader: a plain text button with square corners (no round x) */
   #mrEdit.is-cancel { width: auto !important; padding: 0 12px !important; line-height: 1.2; border-radius: var(--r-ctl); }
@@ -200,6 +204,9 @@
     font-size: 14px; white-space: nowrap; }
   #mrEdit.is-cancel::before { content: none; }
   .reader-tools [data-close] { border: 2px solid var(--accent) !important; background: var(--surface) !important; color: var(--accent) !important; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+  /* Hide draft (x) in Script Studio: the same Close Icon look */
+  #mrClose { width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; display: inline-grid; place-items: center; border: 2px solid var(--accent) !important; background: var(--surface) !important; color: var(--accent) !important; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+  #mrClose svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
   .box.reader-box > .row { padding: 0 20px 12px; }
   .box.reader-box .reader { padding: 8px 20px 24px; font-size: 1.125rem; }
   /* the Reader Menu slides out from the left, under its button */
@@ -245,6 +252,9 @@
   .mine-drawer-btn { display: inline-grid; place-items: center; width: 34px; height: 34px; min-height: 34px; padding: 0; flex: none; border-radius: 50%; }
   .mine-drawer-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .mine-drawer-btn[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  /* Mine Icon buttons (Practice Mine List, Script Studio My scripts): blue ring like the Back Icon and Close Icon */
+  .mine-drawer-btn, #screenScriptStudio .studio-bar .studio-saved-btn { border: 2px solid var(--accent); background: var(--surface); color: var(--accent); }
+  .mine-drawer-btn svg.ic-mine, #screenScriptStudio .studio-bar .studio-saved-btn svg.ic-mine { width: 24px; height: 24px; stroke-width: 1.6; }
   .mine-fold { display: none !important; }
   .mine-view-head { position: static; margin-top: 0; }
   #mineEditTools { gap: 6px; flex-wrap: nowrap; }

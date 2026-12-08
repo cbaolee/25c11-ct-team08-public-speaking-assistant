@@ -450,6 +450,13 @@ table.t tr:last-child td { border-bottom: 0; }
   .rep-deck-viewport { height: auto !important; }
   .rep-deck-track { height: auto; }
   .rep-detail-body { overflow: visible; }
+  /* Both panes sit side by side in the track, so the card would keep the taller one's height. The pane that
+     slid out folds to 0 once the slide ends: back on Overall score the card is its own height again. */
+  #repScoreOverview, #repScoreDetail { max-height: 100000px; transition: none; }
+  /* The card does not clip here: its inner layers take its round corners, so no square white corner shows */
+  .rep-deck-viewport, .rep-deck-track, .rep-deck-pane { border-radius: inherit; }
+  .rep-deck-viewport { overflow: clip; }
+  .rep-deck-track.show-detail > #repScoreOverview, .rep-deck-track:not(.show-detail) > #repScoreDetail { max-height: 0; padding-top: 0; padding-bottom: 0; overflow: hidden; transition: max-height 0s linear .34s, padding 0s linear .34s; }
 }
 
 /* ---------- follow-along (Practice) ---------- */
@@ -565,6 +572,7 @@ body:has(#screenScriptStudio.active .studio.has-draft) main { max-width: min(152
 #screenScriptStudio .studio-bar .studio-saved-btn { gap: 6px; }
 #screenScriptStudio .studio-bar .studio-saved-btn svg { width: 16px; height: 16px; }
 #screenScriptStudio .studio-bar .studio-saved-btn svg.ic-scripts { display: block; }
+#screenScriptStudio .studio-bar .studio-saved-btn svg.ic-mine { width: 24px; height: 24px; margin: -4px 0; stroke-width: 1.6; color: var(--accent); }   /* Mine Icon, large enough to read MI / NE */
 #screenScriptStudio .studio-bar .studio-saved-btn svg.chev { width: 14px; height: 14px; transition: transform .2s; transform: none; }
 #screenScriptStudio .studio-bar .studio-saved-btn[aria-expanded="true"] svg.chev { transform: rotate(180deg); }
 #screenScriptStudio .studio-draft-toggle { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
@@ -1315,6 +1323,7 @@ textarea.body-input { display: block; width: 100%; resize: vertical; font: 400 c
 .wc-title { margin: 0 30px 8px 0; font: 24px var(--serif); color: var(--ink); overflow-wrap: anywhere; }
 .wc-close { position: absolute; width: 36px; height: 36px; right: 8px; top: 6px; border: 0; border-radius: var(--r-ctl); display: grid; place-items: center; line-height: 1; background: transparent; color: var(--muted); font-size: 24px; cursor: pointer; }
 .wc-close:hover { background: var(--accent-soft); color: var(--ink); }
+.wc-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 .wc-heard, .wc-timer { color: var(--muted); font: 13px var(--sans); }
 .wc-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
 .wc-result:not(:empty) { border: 1px solid transparent; padding: 10px; border-radius: var(--r-ctl); font-weight: 600; }
