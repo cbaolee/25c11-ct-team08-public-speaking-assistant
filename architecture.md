@@ -179,7 +179,7 @@ tests/                        pytest: API, pipelines (tests/audio_processing), r
 | Repository calls are synchronous; async endpoints run them in `run_in_threadpool` | Network I/O and Pillow never block the event loop |
 | Long work (evaluate, script generation) runs as a job: `202` + `job_id`, then the client polls | Requests stay short; the UI can show progress and cancel |
 | Start-up stops when required settings are missing or `max_list_page_size < max_saved_scripts` | Fail early instead of mid-demo |
-| Write routes accept `Idempotency-Key`; PATCH routes of profile, scripts and Schedule accept `If-Match` (`write_safety.py`) | A retried write never runs twice; an edit never silently overwrites a newer one ([ADR-020](docs/adr/ADR-020.md)) |
+| Write routes accept `Idempotency-Key`; PATCH routes of profile, scripts and Schedule accept `If-Match` (`write_safety.py`) | A completed write answer is replayed; an edit never silently overwrites a newer one ([ADR-020](docs/adr/ADR-020.md)) |
 | AnyIO's thread pool has `[server] threadpool_tokens` threads | Long jobs do not keep short requests waiting ([ADR-021](docs/adr/ADR-021.md)) |
 
 ### 3.1 Endpoints
@@ -222,7 +222,7 @@ tests/                        pytest: API, pipelines (tests/audio_processing), r
 | `GET /api/overview-report` | The Overview Report, or `null` |
 | `POST /internal/monthly-reports/run` | Monthly and Overview Report job, called by pg_cron with `X-Cron-Secret` |
 
-Idempotency (`Idempotency-Key`): `POST`, `PATCH`, `DELETE /api/scripts*`, `DELETE /api/sessions/{id}`, `PATCH /api/profile`, `POST /api/schedule/events`, `PATCH`, `DELETE /api/schedule/events/{id}/occurrences/{day}`, `POST /api/schedule/checkins*`. A repeat with the same key gets the stored answer with `Idempotent-Replayed: true`. Answers of 5xx and 429 are not kept, so a retry runs. `If-Match` (a row `version`): `PATCH /api/scripts/{id}`, `PATCH /api/profile`, `PATCH /api/schedule/events/{id}/occurrences/{day}`; saved script summaries and Schedule events carry `version`.
+Idempotency (`Idempotency-Key`): `POST`, `PATCH`, `DELETE /api/scripts*`, `DELETE /api/sessions/{id}`, `PATCH /api/profile`, `POST /api/schedule/events`, `PATCH`, `DELETE /api/schedule/events/{id}/occurrences/{day}`, `POST /api/schedule/checkins*`. A repeat with the same key gets the stored answer with `Idempotent-Replayed: true`. Answers of 5xx and 429 are not kept, so a retry runs. A pending key older than the provisional 30-second lease can be taken over by the same request; a slow or already-applied write may therefore run again. `If-Match` (a row `version`): `PATCH /api/scripts/{id}`, `PATCH /api/profile`, `PATCH /api/schedule/events/{id}/occurrences/{day}`; saved script summaries and Schedule events carry `version`.
 
 Schedule rules ([ADR-016](docs/adr/ADR-016.md), `src/app/schedule/rules.py`, the same values in `schedule_model.js`): dates and times follow the event's own time zone; a session can be checked in from its start for `checkin_window_h` (6) hours, never past midnight; date, time and repeat lock once the reminder time passes, the other details and Delete lock at the start; at most `max_events_per_user` events; one reminder email `reminder_lead_min` (30) minutes before, 08:00 for an all-day session, unless `email_reminders` is off.
 

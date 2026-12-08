@@ -22,6 +22,8 @@ _audio = CONSTANTS["audio"]
 _script = CONSTANTS["script"]
 _web = CONSTANTS["web"]
 
+IDEMPOTENCY_PENDING_LEASE_S = int(CONSTANTS["idempotency"]["pending_lease_s"])
+
 MIN_ACCURACY = _audio["min_accuracy"]
 MIN_SEMANTIC = _audio["min_semantic"]
 SEMANTIC_GATE_MAX_ACCURACY = _audio["semantic_gate_max_accuracy"]

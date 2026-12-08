@@ -64,6 +64,7 @@ def test_module_constants_match_repo_toml():
 
     data = constants.load_constants()
     s = data["script"]
+    assert config.IDEMPOTENCY_PENDING_LEASE_S == data["idempotency"]["pending_lease_s"] == 30
     assert config.max_audio_seconds == data["audio"]["max_audio_seconds"]
     assert config.MIN_PAUSE_S == data["audio"]["min_pause_s"]
     assert config.max_script_words == s["max_script_words"]

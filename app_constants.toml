@@ -469,3 +469,6 @@ category_guard_max_segments = 20
 # contain a letter (provisional, not yet measured). Not [script] free_topic_min_words, which is
 # the rule-based fallback from turn 2.
 free_topic_turn1_ready_words = 40
+
+[idempotency]
+pending_lease_s = 30 # provisional, not measured (08/12/2026)

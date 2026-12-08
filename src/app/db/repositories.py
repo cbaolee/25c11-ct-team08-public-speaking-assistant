@@ -145,8 +145,8 @@ class RateLimitRepo(Protocol):
 # public.idempotency_keys on the core project (0015). A write sent again with the same key gets
 # the first answer back instead of running twice.
 class IdempotencyRepo(Protocol):
-    # Store (user_id, key) as "pending" and return None when the key is new. When the key is
-    # already stored, change nothing and return that row (pending or done).
+    # Return None for a new key or a stale pending key taken over with the same hash.
+    # Otherwise return the existing pending or done row.
     def claim(self, user_id: UUID, key: str, request_hash: str) -> IdempotencyRecord | None: ...
 
     # Keep the answer of a finished request: status becomes "done".

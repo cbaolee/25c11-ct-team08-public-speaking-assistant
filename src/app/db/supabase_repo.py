@@ -7,7 +7,7 @@ All functions are sync; async endpoints call them via run_in_threadpool.
 
 import math
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -15,7 +15,7 @@ from postgrest.exceptions import APIError
 from storage3.exceptions import StorageApiError
 from supabase import Client
 
-from src.app.config import max_list_page_size
+from src.app.config import IDEMPOTENCY_PENDING_LEASE_S, max_list_page_size
 from src.app.db.models import (
     SESSION_METRIC_PATHS,
     SESSION_STATS_COLUMNS,
@@ -528,11 +528,24 @@ class SupabaseIdempotencyRepo:
         try:
             _execute(self._table().insert(row))
             return None
-        except ConflictError:
-            # The primary key (user_id, key) makes the insert the lock: only one request wins.
+        except (ConflictError, StorageError) as err:
             existing = self._get(user_id, key)
-            if existing is None:  # purged between the two calls: treat the key as taken
+            if existing is None:
+                if isinstance(err, StorageError):
+                    raise
                 raise StorageError("Idempotency key could not be read") from None
+            now = datetime.now(UTC)
+            cutoff = now - timedelta(seconds=IDEMPOTENCY_PENDING_LEASE_S)
+            if (existing.status == "pending" and existing.request_hash == request_hash
+                    and existing.created_at < cutoff):
+                query = (self._table().update({"created_at": now.isoformat()})
+                         .eq("user_id", str(user_id)).eq("key", key)
+                         .eq("status", "pending").lt("created_at", cutoff.isoformat()))
+                if len(_execute(query).data or []) == 1:
+                    return None
+                existing = self._get(user_id, key)
+                if existing is None:
+                    raise StorageError("Idempotency key could not be read") from None
             return existing
 
     def complete(self, user_id: UUID, key: str, response_status: int, response: Any) -> None:

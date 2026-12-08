@@ -9,7 +9,7 @@ from urllib.parse import quote
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from src.app.config import max_list_page_size
+from src.app.config import IDEMPOTENCY_PENDING_LEASE_S, max_list_page_size
 from src.app.db.models import (
     BaselineRow,
     ConflictError,
@@ -532,6 +532,16 @@ class MemoryIdempotencyRepo:
             self._purge()
             existing = self._state.idempotency_keys.get((user_id, key))
             if existing is not None:
+                if (
+                    existing.status == "pending"
+                    and existing.request_hash == request_hash
+                    and existing.created_at
+                    < self._now() - timedelta(seconds=IDEMPOTENCY_PENDING_LEASE_S)
+                ):
+                    self._state.idempotency_keys[(user_id, key)] = existing.model_copy(
+                        update={"created_at": self._now()}, deep=True
+                    )
+                    return None
                 return existing.model_copy(deep=True)
             self._state.idempotency_keys[(user_id, key)] = IdempotencyRecord(
                 user_id=user_id,
