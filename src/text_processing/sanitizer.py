@@ -1,4 +1,4 @@
-"""Stage 3 regex text sanitizer for PDF and raw text chunks."""
+"""Stage 3 regex text sanitizer for document and raw text chunks."""
 
 import re
 import unicodedata

@@ -1,4 +1,4 @@
-# Public Speaking Assistant
+# Voxora - Speaking Assistant
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
@@ -29,7 +29,7 @@ An AI coach for English learners: turn your own material into a presentation scr
 
 | Feature | What you can do |
 | --- | --- |
-| **Script Studio** | Pick a template topic or describe your event, optionally attach a PDF, Markdown or text file, and get an English MC script. A short chat asks only for what is still missing. |
+| **Script Studio** | Pick a template topic or describe your event, optionally attach a Markdown or text file, and get an English MC script. A short chat asks only for what is still missing. |
 | **Practice** | Read a saved script, your own text or a sample. Record (pause and resume allowed) or upload audio. The current sentence is highlighted at your reading speed. |
 | **Report** | Scores for accuracy, fluency, pronunciation and meaning, every marked word, pace and pause charts, and a short coach note. |
 | **Word Coach** | Retry the words you missed, one at a time. |
@@ -49,8 +49,8 @@ An AI coach for English learners: turn your own material into a presentation scr
 | Area | Tools |
 | --- | --- |
 | Backend | Python 3.12, FastAPI, Uvicorn |
-| Script generation | Groq (LLM), PyMuPDF4LLM, sentence-transformers (`all-MiniLM-L6-v2`) |
-| Content safety | Rule-based blocklist, OpenAI Moderation, optional Llama Guard 3 via Ollama |
+| Script generation | Groq (LLM), sentence-transformers (`all-MiniLM-L6-v2`) |
+| Content safety | Rule-based blocklist, optional Llama Guard 3 via Ollama |
 | Speech | Deepgram, Gladia (fallback), FFmpeg, Silero VAD, Parselmouth, jiwer, CMUdict |
 | Coach note | Cerebras (LLM), rule-based fallback |
 | Help Assistant | Groq (LLM), sentence-transformers search over `docs/help_kb` |
@@ -101,7 +101,7 @@ Never commit `.env`.
 
 1. **Sign up** with email and password, choose your accent, agree to recording, enter the 6-digit code.
 2. **Record your baseline**: 30 seconds of normal reading, once.
-3. **Script Studio**: choose a topic or describe your event, attach a PDF, Markdown or text file if you have one, save the script.
+3. **Script Studio**: choose a topic or describe your event, attach a Markdown or text file if you have one, save the script.
 4. **Practice**: choose the script and record.
 5. **Report**: read your scores and marked words; open **Word Coach** to retry missed words.
 6. **History**: come back to any past session.

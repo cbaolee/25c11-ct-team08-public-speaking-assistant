@@ -3,7 +3,7 @@ import { isMineDrawerOpen, isPhone, setMineDrawer } from './mobile_ui.js';
 import { closeNavDrawer, isNavDrawerOpen } from './nav_drawer.js';
 import { go } from './nav.js';
 import { isOpeningReport } from './screens/history.js';
-import { goStep } from './screens/practice.js';
+import { practiceAgain, minimizeEval } from './screens/practice.js';
 import { closeWordCoach } from './screens/word_coach.js';
 import { S } from './state.js';
 import { closeUserMenu } from './top_bar.js';
@@ -52,17 +52,17 @@ let tapPushed = false;
 let entries = 0, ignorePops = 0, exitAt = 0;
 const shown = el => el && !el.hidden && el.offsetParent !== null;
 const open = sel => { const el = $(sel); return !!el && !el.hidden; };
-const practiceStep = () => (S.choosing || !S.texts[S.pickerTab] ? 1 : !S.audio ? 2 : 3);
+const practiceStep = () => (S.practiceReport ? 3 : S.choosing || !S.texts[S.pickerTab] ? 1 : 2);
 const studioSavedOpen = () => { const b = $('#studioSavedButton'); return !!b && b.getAttribute('aria-expanded') === 'true'; };
 /* How many presses of Back lead to Home with nothing open */
 function depth() {
-  let d = [openCsel, open('#userMenu'), isNavDrawerOpen(), isMineDrawerOpen(), open('#wordCoach'), studioSavedOpen(), open('#helpPanel'), open('#detailPage'), open('#histDetail')].filter(Boolean).length;
+  let d = [openCsel, open('#userMenu'), isNavDrawerOpen(), isMineDrawerOpen(), open('#wordCoach'), studioSavedOpen(), open('#helpPanel'), open('#detailPage')].filter(Boolean).length;
   d += S.modal.length;
   if (S.modal.includes('scriptReader') && $('#mrMenu').classList.contains('open')) d++;
   if (S.modal.includes('settingsModal') && $('.settings-box').classList.contains('detail')) d++;
   if (S.view !== 'app') return d + (shown($('#authBack')) ? 1 : 0);
   if (S.screen === 'home') return d + (isOpeningReport() ? 1 : 0);   // a report still loading: its Back step is added during the tap
-  if (S.screen === 'practice') return d + practiceStep();
+  if (S.screen === 'practice') return d + (S.practiceReport ? 2 : 1);
   return d + 1 + (S.from && S.from !== 'home' && S.from !== S.screen ? 1 : 0);
 }
 /* Closes the top layer; false when nothing was open and the screen is already Home */
@@ -78,21 +78,21 @@ function stepBack() {
     const m = $('#' + top);
     if (top === 'scriptReader' && $('#mrMenu').classList.contains('open')) { $('#mrMoreButton').click(); return true; }
     if (top === 'settingsModal' && $('.settings-box').classList.contains('detail')) { const b = $$('#settingsDetail [data-settings-back]').find(shown); if (b) { b.click(); return true; } }
-    if (top === 'evaluatingOverlay') return true;   // an evaluation is running: Cancel is the way out
+    if (top === 'evaluatingOverlay') { minimizeEval(); return true; }   // an evaluation is running: Cancel is the way out
     if (top === 'scriptReader') { $('#scriptReader [data-close]').click(); return true; }
     closeTop(m);
     return true;
   }
   if (!$('#helpPanel').hidden) { $('#helpClose').click(); return true; }
   if (!$('#detailPage').hidden) { $('#detailBack').click(); return true; }
-  if ($('#histDetail') && !$('#histDetail').hidden) { $('#histBack').click(); return true; }   // a report opened in History
   if (S.view !== 'app') {
     const authBack = $('#authBack');
     if (shown(authBack)) { authBack.click(); return true; }
     return false;
   }
   if (S.screen === 'home') return false;
-  if (S.screen === 'practice' && practiceStep() > 1) { if (!S.rec) goStep(practiceStep() - 1); return true; }   // one step back; nothing while recording
+  if (S.screen === 'practice' && S.practiceReport) { practiceAgain().catch(console.error); return true; }
+  if (S.screen === 'practice' && S.rec && practiceStep() === 2) return true;
   const back = $$('#screen' + S.screen.charAt(0).toUpperCase() + S.screen.slice(1) + ' [data-back]').find(shown);
   if (back) back.click(); else go('home');
   return true;

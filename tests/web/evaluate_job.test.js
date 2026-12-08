@@ -4,21 +4,19 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const client = require('../../src/web/static/js/evaluate_client.js');
 
-const BACKGROUND_MS = 5000;   // CONFIG.EVALUATE_BACKGROUND_AFTER_MS in the harness
 const COUNT_MS = 30;          // CONFIG.EVAL_COUNT_STEP_MS in the harness
-const HOLD_MS = 3000;         // CONFIG.EVAL_DOCK_HOLD_MS in the harness
 
 function harness(replies) {
   const source = fs.readFileSync('src/web/static/js/screens/practice.js', 'utf8');
-  const code = source.slice(source.indexOf('export function cancelEval()'), source.indexOf('export function finishEvalReal')).replaceAll('export ', '');
+  const code = source.slice(source.indexOf('export function cancelEval()'), source.indexOf('export async function finishEvalReal')).replaceAll('export ', '');
   const nodes = new Map(), calls = [], kept = [], timers = [], intervals = [], errors = [], finished = [], closed = [], dialogs = [], screens = [];
   const node = () => ({ textContent: '', innerHTML: '', hidden: false, offsetWidth: 0, style: {}, dataset: {}, attrs: {}, classes: new Set(),
-    setAttribute(k, v) { this.attrs[k] = v; },
+    setAttribute(k, v) { this.attrs[k] = v; }, focus() {},
     get classList() { const c = this.classes; return { add: (...x) => x.forEach(n => c.add(n)), remove: (...x) => x.forEach(n => c.delete(n)), contains: n => c.has(n), toggle: (n, on) => (on ? c.add(n) : c.delete(n)) }; } });
   const $ = key => { if (!nodes.has(key)) nodes.set(key, node()); return nodes.get(key); };
-  const ctx = { S: { audio: { kind: 'file', name: 'a.wav', file: 'audio' } },
-    CONFIG: { EVALUATE_BACKGROUND_AFTER_MS: BACKGROUND_MS, EVAL_COUNT_STEP_MS: COUNT_MS, EVAL_DOCK_HOLD_MS: HOLD_MS, EVAL_JOB: { pollMs: 700, maxWaitS: 360, weights: {}, tauS: 20, closeDelayMs: 400, announcePct: 25 } },
-    EvaluateClient: client, AbortController, Date, encodeURIComponent,
+  const ctx = { S: { screen: 'practice', audio: { kind: 'file', name: 'a.wav', file: 'audio' } },
+    CONFIG: { EVAL_COUNT_STEP_MS: COUNT_MS, EVAL_JOB: { pollMs: 700, maxWaitS: 360, weights: {}, tauS: 20, closeDelayMs: 400, announcePct: 25 } },
+    renderPractice() {}, EvaluateClient: client, AbortController, Date, encodeURIComponent,
     FormData: class { append() {} }, $, $$: sel => sel.includes('#evBar') ? [$('#evBar'), $('#evDockBar')] : [], T: (x) => x, openModal() {}, closeModal(...args) { closed.push(args); }, toast() {}, openBaselineGate() {}, showEvalError: null,
     openConfirmDialog: (...args) => dialogs.push(args), go: name => screens.push(name), safeRun: fn => fn(),
     setTimeout: (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; }, clearTimeout: t => { if (t) t.cleared = true; },
@@ -64,30 +62,21 @@ test('the shown percent counts up one step per tick and the bar follows it', asy
   assert.equal(h.nodes.get('.ev-fill').style.width, '15%');
 });
 
-test('after the delay the evaluation moves to the dock, sends the user Home and finishes in a pop-up', async () => {
-  const h = harness([{ status: 202, body: { job_id: 'id' } }, running(20, 'stt'), { status: 200, body: { status: 'done', progress: 100, stages: [], result: { value: 2 } } }]);
+test('evaluation stays open until explicitly minimized', async () => {
+  const h = harness([{ status: 202, body: { job_id: 'id' } }, ...Array.from({ length: 20 }, () => running(20, 'stt'))]);
   h.ctx.runEvalReal({ text: 'hello' }); await flush();
-  h.timers.find(t => t.ms === BACKGROUND_MS).fn();
-  assert.equal(h.ctx.S.evaluation.background, true);
-  assert.deepEqual(h.screens, ['home']);
-  assert.equal(h.dialogs[0][0], 'eval.bgT');
-  assert.equal(h.nodes.get('#evDock').hidden, false);
-  h.poll(); await flush();
-  h.tick(120);
-  assert.equal(h.finished[0][2], true);
-  assert.equal(h.ctx.S.evaluation, null);
-  const hold = h.timers.find(t => t.ms === HOLD_MS);
-  assert.ok(hold);
-  hold.fn();   // reduced motion in the harness: removed at once
-  assert.equal(h.nodes.get('#evDock').hidden, true);
-});
-
-test('a finished evaluation does not move to the background', async () => {
-  const h = harness([{ status: 202, body: { job_id: 'id' } }, { status: 200, body: { status: 'done', progress: 100, stages: [], result: {} } }]);
-  h.ctx.runEvalReal({ text: 'hello' }); await flush();
-  h.timers.find(t => t.ms === BACKGROUND_MS).fn();
-  assert.equal(h.ctx.S.evaluation.background, false);
+  for (let elapsed = 0; elapsed < 11200; elapsed += 700) {
+    const pending = h.timers.filter(t => !t.cleared);
+    for (const t of pending) { t.remaining = (t.remaining ?? t.ms) - 700; if (t.remaining <= 0) { t.cleared = true; t.fn(); } }
+    h.tick(24); await flush();
+  }
   assert.deepEqual(h.screens, []);
+  assert.equal(h.ctx.S.evaluation.background, false);
+  h.ctx.minimizeEval();
+  assert.equal(h.ctx.S.evaluation.background, true);
+  assert.equal(h.ctx.S.screen, 'practice');
+  assert.deepEqual(h.screens, []);
+  assert.equal(h.nodes.get('#evDock').hidden, false);
 });
 
 test('cancel deletes the job and prevents further polling', async () => {
@@ -116,4 +105,28 @@ test('announces stage and quarter changes and shows only the STT estimate note',
   h.poll(); await flush(); h.tick(); assert.equal(live.textContent, 'eval.stages.stt - eval.percentLabel');
   assert.equal(h.nodes.get('#ovStep').textContent, 'eval.estimateNote');
   assert.equal(h.nodes.get('#ovStep').hidden, false);
+});
+
+
+test('failure while away announces error without opening the error panel', async () => {
+  const h = harness([{ status: 202, body: { job_id: 'id' } }, { status: 404, body: {} }]);
+  const notices = []; h.ctx.showEvalNotice = (...args) => notices.push(args); h.ctx.S.screen = 'home';
+  h.ctx.runEvalReal({ text: 'hello' }); await flush();
+  assert.equal(notices[0][0], true); assert.equal(h.errors.length, 0);
+});
+
+test('real completion while away saves report and announces it', async () => {
+  const h = harness([]), src = fs.readFileSync('src/web/static/js/screens/practice.js', 'utf8');
+  const code = src.slice(src.indexOf('export async function finishEvalReal'), src.indexOf('export function discardPracticeReport')).replace('export ', '');
+  const notices = []; Object.assign(h.ctx, { EvaluateClient: { mapResult: () => ({ an: { dur: 1 }, sc: { status: 'ok' } }) }, document: { dispatchEvent() {} }, CustomEvent: class {}, dropRecording() {}, URL: { createObjectURL: () => 'blob' }, coachNoteMode: () => 'none', showEvalNotice: (...a) => notices.push(a), $$: () => [] });
+  Object.assign(h.ctx.S, { screen: 'home', user: {}, nextId: 1, sessions: [] }); vm.runInContext(code, h.ctx);
+  await h.ctx.finishEvalReal({}, { text: 'x' }, false); assert.ok(h.ctx.S.practiceReport); assert.equal(notices[0][0], false); assert.deepEqual(h.screens, []);
+});
+
+test('minimizing while coach feedback is pending still ends and hides dock', async () => {
+  const h = harness([]), src = fs.readFileSync('src/web/static/js/screens/practice.js', 'utf8');
+  const code = src.slice(src.indexOf('export async function finishEvalReal'), src.indexOf('export function discardPracticeReport')).replace('export ', '');
+  let resolveCoach, ended = 0; Object.assign(h.ctx, { EvaluateClient: { mapResult: () => ({ an: { dur: 1 }, sc: { status: 'ok' } }) }, document: { dispatchEvent() {} }, CustomEvent: class {}, dropRecording() {}, URL: { createObjectURL: () => 'blob' }, coachNoteMode: () => 'remote', prefetchCoachNote: () => new Promise(r => { resolveCoach = r; }), $$: () => [] });
+  h.ctx.CONFIG.COACH = { reportWaitS: 1 }; Object.assign(h.ctx.S, { user: {}, nextId: 1, sessions: [], evaluation: { background: false } }); vm.runInContext(code, h.ctx);
+  const done = h.ctx.finishEvalReal({}, { text: 'x' }, false, () => { ended++; h.nodes.get('#evDock').hidden = true; }); h.ctx.minimizeEval(); assert.equal(h.nodes.get('#evDock').hidden, false); resolveCoach(); await done; assert.equal(ended, 1); assert.equal(h.nodes.get('#evDock').hidden, true);
 });

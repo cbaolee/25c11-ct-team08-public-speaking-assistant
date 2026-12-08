@@ -10,12 +10,11 @@ import tomllib
 from contextlib import asynccontextmanager
 from pathlib import Path
 from time import perf_counter
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 import anyio
 import anyio.to_thread
-import httpx
 from fastapi import (
     BackgroundTasks,
     Depends,
@@ -40,8 +39,6 @@ from src.app.config import (
     eta_buffer_s,
     max_audio_seconds,
     max_list_page_size,
-    max_pdf_pages,
-    max_pdf_size_bytes,
     max_request_bytes,
     max_saved_scripts,
     max_script_chars,
@@ -69,6 +66,7 @@ from src.app.db.models import (
     ScriptPatch,
     ScriptRow,
     SessionRow,
+    SessionScriptKind,
     StorageError,
     build_content_hash,
     build_object_path,
@@ -88,8 +86,6 @@ from src.app.deps import (
 )
 from src.app.help import route as help_routes
 from src.app.help.kb import warm_help_index
-from src.app.key_pool import KeyPool
-from src.app.rate_limit import SlidingWindowLimiter
 from src.app.routes import auth as auth_routes
 from src.app.routes import baselines, coach, practice
 from src.app.routes import feedback as feedback_routes
@@ -150,14 +146,7 @@ from src.text_processing.parser import (
 )
 from src.text_processing.pipeline import ScriptGenerationPipeline
 from src.text_processing.sanitizer import sanitize_chunks, sanitize_text
-from src.text_processing.script_validation import (
-    OpenAIModerationClient,
-    ScriptValidationService,
-    ScriptValidator,
-    ValidationCache,
-    finding_dict,
-    layer1_findings,
-)
+from src.text_processing.script_findings import finding_dict, layer1_findings
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 PYPROJECT_FILE = Path(__file__).resolve().parents[2] / "pyproject.toml"
@@ -295,65 +284,6 @@ def get_script_pipeline() -> ScriptGenerationPipeline:
     return _script_pipeline
 
 
-_script_validation_service: ScriptValidationService | None = None
-_script_validation_lock = threading.Lock()
-_validation_constants = CONSTANTS["script_validation"]
-_script_validation_limiter = SlidingWindowLimiter(
-    _validation_constants["requests_per_window"], _validation_constants["window_s"]
-)
-
-
-def get_script_validation_service() -> ScriptValidationService:
-    global _script_validation_service
-    with _script_validation_lock:
-        if _script_validation_service is None:
-            c = _validation_constants
-            pool = (
-                KeyPool(
-                    "openai",
-                    settings.openai_api_keys,
-                    cooldown_s=c["openai_rate_limited_cooldown_s"],
-                )
-                if settings.openai_api_keys
-                else None
-            )
-            openai = (
-                OpenAIModerationClient(
-                    pool,
-                    settings.openai_api_moderation_model,
-                    httpx.Client(trust_env=False),
-                    c["openai_timeout_s"],
-                )
-                if pool
-                else None
-            )
-            guard_model = settings.guard_model or DEFAULT_LLAMA_GUARD_MODEL
-            guard = (
-                ContentModerator(
-                    enable_llama_guard=True,
-                    ollama_url=settings.ollama_host,
-                    ollama_api_key=settings.ollama_api_key or None,
-                    llama_guard_model=guard_model,
-                    ollama_timeout_s=c["llama_guard_timeout_s"],
-                )
-                if settings.ollama_host
-                else None
-            )
-            validator = ScriptValidator(get_script_pipeline().moderator, openai, guard)
-            _script_validation_service = ScriptValidationService(
-                validator,
-                ValidationCache(c["cache_max_entries"], c["cache_ttl_s"]),
-                openai_model=settings.openai_api_moderation_model,
-                guard_model=guard_model,
-            )
-        return _script_validation_service
-
-
-class ValidateScriptPayload(BaseModel):
-    text: str
-    source: Literal["my_script", "write_own", "generated"]
-
-
 class SaveScriptPayload(BaseModel):
     title: str = Field(default="Untitled Script", max_length=script_title_max_chars)
     body: str
@@ -373,12 +303,9 @@ async def web_config() -> dict[str, Any]:
         "max_audio_seconds": max_audio_seconds,
         "script_title_max_chars": script_title_max_chars,
         "max_turn_text_chars": max_turn_text_chars,
-        "max_pdf_size_bytes": max_pdf_size_bytes,
-        "max_pdf_pages": max_pdf_pages,
         "max_text_file_bytes": max_text_file_bytes,
         "max_text_file_words": max_text_file_words,
         "file_size_limits_bytes": {
-            ".pdf": max_pdf_size_bytes,
             ".md": max_text_file_bytes,
             ".txt": max_text_file_bytes,
         },
@@ -401,6 +328,9 @@ async def web_config() -> dict[str, Any]:
                 "clip_pad_s",
             )
         },
+        "min_accuracy": CONSTANTS["audio"]["min_accuracy"],
+        "min_semantic": CONSTANTS["audio"]["min_semantic"],
+        "semantic_gate_max_accuracy": CONSTANTS["audio"]["semantic_gate_max_accuracy"],
         "evaluate_job": {
             key: CONSTANTS["evaluate_job"][key]
             for key in (
@@ -412,7 +342,7 @@ async def web_config() -> dict[str, Any]:
                 "announce_step_pct",
             )
         },
-        "coach": {"max_focus_items": CONSTANTS["coach"]["max_focus_items"]},
+        "coach": {key: CONSTANTS["coach"][key] for key in ("max_focus_items", "report_wait_s")},
         "retention": {"insufficient_days": CONSTANTS["retention"]["insufficient_days"]},
         "feedback": {
             key: CONSTANTS["feedback"][key]
@@ -535,6 +465,7 @@ def _save_result_to_history(
     source_audio_path: Path | None,
     baseline_id: UUID | None = None,
     script_id: UUID | None = None,
+    script_kind: SessionScriptKind = "free",
     topic: str | None = None,
     accent: str | None = None,
 ) -> str | None:
@@ -583,6 +514,7 @@ def _save_result_to_history(
             status=result.status,
             result=result_without_series,
             result_schema_version=result.schema_version,
+            script_kind=script_kind,
             reason=result.reason,
             overall=result.overall,
             label=result.label,
@@ -694,7 +626,9 @@ async def get_session(
     if row is None:
         return JSONResponse(status_code=404, content={"error": "session_not_found"})
 
-    data = row.model_dump(mode="json", exclude={"user_id", "audio_path", "series_path"})
+    data = row.model_dump(
+        mode="json", exclude={"user_id", "audio_path", "series_path", "coach_note"}
+    )
 
     if not row.is_compact and row.series_path:
         if row.series_path != series_path:   # stored under another path: fetch that one instead
@@ -863,6 +797,7 @@ async def evaluate_endpoint(
     background_tasks: BackgroundTasks,
     script_id: Annotated[str, Form()] = "",
     topic: Annotated[str, Form()] = "",
+    script_kind: Annotated[SessionScriptKind, Form()] = "free",
 ):
     """
     Score one practice session and save it to the user's history.
@@ -876,6 +811,14 @@ async def evaluate_endpoint(
     script_error = _validate_script(script)
     if script_error is not None:
         return script_error
+    if script_kind == "saved" and not script_id.strip():
+        return JSONResponse(
+            status_code=422,
+            content={
+                "error_code": "invalid_script_id",
+                "message": "A saved practice must include its saved script id.",
+            },
+        )
 
     script_row: ScriptRow | None = None
     if script_id.strip():
@@ -969,6 +912,10 @@ async def evaluate_endpoint(
         )
 
     def save(result):
+        if result.status != "ok":
+            return result.model_copy(update={"session_id": None, "saved": False}).model_dump(
+                mode="json"
+            )
         session_id = None
         save_started = perf_counter()
         try:
@@ -981,6 +928,7 @@ async def evaluate_endpoint(
                 source_audio_path=audio_path,
                 baseline_id=baseline_row.id if baseline_row else None,
                 script_id=script_row.id if script_row else None,
+                script_kind="saved" if script_row else script_kind,
                 topic=session_topic,
                 accent=accent,
             )
@@ -1059,7 +1007,6 @@ async def generate_script_endpoint(
     duration_min: Annotated[int, Form()] = 5,
     greeting: Annotated[str, Form()] = "",
     raw_text: Annotated[str, Form()] = "",
-    pdf: Annotated[UploadFile | None, File()] = None,
     session_id: Annotated[str, Form()] = "",
     user_feedback: Annotated[str, Form()] = "",
     client_msg_id: Annotated[str, Form()] = "",
@@ -1075,7 +1022,6 @@ async def generate_script_endpoint(
     _validate_turn_text(user_feedback)
     _validate_turn_text(raw_text)
 
-    pdf_path: str | None = None
     clean_topic = topic.strip()
     clean_session_id = session_id.strip() or None
     clean_feedback = user_feedback.strip() or None
@@ -1096,8 +1042,7 @@ async def generate_script_endpoint(
     # Order matters (ADR-015): bad input and a busy user are refused before anything is counted,
     # and the limits are counted before an upload is written to disk.
     validate_generate_input(clean_topic, duration_min, clean_feedback)
-    has_pdf = pdf is not None and (pdf.filename or "").lower().endswith(".pdf") and pdf.size != 0
-    reject_gibberish(user_feedback, raw_text, has_file=has_pdf)
+    reject_gibberish(user_feedback, raw_text, has_file=False)
     await run_in_threadpool(
         guard_category_generate,
         pipeline,
@@ -1118,34 +1063,10 @@ async def generate_script_endpoint(
     if block is not None:
         return rate_limited_response(block)
 
-    if pdf is not None and pdf.filename:
-        # Fixed ".pdf" suffix; enforce the 25 MB PDF ceiling (not the 100 MB audio ceiling).
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp_file:
-            pdf_path = tmp_file.name
-        try:
-            await run_in_threadpool(
-                save_upload_limited,
-                pdf,
-                Path(pdf_path),
-                max_bytes=max_pdf_size_bytes,
-                audio=False,
-            )
-        except AudioRejected as exc:
-            Path(pdf_path).unlink(missing_ok=True)
-            raise ScriptGenerationError(
-                error_code="file_too_large" if exc.code == "too_large" else exc.code,
-                message=exc.message,
-                status_code=422,
-            ) from exc
-        except Exception:
-            Path(pdf_path).unlink(missing_ok=True)
-            raise
-
     req = ScriptGenerationRequest(
         topic=clean_topic,
         category=category or None,
         duration_min=duration_min,
-        pdf_path=pdf_path,
         raw_text=raw_text or None,
         greeting=greeting or None,
         user_id=user_id,
@@ -1156,11 +1077,9 @@ async def generate_script_endpoint(
     # Checked again: another request of this user may have created a job during the awaits above.
     # Nothing is awaited between this check and create_job, so two requests cannot both pass.
     if pipeline.has_active_job(user_id):
-        if pdf_path:
-            Path(pdf_path).unlink(missing_ok=True)
         return rate_limited_response(job_running_block())
     job = pipeline.create_job(user_id=user_id, duration_min=duration_min)
-    background_tasks.add_task(pipeline.run_job, job.job_id, req, True)
+    background_tasks.add_task(pipeline.run_job, job.job_id, req)
     return {
         "job_id": job.job_id,
         "status": job.status,
@@ -1218,7 +1137,7 @@ def _validate_turn_text(text: str) -> None:
 async def _read_document_upload_limited(
     upload: UploadFile, *, chunk_size: int = upload_read_chunk_bytes
 ) -> bytes:
-    """Stream-read an uploaded .pdf/.md/.txt file up to its per-type byte ceiling."""
+    """Stream-read an uploaded .md/.txt file up to its per-type byte ceiling."""
     filename = upload.filename or ""
     try:
         max_bytes = max_bytes_for_extension(filename)
@@ -2025,38 +1944,13 @@ def _save_script_row(repos: Repos, user_id: UUID, data: NewScript) -> tuple[Scri
     return repos.scripts.create_script(user_id, data), True
 
 
-@app.post("/api/scripts/validate")
-async def validate_script_endpoint(
-    payload: ValidateScriptPayload,
-    user: Annotated[CurrentUser, Depends(get_current_user)],
-):
-    error = _validate_script(payload.text)
-    if error is not None:
-        return error
-    if not _script_validation_limiter.hit(user.id):
-        return _script_error(
-            429, "rate_limited", "Too many script checks. Please wait a moment and try again."
-        )
-    try:
-        service = get_script_validation_service()
-        result, cached = await run_in_threadpool(service.check, payload.text)
-    except Exception as exc:
-        logger.error("script validation unavailable: %s", type(exc).__name__)
-        return _script_error(
-            503,
-            "script_validation_unavailable",
-            "The script check could not run. Please try again.",
-        )
-    return {**result.to_dict(), "cached": cached}
-
-
 def _script_rejected(
     err: ScriptGenerationError, title: str | None, body: str | None
 ) -> JSONResponse:
     """422 `content_rejected` for a save or edit, with where Layer 1 blocked it (ADR-018 D7).
 
     `findings` are per-sentence Layer 1 hits in the sanitized `body` (code point offsets, the
-    same shape as `/api/scripts/validate`). They are empty when only Llama Guard rejected the
+    same shape as before ADR-026). They are empty when only Llama Guard rejected the
     text, because Layer 2 judges the whole text and cannot point at a sentence.
     """
     moderator = get_script_pipeline().moderator

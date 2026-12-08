@@ -84,6 +84,8 @@ class SessionRepo(Protocol):
 
     def get_session(self, user_id: UUID, session_id: UUID) -> SessionRow | None: ...
 
+    def set_coach_note_if_empty(self, user_id: UUID, session_id: UUID, note: dict) -> bool: ...
+
     def list_sessions(
         self, user_id: UUID, limit: int, cursor: str | None
     ) -> list[SessionSummary]: ...
@@ -143,8 +145,8 @@ class RateLimitRepo(Protocol):
 # public.idempotency_keys on the core project (0015). A write sent again with the same key gets
 # the first answer back instead of running twice.
 class IdempotencyRepo(Protocol):
-    # Store (user_id, key) as "pending" and return None when the key is new. When the key is
-    # already stored, change nothing and return that row (pending or done).
+    # Return None for a new key or a stale pending key taken over with the same hash.
+    # Otherwise return the existing pending or done row.
     def claim(self, user_id: UUID, key: str, request_hash: str) -> IdempotencyRecord | None: ...
 
     # Keep the answer of a finished request: status becomes "done".
@@ -247,11 +249,6 @@ class WeeklyReportRepo(Protocol):
 
     def set_emailed(self, user_id: UUID, week_start: date, emailed_at: datetime) -> None: ...
 
-    # Delete shown reports (one week, or all when week_start is None). The row stays with
-    # basis "none", so the job does not build it again.
-    # Returns how many were hidden.
-    def hide_reports(self, user_id: UUID, week_start: date | None) -> int: ...
-
     # Every row with week_start < keep_from (also basis "none"). Returns how many were deleted.
     def delete_before(self, user_id: UUID, keep_from: date) -> int: ...
 
@@ -284,10 +281,6 @@ class PeriodReportRepo(Protocol):
     def list_monthly(
         self, user_id: UUID, before: date | None, limit: int
     ) -> list[PeriodReportRow]: ...
-
-    # Delete shown Monthly Reports (one month, or all when month_start is None), kept as
-    # basis "none" rows like hide_reports. Returns how many were hidden.
-    def hide_monthly(self, user_id: UUID, month_start: date | None) -> int: ...
 
     def set_monthly_emailed(
         self, user_id: UUID, month_start: date, emailed_at: datetime

@@ -64,15 +64,13 @@ def test_module_constants_match_repo_toml():
 
     data = constants.load_constants()
     s = data["script"]
+    assert config.IDEMPOTENCY_PENDING_LEASE_S == data["idempotency"]["pending_lease_s"] == 30
     assert config.max_audio_seconds == data["audio"]["max_audio_seconds"]
     assert config.MIN_PAUSE_S == data["audio"]["min_pause_s"]
     assert config.max_script_words == s["max_script_words"]
     assert config.max_script_chars == s["max_script_chars"]
     assert config.max_turn_text_chars == s["max_turn_text_chars"]
     assert config.composer_max_words == data["web"]["composer_max_words"]
-    assert config.min_pdf_size_bytes == s["min_pdf_size_bytes"]
-    assert config.max_pdf_size_bytes == s["max_pdf_size_bytes"]
-    assert config.max_pdf_pages == s["max_pdf_pages"]
     assert config.max_text_file_bytes == s["max_text_file_bytes"]
     assert config.max_text_file_words == s["max_text_file_words"]
     assert config.slot_fill_min_words == s["slot_fill_min_words"]
@@ -144,9 +142,6 @@ def test_module_constants_match_repo_toml():
     assert text_processing.COMPACTION_MAX_TOKENS == s["compaction_max_tokens"]
     assert text_processing.TURN1_MAX_TOKENS == s["turn1_max_tokens"]
     assert text_processing.FOLLOWUP_MAX_TOKENS == s["followup_max_tokens"]
-    assert parser.MIN_PDF_SIZE_BYTES == s["min_pdf_size_bytes"]
-    assert parser.MAX_PDF_SIZE_BYTES == s["max_pdf_size_bytes"]
-    assert parser.MAX_POC_PAGES == s["max_pdf_pages"]
     assert parser.MAX_TEXT_FILE_BYTES == s["max_text_file_bytes"]
     assert parser.MAX_TEXT_FILE_WORDS == s["max_text_file_words"]
     assert parser.MAX_TURN_TEXT_CHARS == s["max_turn_text_chars"]
@@ -206,15 +201,16 @@ def test_api_config_returns_web_section():
     data = constants.load_constants()
     assert all(body[key] == value for key, value in data["web"].items())
     assert body["max_saved_scripts"] == config.max_saved_scripts
+    assert body["min_accuracy"] == data["audio"]["min_accuracy"] == config.MIN_ACCURACY == 20
+    assert body["min_semantic"] == data["audio"]["min_semantic"] == config.MIN_SEMANTIC == 20
+    assert (body["semantic_gate_max_accuracy"] == data["audio"]["semantic_gate_max_accuracy"]
+            == config.SEMANTIC_GATE_MAX_ACCURACY == 50)
     assert body["max_audio_seconds"] == config.max_audio_seconds
     assert body["script_title_max_chars"] == config.script_title_max_chars
     assert body["max_turn_text_chars"] == data["script"]["max_turn_text_chars"]
-    assert body["max_pdf_size_bytes"] == data["script"]["max_pdf_size_bytes"]
-    assert body["max_pdf_pages"] == data["script"]["max_pdf_pages"]
     assert body["max_text_file_bytes"] == data["script"]["max_text_file_bytes"]
     assert body["max_text_file_words"] == data["script"]["max_text_file_words"]
     assert body["file_size_limits_bytes"] == {
-        ".pdf": data["script"]["max_pdf_size_bytes"],
         ".md": data["script"]["max_text_file_bytes"],
         ".txt": data["script"]["max_text_file_bytes"],
     }
@@ -236,7 +232,8 @@ def test_api_config_returns_web_section():
     assert body["retry"]["sentence_min_error_ratio"] == 0.30
     for key in ("stt_estimate_tau_s", "done_close_delay_ms", "announce_step_pct"):
         assert body["evaluate_job"][key] == data["evaluate_job"][key]
-    assert body["coach"]["max_focus_items"] == data["coach"]["max_focus_items"]
+    for key in ("max_focus_items", "report_wait_s"):
+        assert body["coach"][key] == data["coach"][key]
 
 
 def test_ui_reads_every_web_key():

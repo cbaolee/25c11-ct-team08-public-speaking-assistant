@@ -1,7 +1,6 @@
-"""Unit tests for unified .pdf, .md, and .txt validation and chunk parsing."""
+"""Unit tests for unified .md and .txt validation and chunk parsing."""
 
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
@@ -9,7 +8,6 @@ from src.app import constants
 from src.text_processing.parser import (
     MAX_TEXT_FILE_BYTES,
     MAX_TEXT_FILE_WORDS,
-    DocumentChunk,
     DocumentParserError,
     validate_and_parse_document,
     validate_text_file,
@@ -55,20 +53,6 @@ def test_parse_plain_text_utf8_bom(tmp_path: Path) -> None:
     chunks = validate_and_parse_document(str(txt_file), "speech_notes.txt")
     assert len(chunks) == 1
     assert "thuyết trình" in chunks[0].content
-
-
-def test_parse_pdf_delegates_to_pdf_pipeline(tmp_path: Path) -> None:
-    pdf_file = tmp_path / "slides.pdf"
-    pdf_file.write_bytes(b"%PDF-1.4\n" + b"0" * 1200)
-    expected = [DocumentChunk(1, "Slide 1", 1, "Key metrics from Q4.")]
-    with (
-        patch("src.text_processing.parser.validate_pdf_file", return_value=1) as mock_val,
-        patch("src.text_processing.parser.parse_input_to_chunks", return_value=expected) as mock_p,
-    ):
-        chunks = validate_and_parse_document(str(pdf_file), "slides.pdf")
-    mock_val.assert_called_once_with(str(pdf_file))
-    mock_p.assert_called_once_with(pdf_path=str(pdf_file), ocr_runner=None)
-    assert chunks == expected
 
 
 @pytest.mark.parametrize("filename", ["report.docx", "malware.exe", "README"])

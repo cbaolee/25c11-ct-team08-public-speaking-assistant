@@ -266,3 +266,5 @@ desktop.ini
 # Benchmark local
 scripts/
 .test-temp/
+.task-temp/
+eval/

@@ -11,7 +11,8 @@ def test_manifest_is_served_with_install_fields():
     manifest = response.json()
     assert manifest["start_url"] == "/"
     assert manifest["display"] == "standalone"
-    assert manifest["short_name"] == "PS Assistant"
+    assert manifest["name"] == "Voxora - Speaking Assistant"
+    assert manifest["short_name"] == "Voxora"
     sizes = {(icon["sizes"], icon["purpose"]) for icon in manifest["icons"]}
     assert {("192x192", "any"), ("512x512", "any"), ("512x512", "maskable")} <= sizes
 

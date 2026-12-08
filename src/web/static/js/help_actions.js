@@ -2,6 +2,7 @@ import { go } from './nav.js';
 import { openReport as openFeedbackModal } from './modals/feedback_form.js';
 import { openSettings } from './modals/settings_modal.js';
 import { openReport } from './screens/history.js';
+import { openReportLink } from './screens/report_card.js';
 import { openTodayEvent } from './screens/schedule.js';
 import { S } from './state.js';
 import { $ } from './utils.js';
@@ -36,7 +37,7 @@ export const HELP_ACTIONS = {
   'open_home': { label: 'help.act.home', run: () => go('home') },
   'open_history': { label: 'help.act.history', run: () => go('home', { scrollTo: 'histSection' }) },
   'open_latest_report': { label: 'help.act.latestReport', run: openLatestReport },
-  'open_weekly_report': { label: 'help.act.weeklyReport', run: () => go('home', { scrollTo: 'reportCard' }) },
+  'open_weekly_report': { label: 'help.act.weeklyReport', run: () => openReportLink({ kind: 'weekly' }) },
   'open_script_studio': { label: 'help.act.scriptStudio', run: () => go('scriptStudio') },
   'open_practice': { label: 'help.act.practice', run: () => go('practice') },
   'open_schedule': { label: 'help.act.schedule', run: () => go('schedule') },

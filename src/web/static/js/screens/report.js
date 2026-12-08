@@ -3,11 +3,11 @@ import { api, readJson } from '../api.js';
 import { chart, hideTip, showTip } from '../charts.js';
 import { ADR, adviceList, fx, hasBase, paceWindows, progressDelta, sh } from '../data.js';
 import { T } from '../i18n.js';
-import { go, moveSegPills } from '../nav.js';
+import { endLeaving, go, moveSegPills } from '../nav.js';
 import { deltaPill } from '../screens/home.js';
 import { CONFIG, RENDER, S } from '../state.js';
 import { openWordCoach, openSentenceCoach, closeWordCoach } from './word_coach.js';
-import { openModal } from '../ui.js';
+import { practiceAgain } from './practice.js';
 import { $, $$, IC, esc, fmtTime, plain } from '../utils.js';
 
 /* ---------- Report ---------- */
@@ -64,7 +64,44 @@ export function bindTxTips() {
   window.addEventListener('scroll', hideTip, { passive: true });
 }
 
-/* ---- score breakdown (read only); one "View details" button below opens the tabbed detail window ---- */
+/* ---- transcript highlight filters ---- */
+let txFilter = 'all';
+export function buildTxFilters(an) {
+  const wrong = an.words.filter(w => w.status === 'wrong').length;
+  const near = an.words.filter(w => w.status === 'near').length;
+  const missing = an.words.filter(w => w.status === 'missing').length;
+  const pause = an.words.filter(w => w.pauseAfter && w.pauseAfter.kind !== 'natural').length;
+  const filler = an.words.filter(w => w.fillerAfter).length;
+  const items = [
+    ['all', T('report.filterAll'), wrong + near + missing + pause + filler, null],
+    ['wrong', T('report.filterWrong'), wrong, 'var(--bad)'],
+    ['near', T('report.filterNear'), near, 'var(--warn-mark)'],
+    ['missing', T('report.filterMissing'), missing, 'var(--muted)'],
+    ['pause', T('report.filterPause'), pause, 'var(--bad)'],
+    ['filler', T('report.filterFiller'), filler, 'var(--accent)']
+  ].filter(x => x[0] === 'all' || x[2] > 0);
+  return items.map(([id, label, count, dot]) =>
+    '<button type="button" class="tx-flt" data-tx-filter="' + id + '" aria-pressed="' + String(txFilter === id) + '">' +
+    (dot ? '<span class="tx-flt-dot" style="background:' + dot + '" aria-hidden="true"></span>' : '') +
+    esc(label) + (count > 0 ? ' (' + count + ')' : '') + '</button>'
+  ).join('');
+}
+export function setTxFilter(kind) {
+  txFilter = kind || 'all';
+  $$('#txFilters .tx-flt').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-tx-filter') === txFilter)));
+  const all = txFilter === 'all';
+  $$('#transcriptView .w').forEach(el => {
+    const keep = all || (txFilter === 'wrong' && el.classList.contains('w-wrong')) ||
+      (txFilter === 'near' && el.classList.contains('w-near')) ||
+      (txFilter === 'missing' && el.classList.contains('w-missing'));
+    el.classList.toggle('tx-dim', !keep);
+  });
+  $$('#transcriptView .pausechip').forEach(el => el.classList.toggle('tx-dim', !all && txFilter !== 'pause'));
+  $$('#transcriptView .fillerchip').forEach(el => el.classList.toggle('tx-dim', !all && txFilter !== 'filler'));
+}
+
+/* ---- score breakdown: clickable cards that slide into the inline detail view (no modal overlay) ---- */
+const CHEV_R = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 export function partsHtml(sc) {
   const rows = [
     ['A', 'pA', 'wA', sc.A, T('report.dA', { n: sc.sub + sc.del, total: sc.N })],
@@ -72,8 +109,27 @@ export function partsHtml(sc) {
     ['P', 'pP', 'wP', sc.P, T('report.dP')],
     ['S', 'pS', 'wS', sc.S, T('report.dS', { n: sc.cosOk, total: sc.nSent })]
   ];
-  return '<ul class="parts">' + rows.map(r => '<li><div class="top"><span>' + esc(T('report.' + r[1])) + ' <small>' + esc(T('report.' + r[2])) + '</small></span><span>' + esc(sh(r[3])) + '</span></div><div class="bar" aria-hidden="true"><i style="width:' + (Number.isFinite(r[3]) ? Math.round(r[3]) : 0) + '%"></i></div><small>' + esc(r[4]) + '</small></li>').join('') + '</ul>' +
-    '<button type="button" class="btn btn-primary rep-details" data-details aria-haspopup="dialog">' + esc(T('part.view')) + IC.chev + '</button>';
+  return '<ul class="part-list">' + rows.map(([key, nameKey, weightKey, val, desc]) => {
+    const num = Number.isFinite(val) ? Math.max(0, Math.min(100, Math.round(val))) : 0;
+    const tone = !Number.isFinite(val) ? '' : val >= CONFIG.PART_GOOD_MIN ? '' : val >= 70 ? ' warn' : ' bad';
+    return '<li><button type="button" class="part-btn' + tone + '" data-open-part="' + key + '">' +
+      '<div class="part-btn-top"><span class="part-btn-name"><strong>' + esc(T('report.' + nameKey)) + '</strong><small>' + esc(T('report.' + weightKey)) + '</small></span>' +
+      '<span class="part-btn-score">' + esc(sh(val)) + CHEV_R + '</span></div>' +
+      '<div class="bar" aria-hidden="true"><i style="width:' + num + '%"></i></div>' +
+      '<span class="part-btn-sub">' + esc(desc) + '</span></button></li>';
+  }).join('') + '</ul>';
+}
+export function scoreRingHtml(sc) {
+  const r = 40, circ = +(2 * Math.PI * r).toFixed(2);
+  const val = sc.overall != null && Number.isFinite(sc.overall) ? Math.max(0, Math.min(100, sc.overall)) : 0;
+  const offset = +(circ * (1 - val / 100)).toFixed(2);
+  return '<div class="rep-ring-wrap">' +
+    '<svg viewBox="0 0 100 100" class="rep-ring-svg" aria-hidden="true">' +
+    '<circle cx="50" cy="50" r="' + r + '" class="rep-ring-bg"></circle>' +
+    '<circle cx="50" cy="50" r="' + r + '" class="rep-ring-fg" stroke-dasharray="' + circ + '" stroke-dashoffset="' + offset + '"></circle></svg>' +
+    '<div class="rep-ring-center">' +
+    (sc.overall != null ? '<b class="num">' + esc(sh(sc.overall)) + '</b><span>' + esc(T('report.outOf')) + '</span>' : '<b>' + esc(T('common.na')) + '</b>') +
+    '</div></div>';
 }
 export const overallLabel = v => (v >= 85 ? 'good' : v >= 70 ? 'fair' : v >= 50 ? 'improve' : 'more');
 /* AI coach note: one short, friendly paragraph about the whole take.
@@ -113,12 +169,13 @@ function fetchCoachNote(s) {
   return coachPending.get(s.id);
 }
 /* Opening an old report: the Assistant's note loads with the report, so the page shows whole (waits at most maxMs) */
-export function prefetchCoachNote(s, maxMs = 8000) {
+export function prefetchCoachNote(s, maxMs = CONFIG.COACH.reportWaitS * 1000) {
   const mode = coachNoteMode(s);
   if (mode === 'none' || mode === 'client-rule' || coachCache.has(s.id)) return Promise.resolve();
   return Promise.race([fetchCoachNote(s).catch(() => {}), new Promise(r => setTimeout(r, maxMs))]);
 }
 export async function loadCoachNote(s) {
+  const user = S.user;
   const mode = coachNoteMode(s); if (mode === 'none') return;
   const el = $('#repCoachNote'); if (!el) return;
   if (mode === 'client-rule') { renderCoachNote(el, insufficientCoachNote(s), s); return; }
@@ -127,9 +184,9 @@ export async function loadCoachNote(s) {
   for (let i = 0; i < 3; i++) { const bar = document.createElement('span'); bar.className = 'skel cn-skel'; el.append(bar); }
   try {
     const j = await fetchCoachNote(s);
-    if (S.currentSession === s && $('#repCoachNote') === el) renderCoachNote(el, j, s);
+    if (S.user === user && S.currentSession === s && $('#repCoachNote') === el) renderCoachNote(el, j, s);
   } catch (_) {
-    if (S.currentSession === s && $('#repCoachNote') === el) { if (s.sc.status === 'insufficient_audio') renderCoachNote(el, insufficientCoachNote(s), s); else { el.textContent = coachNote(s); el.removeAttribute('aria-busy'); } }
+    if (S.user === user && S.currentSession === s && $('#repCoachNote') === el) { if (s.sc.status === 'insufficient_audio') renderCoachNote(el, insufficientCoachNote(s), s); else { el.textContent = coachNote(s); el.removeAttribute('aria-busy'); } }
   }
 }
 const OV_IC = {
@@ -166,91 +223,109 @@ export function overviewHtml(s) {
       '<div class="ov-coach-text" id="repCoachNote">' + esc(coachNote(s)) + '</div></div></div>' +
     '<ul class="ov-cards">' + cards.map(c => '<li class="ov-card ' + c[0] + (c[3] ? ' ' + c[3] : '') + '"><span class="ov-ic" aria-hidden="true">' + OV_IC[c[0]] + '</span><div><p class="ov-k">' + esc(c[1]) + '</p><p class="ov-v">' + c[2] + '</p></div></li>').join('') + '</ul>';
 }
-/* Key numbers (own panel at the top of the right column): one row per measure, with a green
-   "on target" or amber "work on it" state from the part score behind it */
+/* Key numbers: 5-tile horizontal strip directly under AI Coach Note, with green "on target"
+   or amber "work on it" indicator dot and target hint */
 export function keyNumbersHtml(sc) {
   const state = v => (v == null ? '' : v >= CONFIG.PART_GOOD_MIN ? 'ok' : 'warn');
   const tiles = [
-    ['pace', sc.wpm == null ? esc(T('common.na')) : Math.round(sc.wpm) + '<small>' + esc(T('report.unitWpm')) + '</small>', T('overview.gPace'), sc.Fwpm],
-    ['pause', esc(fx(sc.H, 1)), T('overview.gHes'), sc.Fpause],
-    ['filler', sc.R == null ? esc(T('common.na')) : fx(sc.R, 1) + '<small>%</small>', T('overview.gFiller'), sc.Ffiller],
-    ['words', sc.sub == null || sc.del == null ? esc(T('common.na')) : esc(T('overview.gWords', { n: sc.sub + sc.del, total: sc.N })), T('overview.gWrong'), sc.A],
-    ['pitch', sc.Rst == null ? esc(T('common.na')) : fx(sc.Rst, 1) + '<small>' + esc(T('report.unitSt')) + '</small>', T('overview.gPitch'), sc.Ppitch]
+    ['pace', sc.wpm == null ? esc(T('common.na')) : Math.round(sc.wpm) + '<small>' + esc(T('report.unitWpm')) + '</small>', T('overview.gPace'), T('overview.tPace'), sc.Fwpm],
+    ['pause', esc(fx(sc.H, 1)) + '<small>/m</small>', T('overview.gHes'), T('overview.tHes'), sc.Fpause],
+    ['filler', sc.R == null ? esc(T('common.na')) : fx(sc.R, 1) + '<small>%</small>', T('overview.gFiller'), T('overview.tFiller'), sc.Ffiller],
+    ['words', sc.sub == null || sc.del == null ? esc(T('common.na')) : esc(T('overview.gWords', { n: sc.sub + sc.del, total: sc.N })), T('overview.gWrong'), T('overview.tWrong'), sc.A],
+    ['pitch', sc.Rst == null ? esc(T('common.na')) : fx(sc.Rst, 1) + '<small>' + esc(T('report.unitSt')) + '</small>', T('overview.gPitch'), T('overview.tPitch'), sc.Ppitch]
   ];
-  return '<h3>' + esc(T('overview.keyNumbers')) + '</h3>' +
-    '<ul class="kn-list">' + tiles.map(x => {
-      const st = state(x[3]), stTxt = st ? T(st === 'ok' ? 'overview.onTarget' : 'overview.workOn') : '';
-      // the icon's colour is the state (green on target, amber work on it); the words stay for screen readers and on hover
-      return '<li class="kn ' + st + '"' + (st ? ' title="' + esc(stTxt) + '"' : '') + '><span class="kn-ic" aria-hidden="true">' + OV_IC[x[0]] + '</span><span class="kn-txt"><span class="kn-lab">' + esc(x[2]) + '</span><b>' + x[1] + '</b>' + (st ? '<span class="sr-only">' + esc(stTxt) + '</span>' : '') + '</span></li>';
-    }).join('') + '</ul>';
+  return '<ul class="kn-list" aria-label="' + esc(T('overview.keyNumbers')) + '">' + tiles.map(x => {
+    const st = state(x[4]), stTxt = st ? T(st === 'ok' ? 'overview.onTarget' : 'overview.workOn') : '';
+    return '<li class="kn ' + st + '"' + (st ? ' title="' + esc(stTxt) + '"' : '') + '>' +
+      '<div class="kn-top"><span class="kn-lab">' + esc(x[2]) + '</span><span class="kn-dot" aria-hidden="true"></span></div>' +
+      '<div class="kn-val">' + x[1] + '</div>' +
+      '<span class="kn-target">' + esc(x[3]) + '</span>' +
+      (st ? '<span class="sr-only">' + esc(stTxt) + '</span>' : '') + '</li>';
+  }).join('') + '</ul>';
+}
+let activePartKey = 'A';
+export function mountReport(host) {
+  const state = $('#repState'), main = $('#repMain');
+  if (state.parentElement !== host || main.parentElement !== host) host.append(state, main);
 }
 RENDER.report = function () {
   const s = S.currentSession;
   if (!s) { go('home'); return; }
+  if ($('#repMain').parentElement === $('#practiceReportHost')) { endLeaving(); delete $('#practiceReportHost').dataset.sid; }
+  mountReport($('#screenReport'));
+  $('#repMeta').textContent = s.title || '';
+  $('#repHeadActions').hidden = false;
+  renderReportBody(s);
+};
+export function renderReportBody(s, { inPractice = false } = {}) {
+  $('#reportTailAudioError').classList.remove('show');
   const sc = s.sc, an = s.an;
-  $('#repMeta').textContent = T('report.meta', { title: s.title, accent: s.accent ? T('report.accentPart', { accent: s.accent }) : '' });
   $('#player').hidden = !!s.remote && !s.audioUrl;   // compact session or audio file not available
   const bad = sc.status !== 'ok';
   $('#repState').hidden = !bad; $('#repMain').hidden = bad;
-  $('#repHeadActions').hidden = !bad;   // normally the two buttons sit at the top of the pinned right column
   hideTip();
   if (bad) {
     $('#repState').innerHTML = '<div class="panel state"><span class="pill bad">' + IC.alert + esc(T('common.na')) + '</span><h2>' + esc(T('report.stInsT')) + '</h2><p>' + esc(sc.reason === 'empty_transcript' ? T('eval.insEmpty') : T('report.stInsD', { p: Math.floor(Math.round((sc.voicedRatio || 0) * 100 * 1e6) / 1e6) })) + ' ' + esc(T('report.stInsNotScored')) + (s.remote ? ' ' + esc(T('report.stInsKept', { n: CONFIG.RETENTION.insufficientDays })) : '') + '</p><div class="ov-coach"><span class="ov-coach-av" aria-hidden="true">' + IC.ai + '</span><div class="ov-coach-in"><p class="ov-coach-who">' + esc(T('overview.coachWho')) + '</p><div class="ov-coach-text" id="repCoachNote"></div></div></div><button class="btn btn-primary" type="button" data-go="practice">' + esc(T('report.stInsCta')) + '</button></div>';
+    if (inPractice) { const button = $('#repState [data-go=practice]'); button.removeAttribute('data-go'); button.onclick = () => practiceAgain().catch(console.error); }
     loadCoachNote(s);
     return;
   }
   $('#repOverview').innerHTML = overviewHtml(s);
   loadCoachNote(s);
   $('#repKeyNumbers').innerHTML = keyNumbersHtml(sc);
+  txFilter = 'all';
+  if ($('#txFilters')) $('#txFilters').innerHTML = buildTxFilters(an);
   $('#transcriptView').innerHTML = buildTranscript(an);
+  playRate = 1;
+  if ($('#playSpeed')) $('#playSpeed').textContent = '1x';
   S.play = { t: 0, on: false, iv: null };
   bindPlayerAudio(s);
   const pd = progressDelta(S.sessions.filter(x => x.ts <= s.ts));
-  $('#repScoreCard').innerHTML = '<h3>' + esc(T('report.overall')) + '</h3>' +
-    '<div class="rep-score-row">' +   // score and progress share one line (the progress note wraps under it when long)
-    (sc.overall != null ? '<div class="hero-score"><b class="num">' + sh(sc.overall) + '</b><span>' + esc(T('report.outOf')) + '</span></div>' : '<div class="hero-score"><b>' + esc(T('common.na')) + '</b></div>') +
-    (pd.d == null ? '<p class="note">' + esc(T('report.deltaNeed', { n: pd.n })) + '</p>' : deltaPill(pd, false)) + '</div>' +
-    '<h3 class="rep-parts-h" style="margin-top:16px">' + esc(T('report.parts')) + '</h3>' + partsHtml(sc) +
+  const band = sc.overall != null ? overallLabel(EvaluateClient.displayRound(sc.overall)) : null;
+  const verdict = band ? T('overview.verdict_' + band) : T('overview.na');
+  $('#repScoreOverview').innerHTML =
+    '<div class="rep-ring-head">' + scoreRingHtml(sc) +
+    '<div class="rep-ring-info"><h3>' + esc(T('report.overall')) + '</h3>' +
+    '<p class="rep-ring-verdict">' + esc(verdict) + '</p>' +
+    '<div class="rep-ring-delta">' + (pd.d == null ? '<p class="note">' + esc(T('report.deltaNeed', { n: pd.n })) + '</p>' : deltaPill(pd, false)) + '</div></div></div>' +
+    '<div class="rep-parts-head"><h3>' + esc(T('report.parts')) + '</h3><span>' + esc(T('report.partsHint')) + '</span></div>' +
+    partsHtml(sc) +
     (hasBase(sc) ? '' : '<p class="note" style="margin-top:12px">' + esc(T('report.noBaseline')) + '</p>');
+  closePartDetail(false);
   drawVolume(s);
   updatePlayer();
   fitReportAside();
 };
-/* The right column stays pinned just under the top bar while the page scrolls, and must fit the
-   screen there (never under the top bar, never its own scrollbar). When it is too tall it gets
-   tighter step by step: 1. hide the small line under each part score (the details window has it),
-   2. hide the "no baseline" note, 3. scale the whole column down until it fits. */
+/* Top-pinned right score deck height sync (no CSS zoom hack, no negative sticky offsets).
+   On desktop the right card stays pinned under the top bar; its header stays locked while
+   the detail body scrolls independently whenever content exceeds the viewport height. */
+let syncRaf = 0;
 export function fitReportAside() {
-  const a = $('.rep-aside'); if (!a || !a.offsetParent) return;
-  const acts = $('.rep-actions', a), head = $('#screenReport > .head');
-  a.classList.remove('tight', 'tighter'); a.style.zoom = ''; a.style.top = ''; a.style.marginTop = ''; acts.style.height = ''; acts.style.marginBottom = '';
-  if (getComputedStyle(a).position !== 'sticky') return;   // narrow screens: the column sits above the report, no pinning
-  // At first the buttons sit on the title's row: the column is pulled up by the title block, its button row
-  // is as tall as that block, so the panels below start level with the Overview on the left. Scrolling
-  // down, the whole column (buttons included) stays pinned under the top bar.
-  const headH = head.offsetHeight, headGap = parseFloat(getComputedStyle(head).marginBottom) || 0, colGap = parseFloat(getComputedStyle(a).rowGap) || 0;
-  const align = z => {
-    a.style.marginTop = (-(headH + headGap) / z) + 'px';
-    acts.style.height = (headH / z) + 'px';
-    acts.style.marginBottom = ((headGap - colGap) / z) + 'px';
-  };
-  align(1);
-  const hh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hh')) || 64;
-  const room = window.innerHeight - hh - 32;
-  if (a.offsetHeight <= room) return;
-  a.classList.add('tight');
-  if (a.offsetHeight <= room) return;
-  a.classList.add('tighter');
-  if (a.offsetHeight > room) {
-    const z = Math.max(0.6, room / a.offsetHeight);
-    a.style.zoom = String(z);
-    a.style.top = ((hh + 16) / z) + 'px';   // zoom scales the sticky offset too: keep the real gap under the top bar at 16px
-    align(z);                               // and the pull-up and button row, so they still line up with the title
-  }
+  if (syncRaf) cancelAnimationFrame(syncRaf);
+  syncRaf = requestAnimationFrame(() => {
+    syncRaf = 0;
+    const track = $('#repDeckTrack'), vp = $('#repDeckViewport');
+    if (!track || !vp) return;
+    if (window.innerWidth <= 960) { vp.style.height = ''; return; }
+    const hh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hh')) || 64;
+    const maxH = Math.max(320, window.innerHeight - hh - 32);
+    const inDetail = track.classList.contains('show-detail');
+    if (inDetail) {
+      const bar = $('#repScoreDetail .rep-detail-bar'), meta = $('#repScoreDetail .rep-detail-meta'), body = $('#mpartBody');
+      const natural = (bar ? bar.offsetHeight : 0) + (meta ? meta.offsetHeight : 0) + (body ? body.offsetHeight : 0) + 42;
+      if (natural > 42) vp.style.height = Math.min(natural, maxH) + 'px';
+    } else {
+      const ov = $('#repScoreOverview');
+      if (ov && ov.scrollHeight > 0) vp.style.height = Math.min(ov.scrollHeight, maxH) + 'px';
+    }
+  });
 }
-window.addEventListener('resize', () => { if (S.screen === 'report') fitReportAside(); });
-// the column's own height can change after drawing too (fonts, long progress note)
-if (window.ResizeObserver && $('.rep-aside')) new ResizeObserver(() => { if (S.screen === 'report') fitReportAside(); }).observe($('.rep-aside'));
+export function reportVisible() { return (S.screen === 'report' && $('#repMain').parentElement === $('#screenReport')) || (S.screen === 'practice' && !!S.practiceReport && $('#repMain').parentElement === $('#practiceReportHost')); }
+window.addEventListener('resize', () => { if (reportVisible()) fitReportAside(); });
+if (window.ResizeObserver) {
+  const ro = new ResizeObserver(() => { if (reportVisible()) fitReportAside(); });
+  ['#repScoreOverview', '#mpartBody'].forEach(sel => { const el = $(sel); if (el) ro.observe(el); });
+}
 
 /* ---- detail windows. Assessments and suggestions are deterministic templates over the scores (the LLM never grades). ---- */
 export const PART_KEYS = { A: 'pA', F: 'pF', P: 'pP', S: 'pS' };
@@ -340,44 +415,64 @@ export function openDetails() {
   const scored = Object.keys(PART_KEYS).filter(k => Number.isFinite(sc[k]));
   openPart(scored.length ? scored.reduce((m, k) => (sc[k] < sc[m] ? k : m)) : 'A');
 }
-/* Show one part in the detail window (opens it if closed). The tabs at the top switch parts. */
+/* Show one part in the inline right-hand sliding deck (no modal overlay). */
 export function openPart(key) {
   const s = S.currentSession;
   if (!s || s.sc.status !== 'ok' || !PART_BODY[key]) return;
   hideTip();
-  const v = s.sc[key], b = bandOf(v);   // v null: part not scored -> N/A pill, no body, no charts
+  const track = $('#repDeckTrack'), ovPane = $('#repScoreOverview'), detPane = $('#repScoreDetail'), panel = $('#mpartPanel');
+  const wasDetail = !!(track && track.classList.contains('show-detail'));
+  activePartKey = key;
+  const v = s.sc[key], b = bandOf(v);
   $$('#mpartTabs [role=tab]').forEach(t => { const on = t.getAttribute('data-part') === key; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; });
-  $('#mpartPanel').setAttribute('aria-labelledby', 'mpartTab' + key);
-  const m = $('#componentDetail'), wasOpen = m.classList.contains('show'), panel = $('#mpartPanel');
-  stopPartMotion(panel);
-  const h0 = panel.offsetHeight;                                   // height of the part shown until now (switching tabs)
-  const pill = $('#mpartPill'); pill.className = 'pill ' + (v == null ? 'warn' : BAND_PILL[b]); pill.textContent = v == null ? T('common.na') : sh(v) + ' / 100 · ' + T('part.band_' + b);
-  $('#mpartSub').textContent = T('part.weight', { w: T('report.w' + key) });
-  $('#mpartBody').innerHTML = v == null ? '<p class="note">' + esc(T('eval.naPart')) + '</p>' : PART_BODY[key](s);
-  if (!wasOpen) openModal('componentDetail', { focus: '#mpartTab' + key });
-  moveSegPills(wasOpen, m);
-  $('#componentDetail .box').scrollTop = 0;
-  if (v != null && PART_CHARTS[key]) PART_CHARTS[key](s);          // draw after the window is visible, so the charts get their width
-  if (wasOpen) playPartSwitch(panel, h0);
+  if (panel) panel.setAttribute('aria-labelledby', 'mpartTab' + key);
+  const pill = $('#mpartPill');
+  if (pill) { pill.className = 'pill ' + (v == null ? 'warn' : BAND_PILL[b]); pill.textContent = v == null ? T('common.na') : sh(v) + ' / 100 · ' + T('part.band_' + b); }
+  if ($('#mpartTitle')) $('#mpartTitle').textContent = T('report.' + PART_KEYS[key]);
+  if ($('#mpartSub')) $('#mpartSub').textContent = T('part.weight', { w: T('report.w' + key) });
+  if ($('#mpartBody')) $('#mpartBody').innerHTML = v == null ? '<p class="note">' + esc(T('eval.naPart')) + '</p>' : PART_BODY[key](s);
+  if (ovPane) { ovPane.setAttribute('aria-hidden', 'true'); ovPane.inert = true; }
+  if (detPane) { detPane.setAttribute('aria-hidden', 'false'); detPane.inert = false; }
+  if (track) track.classList.add('show-detail');
+  if (panel) panel.scrollTop = 0;
+  if (panel && wasDetail && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    panel.classList.remove('tab-enter');
+    void panel.offsetWidth;
+    panel.classList.add('tab-enter');
+  }
+  moveSegPills(wasDetail, detPane);
+  if (v != null && PART_CHARTS[key]) PART_CHARTS[key](s);
+  fitReportAside();
+  if (!wasDetail && $('#repDetailBack')) $('#repDetailBack').focus({ preventScroll: true });
 }
-/* Switching tabs: the panel grows or shrinks smoothly from the old part's height to the new one's while
-   the new content fades in and settles. The steps end on a timer, so a hidden tab (no animation frames)
-   can never leave the panel half-open or see-through. Off with "reduce motion". */
-const PART_GROW_MS = 320, PART_FADE_MS = 300;
-function stopPartMotion(panel) {
-  clearTimeout(panel._partT);
-  panel.getAnimations().forEach(a => a.cancel());
-  panel.style.overflow = '';
+export function closePartDetail(focus = true) {
+  hideTip();
+  const track = $('#repDeckTrack'), ovPane = $('#repScoreOverview'), detPane = $('#repScoreDetail');
+  if (track) track.classList.remove('show-detail');
+  if (ovPane) { ovPane.setAttribute('aria-hidden', 'false'); ovPane.inert = false; }
+  if (detPane) { detPane.setAttribute('aria-hidden', 'true'); detPane.inert = true; }
+  fitReportAside();
+  if (focus) {
+    const btn = $('#repScoreOverview [data-open-part="' + activePartKey + '"]') || $('#repScoreOverview [data-open-part]');
+    if (btn && btn.focus) btn.focus({ preventScroll: true });
+  }
 }
-function playPartSwitch(panel, h0) {
-  if (!panel.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const h1 = panel.offsetHeight;
-  panel.style.overflow = 'hidden';
-  if (Math.abs(h1 - h0) > 1) panel.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: PART_GROW_MS, easing: 'cubic-bezier(.4, 0, .2, 1)' });
-  panel.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: PART_FADE_MS, delay: 60, easing: 'ease-out', fill: 'backwards' });
-  panel._partT = setTimeout(() => stopPartMotion(panel), Math.max(PART_GROW_MS, PART_FADE_MS + 60) + 40);
+export function tailDeletedIndexes(items) {
+  const refs = (items || []).filter(item => item.ref_index != null);
+  const last = refs.reduce((n, item) => item.start_s != null ? Math.max(n, item.ref_index) : n, -Infinity);
+  return new Set(refs.filter(item => item.status === 'del' && item.ref_index > last).map(item => item.ref_index));
+}
+export function isTailWord(session, i) {
+  const items = session?.raw?.alignment || (session?.an?.words || []).map(w => ({ ref_index: w.i, status: w.status === 'missing' ? 'del' : w.status, start_s: w.start }));
+  return tailDeletedIndexes(items).has(i);
+}
+function showTailAudioError() {
+  const error = $('#reportTailAudioError');
+  error.textContent = T('report.noTailAudio'); error.classList.add('show');
 }
 export function seekWord(i) {
+  if (isTailWord(S.currentSession, i)) { showTailAudioError(); return; }
+  $('#reportTailAudioError').classList.remove('show');
   const words = S.currentSession.an.words, w = words[i];
   let t = w.start;
   if (t == null) { const prev = words.slice(0, w.i).reverse().find(x => x.end != null); t = prev ? prev.end : 0; }
@@ -433,6 +528,12 @@ export function drawVolume(s) {
 }
 /* playback: real <audio> when the session has audioUrl (evaluated recording), otherwise the old simulated clock (sample sessions) */
 export let PA = null;
+let playRate = 1;
+export function togglePlaySpeed() {
+  playRate = playRate === 1 ? 0.85 : 1;
+  if (PA) PA.playbackRate = playRate;
+  if ($('#playSpeed')) $('#playSpeed').textContent = playRate === 1 ? '1x' : '0.85x';
+}
 export const hasAudio = () => !!(PA && S.currentSession && S.currentSession.audioUrl && PA._url === S.currentSession.audioUrl);
 export function bindPlayerAudio(s) {
   closeWordCoach(false);
@@ -487,22 +588,23 @@ export function startPlayback() {
   const s = S.currentSession; if (!s) return;
   followPaused = false;
   if (hasAudio()) {
+    PA.playbackRate = playRate;
     if (S.play.t >= s.an.dur - 0.05) { S.play.t = 0; PA.currentTime = 0; }
     S.play.on = true; PA.play().catch(() => { S.play.on = false; updatePlayer(); }); updatePlayer(); return;
   }
   if (S.play.t >= s.an.dur) S.play.t = 0;
   S.play.on = true;
   S.play.iv = setInterval(() => {
-    S.play.t += 0.1;
+    S.play.t += 0.1 * playRate;
     if (S.play.t >= s.an.dur) { S.play.t = s.an.dur; stopPlayback(); }
     updatePlayer();
   }, 100);
   updatePlayer();
 }
-export function seekTo(t, play) { followPaused = false; stopPlayback(); S.play.t = Math.max(0, t); if (hasAudio()) PA.currentTime = S.play.t; if (play) startPlayback(); else updatePlayer(); }
+export function seekTo(t, play) { $('#reportTailAudioError')?.classList?.remove('show'); followPaused = false; stopPlayback(); S.play.t = Math.max(0, t); if (hasAudio()) PA.currentTime = S.play.t; if (play) startPlayback(); else updatePlayer(); }
 export function onTxClick(e) {
   const sb = e.target.closest('.wc-sent-btn'), tb = e.target.closest('.tx-time'), wb = e.target.closest('.w[data-i]');
   if (sb) { openSentenceCoach(+sb.dataset.si, sb); return; }
   if (tb) { seekTo(parseFloat(tb.getAttribute('data-t0')), true); return; }
-  if (wb && S.currentSession) { const i = +wb.getAttribute('data-i'); closeWordCoach(false); seekWord(i); openWordCoach(i, wb); }
+  if (wb && S.currentSession) { const i = +wb.getAttribute('data-i'); closeWordCoach(false); seekWord(i); if (!isTailWord(S.currentSession, i)) openWordCoach(i, wb); }
 }

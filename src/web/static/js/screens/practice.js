@@ -1,15 +1,18 @@
+import { isAudioFile } from '../audio_file.js';
+import { clearEvalNotice, showEvalNotice } from '../nav.js';
 import { api } from '../api.js';
 import { SAMPLE_TEXTS, sh, tokenize } from '../data.js';
 import { T } from '../i18n.js';
 import { openBaselineGate } from '../modals/baseline_gate.js';
 import { openConfirmDialog } from '../modals/confirm.js';
-import { go } from '../nav.js';
+import { endLeaving, go } from '../nav.js';
+import { coachNoteMode } from './coach_mode.js';
+import { mountReport, prefetchCoachNote, renderReportBody } from './report.js';
 import { localCache } from '../local_cache.js';
 import { isNonRetriableEvalError, recoveryTab, recoveryText } from '../practice_recovery.js';
 import { requireConsent, startRecorder } from '../recorder.js';
 import { loadSavedScripts, patchSavedScript, renderSavedLists, saveScriptAs } from '../screens/saved_scripts.js';
 import { CONFIG, RENDER, S } from '../state.js';
-import { hideBanner, hideBasicNotice, showBanner, showBasicNotice, updateBlockedBanner } from './script_check_view.js';
 import { busy, caretToStart, closeModal, editedText, fillParagraphs, guardTitle, openModal, popIn, popOut, setEditable, showSavedTick, toast, withBusy } from '../ui.js';
 import { $, $$, clearErr, esc, fmtClock, fmtTime, showErr, wordsOf } from '../utils.js';
 
@@ -24,7 +27,7 @@ export function togglePause() {
   renderPractice();
   $('#recNote').textContent = T(S.rec && S.rec.paused ? 'practice.pausedNote' : 'practice.recordingFollow');
 }
-let checking = false, ownTrack = null, ownObserver = null, mineTrack = null, ownSpellcheck = null;
+let ownTrack = null, ownObserver = null, mineTrack = null, ownSpellcheck = null;
 export function flatModel(container) {
   const reading = container.id === 'mrBody' && !container.classList.contains('reader-editing');
   // Script Reader, not editing: a paragraph's text is in .ptxt, or (sentence citations) in its .sent spans and the spaces between them.
@@ -68,7 +71,6 @@ function syncMineTrack() {
   const model = flatModel($('#minePreview'));
   mineTrack.items = window.ScriptCheck.trackEdit(mineTrack.lastText, model.text, mineTrack.items).items;
   mineTrack.lastText = model.text; paintMineMarks();
-  if (mineTrack.banner !== false) updateBlockedBanner({ findings: mineTrack.items, total: mineTrack.total });
 }
 function jumpMine(item) {
   if (!item || !mineTrack) return;
@@ -108,13 +110,6 @@ function renderOwnMarks() {
   }
   backdrop.appendChild(document.createTextNode('\u200b')); syncOwnScroll();
 }
-function jumpOwn(item) {
-  if (!item) return;
-  const input = $('#ownText'), index = ownTrack.items.indexOf(item);
-  ownTrack.lastPos = item.start; input.focus(); input.setSelectionRange(item.start, item.end);
-  const mark = [...$('#ownBackdrop').querySelectorAll('.sc-m')].find(span => span.dataset.items.split(',').includes(String(index)));
-  if (mark) { input.scrollTop = mark.offsetTop - input.clientHeight / 2; syncOwnScroll(); }
-}
 function hoverIssues(items, mine) {
   if (mine) {
     if (window.CSS && CSS.highlights && window.Highlight) {
@@ -126,120 +121,26 @@ function hoverIssues(items, mine) {
     $('#ownBackdrop').querySelectorAll('.sc-m').forEach(span => span.classList.toggle('sc-hover', span.dataset.items.split(',').some(i => indexes.includes(i))));
   }
 }
-function navigateIssues(dir) {
-  const track = ownTrack || mineTrack; if (!track?.items.length) return;
-  let pos = track.lastPos ?? -1;
-  if (ownTrack) pos = $('#ownText').selectionStart ?? pos;
-  if (mineTrack) {
-    const selection = window.getSelection(), box = $('#minePreview');
-    if (selection?.rangeCount && box.contains(selection.anchorNode)) pos = flatModel(box).offset(selection.anchorNode, selection.anchorOffset) ?? pos;
-  }
-  const item = window.ScriptCheck.nextIssue(track.items, pos, dir);
-  if (ownTrack) jumpOwn(item); else jumpMine(item);
-}
-let checkKeyHandlerInstalled = false;
-function installCheckKeyHandler() {
-  if (checkKeyHandlerInstalled || typeof document === 'undefined') return;
-  checkKeyHandlerInstalled = true;
-  document.addEventListener('keydown', event => {
-    if (event.key !== 'F8' || !(ownTrack || mineTrack)) return;
-    const target = event.target;
-    if (!['#ownText', '#minePreview', '#scriptCheckBanner'].some(selector => $(selector).contains(target))) return;
-    event.preventDefault(); navigateIssues(event.shiftKey ? -1 : 1);
-  });
-}
-function checkSource() {
-  if (S.pickerTab === 'sample') return 'sample';
-  if (S.pickerTab === 'own') return 'write_own';
-  return S.texts.mine?.id ? 'my_script' : 'generated';
-}
 function clearMarks() {
   ownTrack = null; $('#ownBackdrop').replaceChildren();
   if (ownSpellcheck !== null) { $('#ownText').spellcheck = ownSpellcheck; ownSpellcheck = null; }
   mineTrack = null;
   if (window.CSS && CSS.highlights) ['unsafe', 'hover'].forEach(group => CSS.highlights.delete('sc-' + group));
-  hideBasicNotice();   // the notice belongs to the text checked last; applyCheck shows it again after onPass
 }
-function applyCheck(action, body, text, onPass) {
-  if (action === 'record' || action === 'record_basic') {
-    hideBanner(); clearMarks();
-    if (action === 'record') hideBasicNotice();
-    onPass();
-    if (action === 'record_basic') showBasicNotice();
-  } else if (action === 'blocked') {
-    clearMarks();
-    const mine = S.pickerTab === 'mine', container = $('#minePreview');
-    let findings = body.findings;
-    if (mine) {
-      container.hidden = false; const model = flatModel(container);
-      findings = window.ScriptCheck.flatOffsets(text, findings);
-      mineTrack = { items: findings, total: findings.length, lastText: model.text, lastPos: -1, original: { text, findings: body.findings, items: findings } };
-      paintMineMarks();
-    }
-    else {
-      const value = $('#ownText').value, leading = value.length - value.trimStart().length, map = window.ScriptCheck.cpToUtf16Index(text);
-      findings = findings.map(item => ({ ...item, start: leading + map(item.start), end: leading + map(item.end) }));
-      ownTrack = { items: findings, total: findings.length, lastValue: value }; renderOwnMarks();
-    }
-    installCheckKeyHandler();
-    showBanner('blocked', { findings, total: findings.length,
-      onHover: row => hoverIssues(row?.items, mine), onNext: navigateIssues, onJump: row => {
-      if (mine) jumpMine(window.ScriptCheck.nextIssue(row.items, mineTrack.lastPos, 1));
-      else jumpOwn(window.ScriptCheck.nextIssue(row.items, $('#ownText').selectionEnd));
-    }, onEdit: () => {
-      if (mine) { if (S.texts.mine.id) startMineEdit(S.texts.mine.id); else if (practiceSourceLock) container.focus(); else editDraft(); }
-      else jumpOwn(ownTrack.items.reduce((first, item) => !first || item.start < first.start ? item : first, null));
-    }, onOther: practiceSourceLock ? () => {
-      setPracticeSourceLock(null); document.dispatchEvent(new Event('psc:practice-source-released')); $$('[data-src]').forEach(b => { b.disabled = false; }); $('[data-step="1"]').disabled = false;
-      hideBanner(); clearMarks(); selectPickerTab('own');
-    } : null });
-  } else if (action === 'invalid') { clearMarks(); showBanner('invalid', { message: body && body.message }); }
-  else { clearMarks(); showBanner('error', { onRetry: () => checkScriptThen(onPass) }); }
-}
-export async function checkScriptThen(onPass) {
-  if (checking) return;
-  if (S.pickerTab === 'sample') {
-    // ADR-018 D2: Sample texts are written by the team and cannot be edited here
-    onPass(); return;
-  }
-  const text = S.texts[S.pickerTab]?.text, source = checkSource();
-  if (!text) return;
-  const key = window.ScriptCheck.checkKey(text, source);
-  S.scriptCheck ??= null;
-  if (S.scriptCheck?.key === key && ['record', 'record_basic'].includes(S.scriptCheck.action)) {
-    applyCheck(S.scriptCheck.action, S.scriptCheck.body, text, onPass); return;
-  }
-  hideBanner(); clearMarks();
-  checking = true; $('#useScript').disabled = true;
-  const done = busy(T('check.checkSafety'), 0);
-  let res;
-  try {
-    const r = await api('/api/scripts/validate', { method: 'POST', json: { text, source } });
-    const body = await r.json().catch(() => null);
-    res = { ok: r.ok, status: r.status, body };
-  } catch (_) { res = { ok: false, status: 0, body: null }; }
-  finally { done(); checking = false; $('#useScript').disabled = !!S.rec || !(S.pickerTab === 'own' ? $('#ownText').value.trim() : S.texts[S.pickerTab]); }
-  if (S.pickerTab !== (source === 'write_own' ? 'own' : 'mine') || S.texts[S.pickerTab]?.text !== text || (source === 'write_own' && $('#ownText').value.trim() !== text)) return;
-  const action = window.ScriptCheck.nextAction(res);
-  if (['record', 'record_basic', 'blocked'].includes(action)) S.scriptCheck = { key, action, body: res.body };
-  applyCheck(action, res.body, text, onPass);
-}
-export function practiceAfterCheck() { checkScriptThen(() => goStep(2)); }
+/* Use this script goes straight to Record: the text is not checked first (ADR-026, replaces ADR-018 D1-D6). */
+export function practiceNow() { clearMarks(); goStep(2); }
 let practiceSourceLock = null;
 export function setPracticeSourceLock(lock) { practiceSourceLock = lock; }
 export function goStep(i) {
+  if (S.evaluation) return;
+  if (S.practiceReport) { practiceAgain().catch(console.error); if (i === 2) return; }
   if (i === 1 && practiceSourceLock) { toast(practiceSourceLock.message); return; }
-  if (S.rec || i >= 3) return;
-  if (i === 1) hideBasicNotice();
+  if (S.rec || i < 1 || i > 2) return;
   if (i === 2 && S.choosing && S.pickerTab !== 'sample') {
     if (!applyDraftEdit()) return;
     if (S.pickerTab === 'own' && (!S.texts.own || S.texts.own.text !== $('#ownText').value.trim())) { useScript(); return; }
     const text = S.texts[S.pickerTab]?.text;
     if (!text) return;
-    const check = S.scriptCheck;
-    if (!check || check.key !== window.ScriptCheck.checkKey(text, checkSource()) || !['record', 'record_basic'].includes(check.action)) {
-      checkScriptThen(() => goStep(2)); return;
-    }
   }
   const go = () => {
     S.choosing = i === 1; S.audio = null; renderPractice();
@@ -248,9 +149,9 @@ export function goStep(i) {
   };
   if (S.audio) openConfirmDialog(T('practice.stepBackT'), T('practice.stepBackD'), T('practice.discardOk'), go); else go();
 }
-export function selectPickerTab(k) { if (practiceSourceLock) return; clearMarks(); hideBanner(); S.pickerTab = k; S.choosing = true; renderPractice(); }
+export function selectPickerTab(k) { if (practiceSourceLock) return; clearMarks(); S.pickerTab = k; S.choosing = true; renderPractice(); }
 export function pickSample() {
-  clearMarks(); hideBanner();
+  clearMarks();
   const n = S.sampleN % SAMPLE_TEXTS.length, text = SAMPLE_TEXTS[n], label = 'Text ' + (n + 1);
   S.sampleN++; S.choosing = true;
   S.texts.sample = { title: T('practice.sampleTitle', { title: label }), short: label, text, topic: null };
@@ -261,13 +162,14 @@ export function pickSample() {
 export function pickSavedScript(id, byUser) {   // byUser: clicked in the list (stays on step 1); the automatic first pick must not move the stepper
   const req = api('/api/scripts/' + encodeURIComponent(id));
   return (byUser ? withBusy(req, T('busy.loading')) : req).then(r => (r.ok ? r.json() : null)).then(s => {
-    if (!s) return;
-    clearMarks(); hideBanner();
+    if (!s) return false;
+    clearMarks();
     if (mineEditId && mineEditId !== s.id) cancelMineEdit();   // another script picked: the open edit is dropped
     S.texts.mine = { id: s.id, title: s.title, short: s.title, text: s.body, topic: null };
     renderSavedLists();
     if (S.screen === 'practice') { if (byUser) S.choosing = true; renderPractice(); }
-  }).catch(() => {});
+    return true;
+  }).catch(() => false);
 }
 /* "Write my own": the text in the box, as the script to practise. Null (with the error shown) when it cannot be used. */
 function ownTextOrError() {
@@ -282,7 +184,7 @@ function ownTextOrError() {
 export function useScript() {
   if (!applyDraftEdit()) return;
   if (S.pickerTab === 'mine' && mineHasUnsavedEdit()) {
-    openConfirmDialog(T('reader.unsavedTitle'), T('reader.unsavedMsg'), T('reader.useLast'), () => { cancelMineEdit(); checkScriptThen(() => goStep(2)); });
+    openConfirmDialog(T('reader.unsavedTitle'), T('reader.unsavedMsg'), T('reader.useLast'), () => { cancelMineEdit(); practiceNow(); });
     return;
   }
   if (S.pickerTab === 'mine' && mineEditId) cancelMineEdit();   // nothing changed: leave edit mode quietly
@@ -292,13 +194,13 @@ export function useScript() {
     const name = saved ? saved.title : T('practice.ownTitle');
     S.texts.own = { id: saved ? saved.id : null, title: name, short: name, text: v, topic: null };
   }
-  checkScriptThen(() => goStep(2));
+  practiceNow();
 }
 /* Save script (Own tab): asks for a name, then saves; the text stays in the box. */
 export function saveOwn() {
   const v = ownTextOrError(); if (!v) return;
   saveScriptAs({ title: T('practice.ownTitle'), text: v }, true, { onRejected: findings => {
-    hideBanner(); clearMarks();
+    clearMarks();
     const value = $('#ownText').value, leading = value.length - value.trimStart().length, map = window.ScriptCheck.cpToUtf16Index(v);
     if (value.trim() !== v) return false;
     const items = findings.map(item => ({ ...item, start: leading + map(item.start), end: leading + map(item.end) }));
@@ -309,20 +211,31 @@ export function saveOwn() {
   });
 }
 export function renderPractice() {
-  const txt = S.texts[S.pickerTab];
+  const txt = S.texts[S.pickerTab], report = !!S.practiceReport && !S.evaluation;
+  $('#practicePanel').hidden = report; $('#practiceReport').hidden = !report; $('#steps').hidden = report;
+  $('#screenPractice').classList.toggle('is-report', report);
+  if (report) {
+    endLeaving(); S.currentSession = S.practiceReport.session;
+    const host = $('#practiceReportHost'); mountReport(host);
+    if (host.dataset.sid !== String(S.currentSession.id)) {
+      renderReportBody(S.currentSession, { inPractice: true }); host.dataset.sid = String(S.currentSession.id);
+      $('#practiceReportMeta').textContent = S.currentSession.title || '';
+      $('#practiceReportH').focus({ preventScroll: true });
+    }
+  }
   ['mine', 'sample', 'own'].forEach(k => {
     const tab = $('[data-src=' + k + ']'); tab.setAttribute('aria-selected', String(k === S.pickerTab));
     $('#picker' + k.charAt(0).toUpperCase() + k.slice(1) + 'Pane').hidden = k !== S.pickerTab;
   });
   $('#mineCount').hidden = S.pickerTab !== 'mine';
   const au = S.audio;
-  // stepper: a real sequence. 1 = choose text (until "Use this script"), 2 = record, 3 = review. Finished steps can be clicked to go back.
-  const cur = S.choosing || !txt ? 1 : !au ? 2 : 3, reach = [true, !!txt, !!au];
+  // Step 1 prepares the text; step 2 records it.
+  const cur = S.choosing || !txt ? 1 : 2;
   $('#pStep1').hidden = cur !== 1; $('#pStep2').hidden = cur === 1; $('#pStep1Go').hidden = cur !== 1;
   // from step 2: script on the left (the page scrolls it), Voice Input + speed pinned on the right
   $('#practiceWork').classList.toggle('split', cur !== 1);
   const own = S.pickerTab === 'own', ready = own ? !!$('#ownText').value.trim() : !!txt;
-  $('#useScript').disabled = !ready || !!S.rec || checking;
+  $('#useScript').disabled = !ready || !!S.rec;
   // step 1: Mine shows its text beside the list and Own is its own text box, so only Sample uses the big sheet
   $('#practiceWork').hidden = cur === 1 && S.pickerTab !== 'sample';
   if (S.pickerTab === 'mine') paintMinePreview();
@@ -355,26 +268,31 @@ export function renderPractice() {
   $('#recPause').hidden = !S.rec;
   $('#recPause').innerHTML = (paused ? PLAY_ICON : PAUSE_ICON) + esc(T(paused ? 'practice.resume' : 'practice.pause'));
   $('#recClear').hidden = !!S.rec;
-  $('#recBtn').disabled = !S.rec && !!au;
-  $('#recClear').disabled = !au || !!S.rec;
+  $('#recBtn').disabled = !!S.evaluation || (!S.rec && !!au);
+  $('#recClear').disabled = !!S.evaluation || !au || !!S.rec;
   if (!S.rec) $('#recTimer').textContent = au && au.kind === 'rec' ? fmtClock(au.dur) : '00:00';
   $('#dropText').textContent = au && au.kind === 'file' ? au.name : T('practice.dropText');
-  $('#evalBtn').disabled = !(txt && au && !S.rec);
+  $('#evalBtn').disabled = !!S.evaluation || !(txt && au && !S.rec);
+  ['#voiceRecordTab', '#voiceUploadTab', '#dropBtn', '#fileIn'].forEach(id => { $(id).disabled = !!S.evaluation; });
+  const returnReason = S.evaluation ? 'evaluating' : S.rec ? 'recording' : practiceSourceLock ? 'locked' : '';
+  $('#returnPrepare').disabled = !!returnReason;
+  $('#returnPrepare').title = returnReason ? T('practice.returnPrepareDisabled.' + returnReason) : '';
+  $('#returnPrepareNote').textContent = $('#returnPrepare').title;
+  $('#returnPrepareNote').hidden = !returnReason;
   // one status line under the recorder (both tabs): what is happening, or what is still missing
   $('#recNote').textContent = S.rec ? T(S.rec.paused ? 'practice.pausedNote' : 'practice.recordingFollow')
     : !txt ? T('practice.hintNoText')
     : !au ? T('practice.noAudio') + ' ' + T('practice.hintNoAudio')
     : au.kind === 'rec' ? T('practice.audioReady', { time: fmtTime(au.dur) })
     : T('practice.fileReady', { name: au.name });
-  [1, 2, 3].forEach(i => {
+  [1, 2].forEach(i => {
     const li = $('#st' + i);
-    li.className = i < cur ? 'done' : i === cur ? 'cur' : '';
-    if (i === cur) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
-    $('button', li).disabled = !!S.rec || !reach[i - 1] || i === cur || (i === 1 && !!practiceSourceLock);
+    li.className = report || i < cur ? 'done' : i === cur ? 'cur' : '';
+    if (!report && i === cur) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
   });
   const changed = shownStep !== null && shownStep !== cur;
-  moveStepPill(changed);
-  // phones: Record and Stop move between steps 2 and 3 without moving the whole page (only the floating parts slide)
+  if (report) $('#steps').classList.remove('pill-on'); else moveStepPill(changed);
+  // Animate the step content when moving between Prepare and Record.
   if (changed && !(onPhone() && cur >= 2 && shownStep >= 2)) animateStepContent(cur > shownStep ? 1 : -1);
   shownStep = cur;
 }
@@ -418,7 +336,7 @@ let shownMine = null;     // script shown on the right last, so a new pick can a
 function paintMinePreview() {
   const mine = S.texts.mine, box = $('#minePreview');
   // another script took the place of the unsaved one being edited (sent from Script Studio): that edit is dropped
-  if (mineEditId === DRAFT_EDIT && mine !== mineDraft) { mineEditId = null; shownMine = null; clearMarks(); hideBanner(); setMineEditing(false); }
+  if (mineEditId === DRAFT_EDIT && mine !== mineDraft) { mineEditId = null; shownMine = null; clearMarks(); setMineEditing(false); }
   if (mineEditId) return;                           // the text being edited stays as it is
   const key = mine ? (mine.id || '') + mine.title + mine.text.length : '';
   if (key !== shownMine) { shownMine = key; popIn($('.mine-view')); }
@@ -484,7 +402,7 @@ function applyDraftEdit() {
   return !mineEditId;
 }
 export function startMineEdit(id) {
-  if (!mineTrack || S.texts.mine?.id !== id) { hideBanner(); clearMarks(); }
+  if (!mineTrack || S.texts.mine?.id !== id) { clearMarks(); }
   const begin = () => {
     const mine = S.texts.mine;
     if (!mine || mine.id !== id) return;
@@ -504,7 +422,7 @@ function mineHasUnsavedEdit() {
   return $('#mineTitle').innerText.replace(/\n/g, ' ').trim() !== mine.title || editedText($('#minePreview')) !== mine.text.trim();
 }
 export function cancelMineEdit() {
-  if (!mineTrack) { hideBanner(); clearMarks(); }
+  if (!mineTrack) { clearMarks(); }
   if (!mineEditId) return;
   if (mineTrack?.banner === false) clearMarks();
   mineEditId = null; shownMine = null;
@@ -513,7 +431,7 @@ export function cancelMineEdit() {
   setMineEditing(false);
 }
 export function saveMineEdit() {
-  if (!mineTrack) { hideBanner(); clearMarks(); }
+  if (!mineTrack) { clearMarks(); }
   const mine = S.texts.mine; if (!mineEditId || !mine) return;
   const title = $('#mineTitle').innerText.replace(/\n/g, ' ').trim(), text = editedText($('#minePreview')), err = $('#mineEditError');
   if (!title) { showErr(err, T('saved.errNameEmpty')); $('#mineTitle').focus(); return; }
@@ -527,7 +445,7 @@ export function saveMineEdit() {
   if (!Object.keys(patch).length) { finish(); return; }
   patchSavedScript(id, patch, err, { onRejected: findings => {
     if (mineEditId !== id || editedText($('#minePreview')) !== text) return false;
-    hideBanner(); clearMarks();
+    clearMarks();
     const items = window.ScriptCheck.flatOffsets(text, findings), model = flatModel($('#minePreview'));
     mineTrack = { items, total: items.length, lastText: model.text, lastPos: -1, banner: false, original: { text, items } };
     return paintMineMarks();
@@ -539,6 +457,7 @@ export function setupMineTitle() {
 }
 RENDER.practice = function () {
   renderSavedLists(); paintFollowWpm(); renderPractice();
+  if (pendingUnscored) queueMicrotask(showUnscoredPanel);
   loadSavedScripts().then(() => { if (S.screen === 'practice' && S.pickerTab === 'mine' && !S.texts.mine) paintMinePreview(); });   // the empty-state text depends on the list
 };
 let lastOwnValue;
@@ -546,8 +465,8 @@ export function updateOwnCount() {
   const value = $('#ownText').value;
   if (ownTrack && ownTrack.lastValue !== value) {
     ownTrack.items = window.ScriptCheck.trackEdit(ownTrack.lastValue, value, ownTrack.items).items; ownTrack.lastValue = value;
-    renderOwnMarks(); if (ownTrack.banner !== false) updateBlockedBanner({ findings: ownTrack.items, total: ownTrack.total });
-  } else if (!ownTrack && lastOwnValue !== undefined && lastOwnValue !== value) { hideBanner(); clearMarks(); hideBasicNotice(); }
+    renderOwnMarks();
+  } else if (!ownTrack && lastOwnValue !== undefined && lastOwnValue !== value) { clearMarks(); }
   lastOwnValue = value;
   const n = wordsOf($('#ownText').value);
   $('#ownCnt').textContent = T('practice.ownCounter', { n, max: CONFIG.OWN_MAX_WORDS });
@@ -782,6 +701,7 @@ function glideScroll(el, to) {
   g.raf = requestAnimationFrame(step);
 }
 export function toggleRecording() {
+  if (S.evaluation) return;
   if (S.rec) { S.rec.stop(false); return; }
   requireConsent(() => {
     const txt = S.texts[S.pickerTab];
@@ -806,14 +726,16 @@ export function toggleRecording() {
   });
 }
 export function onAudioFile(e) {
+  if (S.evaluation) return;
   const f = e.target.files && e.target.files[0], err = $('#upErr');
   e.target.value = '';
   if (!f) return;
-  if (!(f.type || '').startsWith('audio/') && !/\.(mp3|wav|webm|m4a)$/i.test(f.name)) { showErr(err, T('practice.errAudio')); return; }
+  if (!isAudioFile(f)) { showErr(err, T('practice.errAudio')); return; }
   clearErr(err); S.audio = { kind: 'file', name: f.name, dur: null, file: f, mime: f.type || '' }; S.choosing = false; renderPractice();
 }
 
 export function runEval() {
+  if (S.evaluation) return;
   const txt = S.texts[S.pickerTab];
   if (!txt || !S.audio) return;
   requireConsent(() => runEvalReal(txt));   // an uploaded file is a recording too
@@ -828,6 +750,7 @@ export function cancelEval() {
   }
   closeModal('evaluatingOverlay');
   hideEvalDock(true);
+  if (S.screen === 'practice') renderPractice();
 }
 /* Cancel pressed by the user: the recording is not offered again after a reload. cancelEval() alone keeps it,
    because it also runs when the page closes or the user leaves Practice. */
@@ -838,6 +761,8 @@ export function userCancelEval() {
 /* Drops a running evaluation without a request (log out): the server job ends on its own. */
 export function dropEval() {
   if (S.evaluation) { stopEvalTimers(S.evaluation); S.evaluation.ctrl.abort(); S.evaluation = null; }
+  S.practiceReport = null;
+  clearEvalNotice();
   hideEvalDock(true);
 }
 function stopEvalTimers(ev) {
@@ -845,7 +770,7 @@ function stopEvalTimers(ev) {
   clearInterval(ev.counter);
 }
 
-/* ---- progress dock: the small top-right card that shows a background evaluation ---- */
+/* ---- progress dock for a minimized evaluation ---- */
 const EVAL_DOCK_SLIDE_MS = 400;   // matches the .ev-dock transform transition
 let dock_hide_timer = 0;          // pending slide-out of the dock
 function showEvalDock() {
@@ -873,37 +798,49 @@ function setDockOpen(open) {
   $('#evDockHead').setAttribute('aria-expanded', open ? 'true' : 'false');
   $('#evDockBody').hidden = !open;
 }
+export function minimizeEval() {
+  if (!S.evaluation || S.evaluation.background) return;
+  S.evaluation.background = true;
+  closeModal('evaluatingOverlay', false);
+  showEvalDock();
+  $('#evDock').classList.toggle('is-away', S.screen !== 'practice');
+  if (S.screen === 'practice') $('#evDockHead').focus({ preventScroll: true });
+}
 export function toggleEvalDock() { setDockOpen(!$('#evDock').classList.contains('open')); }
 
 /* ---- real evaluation: POST /api/evaluate. S.audio is kept until a scored result is saved, so Retry re-sends the same audio. ---- */
-export const EXT_BY_MIME = { 'audio/webm': '.webm', 'audio/ogg': '.ogg', 'audio/mp4': '.m4a' };
+export const EXT_BY_MIME = { 'audio/webm': '.webm', 'audio/ogg': '.ogg', 'audio/mp4': '.m4a', 'audio/x-m4a': '.m4a', 'audio/m4a': '.m4a' };
 export const EVAL_ERR = { too_long: 'errTooLong', too_large: 'errTooLarge', stt_unavailable: 'errStt', no_audio_stream: 'errNoStream', unsupported_format: 'errFormat', corrupt: 'errCorrupt', invalid_baseline: 'errBaseline',
   baseline_required: 'errBaselineRequired', baseline_unavailable: 'errBaselineUnavailable', baseline_not_saved: 'errBaselineNotSaved',
   script_not_found: 'errScriptNotFound', invalid_script_id: 'errScriptNotFound', script_storage_unavailable: 'errScriptStorage', script_empty: 'errScriptEmpty', script_too_long: 'errScriptTooLong' };
 export function showEvalError(msg) { $('#meMsg').textContent = msg; openModal('errorDialog', { focus: '#meRetry' }); }
 /* The percent counts up one step at a time toward the real progress (ev.target) and the bars follow the
-   shown number, so a jump from 3% to 15% plays as 3, 4, 5 ... 15. After EVALUATE_BACKGROUND_AFTER_MS the
-   overlay gives way to the dock and the user is sent Home; Practice and recording wait for the report. */
+   shown number, so a jump from 3% to 15% plays as 3, 4, 5 ... 15. */
 export function runEvalReal(txt) {
   const au = S.audio, blob = au.blob || au.file;
   if (!blob) return;
   const fname = au.kind === 'file' ? au.name : 'recording' + (EXT_BY_MIME[(au.mime || '').split(';')[0]] || '.webm');
+  const scriptKind = txt.id ? 'saved' : (txt.scriptKind || 'free');
   const fd = new FormData();
   fd.append('audio', blob, fname); fd.append('script', txt.text);   // the server reads the baseline itself
   if (txt.id) fd.append('script_id', txt.id);
   if (txt.short) fd.append('topic', txt.short);
+  fd.append('script_kind', scriptKind);
   // Kept in IndexedDB until the server has scored it, so a reload or a lost connection does not
   // lose the recording (offerPendingRecording asks to send it again).
-  keepRecording('evaluate', { blob, mime: au.mime || '', name: fname, kind: au.kind, dur: au.dur, tab: S.pickerTab, txt: { text: txt.text, id: txt.id || null, title: txt.title || '', short: txt.short || '', topic: txt.topic || null } });
+  keepRecording('evaluate', { blob, mime: au.mime || '', name: fname, kind: au.kind, dur: au.dur, tab: S.pickerTab, txt: { text: txt.text, id: txt.id || null, title: txt.title || '', short: txt.short || '', topic: txt.topic || null, scriptKind } });
   const ctrl = new AbortController(), ev = S.evaluation = { timers: [], counter: 0, ctrl, jobId: null, shown: 0, target: 0, waiting: null, stage: '', sttStarted: null, background: false, result: null };
+  renderPractice();
   const active = () => S.evaluation === ev;
   const end = () => { stopEvalTimers(ev); if (active()) S.evaluation = null; closeModal('evaluatingOverlay', false); };
   const fail = j => {
     end(); hideEvalDock(true);
+    if (S.screen === 'practice') renderPractice();
     if (j && isNonRetriableEvalError(j.error_code)) dropRecording('evaluate');   // not offered again after a reload
     if (j && j.error_code === 'consent_required') return;   // api() already opened the Consent Modal
     if (j && j.error_code === 'baseline_required') { S.baseline = null; toast(T('eval.errBaselineRequired'), true); openBaselineGate(); return; }
-    showEvalError(j && j.error_code && EVAL_ERR[j.error_code] ? T('eval.' + EVAL_ERR[j.error_code]) : ((j && j.message) || T('eval.errServer')));
+    const msg = j && j.error_code && EVAL_ERR[j.error_code] ? T('eval.' + EVAL_ERR[j.error_code]) : ((j && j.message) || T('eval.errServer'));
+    if (S.screen === 'practice') showEvalError(msg); else showEvalNotice(true, msg);
   };
   const paintPercent = () => {
     // While the job waits in the server's line, the line position replaces the percent.
@@ -926,6 +863,7 @@ export function runEvalReal(txt) {
     ev.target = EvaluateClient.displayProgress(ev.target, job.progress || 0, stages, CONFIG.EVAL_JOB.weights, ev.sttStarted === null ? 0 : (Date.now() - ev.sttStarted) / 1000, CONFIG.EVAL_JOB.tauS);
     ev.stage = job.stage || '';
     $$('.ev-step').forEach(el => {   // the overlay list and the dock list
+      if (el.hasAttribute('data-client')) return;
       const stage = stages.find(item => item.key === el.dataset.key), state = stage ? stage.state : 'pending';
       el.dataset.state = state;
       $('.ev-icon', el).textContent = state === 'done' ? '✓' : state === 'running' ? '●' : '○';
@@ -935,10 +873,8 @@ export function runEvalReal(txt) {
     $('#ovStep').hidden = !stt;
   };
   const complete = () => {
-    const result = ev.result, background = ev.background;
-    end();
-    finishEvalReal(result, txt, background);
-    if (background) dock_hide_timer = setTimeout(() => hideEvalDock(false), CONFIG.EVAL_DOCK_HOLD_MS);   // the dock stays at 100% a moment, then slides out
+    stopEvalTimers(ev);
+    Promise.resolve(finishEvalReal(ev.result, txt, ev.background, () => { end(); hideEvalDock(true); })).catch(e => { console.error(e); end(); hideEvalDock(true); if (S.screen === 'practice') showEvalError(T('eval.errServer')); else showEvalNotice(true); });
   };
   const tick = () => {
     if (!active()) return;
@@ -947,14 +883,6 @@ export function runEvalReal(txt) {
     clearInterval(ev.counter);
     if (ev.background) { complete(); return; }
     ev.timers.push(setTimeout(() => { if (active()) complete(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : CONFIG.EVAL_JOB.closeDelayMs));
-  };
-  const goBackground = () => {
-    if (!active() || ev.result) return;   // already finished: the report opens as usual
-    ev.background = true;
-    closeModal('evaluatingOverlay', false);
-    showEvalDock(); paintPercent();
-    safeRun(() => go('home'));   // a Home render error must not hide the notice below
-    openConfirmDialog(T('eval.bgT'), T('eval.bgD'), T('eval.busyOk'), null, { noCancel: true, primary: true });
   };
   const timeout = () => {
     if (!active()) return;
@@ -973,9 +901,10 @@ export function runEvalReal(txt) {
     if (ev.waiting !== was) paintPercent();
   };
   armTimeout();
-  ev.timers.push(setTimeout(goBackground, CONFIG.EVALUATE_BACKGROUND_AFTER_MS));
   ev.counter = setInterval(tick, CONFIG.EVAL_COUNT_STEP_MS);
   paint({ progress: 0, stages: [] }); paintPercent();
+  $('#ovCancel').hidden = false; $('#evDockCancel').hidden = false;
+  $$('.ev-step[data-client]').forEach(el => { el.dataset.state = 'pending'; });
   openModal('evaluatingOverlay', { lock: true, focus: '#ovCancel' });
   const poll = () => {
     api('/api/evaluate/' + encodeURIComponent(ev.jobId), { signal: ctrl.signal }).then(res => res.json().catch(() => null).then(job => {
@@ -987,7 +916,7 @@ export function runEvalReal(txt) {
       paint(job);
       if (job.status === 'done') { ev.result = job.result; ev.target = 100; }   // tick() finishes once the count reaches 100
       else if (job.status === 'failed') fail(job);
-      else if (job.status === 'cancelled') { end(); hideEvalDock(true); }
+      else if (job.status === 'cancelled') fail(null);
       else ev.timers.push(setTimeout(poll, CONFIG.EVAL_JOB.pollMs));
     })).catch(() => { if (active()) fail({ message: T('eval.errNet') }); });
   };
@@ -998,25 +927,82 @@ export function runEvalReal(txt) {
     fail(job);
   })).catch(() => { if (active()) fail({ message: T('eval.errNet') }); });
 }
-/* background: the user is elsewhere, so the report is offered in a pop-up instead of opened. */
-export function finishEvalReal(j, txt, background) {
+let pendingUnscored = null;
+export function clearPendingUnscored() { pendingUnscored = null; }
+function showUnscoredPanel() {
+  if (!pendingUnscored || S.screen !== 'practice') return;
+  const reason = pendingUnscored;
+  $('#unscoredMessage').textContent = T('eval.unscored.' + (['low_voiced_ratio', 'empty_transcript', 'off_script'].includes(reason) ? reason : 'generic'));
+  openModal('unscoredPanel', { lock: true, focus: '#unscoredAgain' });
+}
+export function recordAgainUnscored() {
+  pendingUnscored = null; dropRecording('evaluate'); S.audio = null; S.voiceTab = 'rec'; S.choosing = false;
+  closeModal('unscoredPanel', false); renderPractice(); $('#recBtn').focus();
+}
+/* Wait for coach feedback before showing or announcing the report. */
+export async function finishEvalReal(j, txt, background, end = () => {}) {
+  const user = S.user, tab = S.pickerTab;
   const m = EvaluateClient.mapResult(j, txt.text), base = { ts: Date.now(), title: txt.short, topicKey: txt.topic, an: m.an, sc: m.sc, dur: m.an.dur, accent: S.profile ? S.profile.accent : null, demo: false, raw: j };
-  let ses;
-  if (m.sc.status !== 'ok') ses = Object.assign(j.saved && j.session_id ? { id: j.session_id, remote: true } : { id: 'local-' + S.nextId++ }, base);   // insufficient_audio: shown, not in History
-  else {
-    ses = Object.assign({ id: j.saved && j.session_id ? j.session_id : 'local-' + S.nextId++, audioUrl: URL.createObjectURL(S.audio.blob || S.audio.file), fresh: true, remote: !!j.saved }, base);
-    if (j.saved) S.sessions.push(ses);   // D-06: only saved sessions are in History (they come back after F5)
+  if (m.sc.status !== 'ok') {
+    document.dispatchEvent(new CustomEvent('psc:evaluation-complete', { detail: { status: m.sc.status, overall: m.sc.overall, session_id: j.session_id || null } }));
+    pendingUnscored = m.sc.reason || 'generic'; end();
+    if (S.user !== user) { pendingUnscored = null; return; }
+    S.choosing = false;
+    if (S.screen === 'practice') { renderPractice(); showUnscoredPanel(); }
+    else showEvalNotice(true);
+    return;
   }
-  dropRecording('evaluate');   // the server has the result: nothing left to send
-  document.dispatchEvent(new CustomEvent('psc:evaluation-complete', { detail: { status: m.sc.status, overall: m.sc.overall, session_id: ses.id } }));
+  const ses = Object.assign({ id: j.saved && j.session_id ? j.session_id : 'local-' + S.nextId++, audioUrl: URL.createObjectURL(S.audio.blob || S.audio.file), fresh: true, remote: !!j.saved }, base);
+  ses.script_id = txt.id || null; ses.script_snapshot = txt.text;
+  if (j.saved) S.sessions.push(ses);
+  dropRecording('evaluate');
+  document.dispatchEvent(new CustomEvent('psc:evaluation-complete', { detail: { status: m.sc.status, overall: m.sc.overall, session_id: ses.id, saved: !!j.saved } }));
   S.audio = null;
-  const open = () => { S.currentSession = ses; go('report'); };
-  const note = () => { if (m.sc.status === 'ok') toast(T(j.saved ? 'eval.saved' : 'eval.notSaved'), !j.saved); };
-  if (!background) { open(); note(); return; }
-  S.choosing = true;   // Practice opens on step 1 next time
-  openConfirmDialog(T('eval.readyT'), T('eval.readyD', { title: txt.short || '' }), T('eval.readyView'), open, { cancelLabel: T('common.close'), primary: true });
-  note();
-  if (S.screen === 'home') safeRun(RENDER.home);   // the new session shows in History at once
+  const mark = state => $$('.ev-step[data-client]').forEach(el => { el.dataset.state = state; $('.ev-icon', el).textContent = state === 'done' ? '\u2713' : state === 'running' ? '\u25cf' : '\u25cb'; $('.ev-status', el).textContent = state === 'skipped' ? T('eval.stepSkipped') : ''; });
+  const mode = coachNoteMode(ses);
+  $('#ovCancel').hidden = true; $('#evDockCancel').hidden = true;
+  if (mode === 'none' || mode === 'client-rule') mark('skipped');
+  else { mark('running'); $('#evLive').textContent = T('eval.stages.coach'); if (!background) $('#ovTitle').focus({ preventScroll: true }); await prefetchCoachNote(ses, CONFIG.COACH.reportWaitS * 1000); if (S.user === user) mark('done'); }
+  end();
+  if (S.user !== user) return;
+  S.currentSession = ses; S.practiceReport = { session: ses, txt, tab };
+  if (S.screen === 'practice') renderPractice(); else showEvalNotice(false);
+  if (m.sc.status === 'ok' && S.screen === 'practice') toast(T(j.saved ? 'eval.saved' : 'eval.notSaved'), !j.saved);
+}
+export function discardPracticeReport() {
+  S.practiceReport = null; pendingUnscored = null;
+  $('#reportTailAudioError').classList.remove('show');
+  delete $('#practiceReportHost').dataset.sid;
+}
+export function practiceAgainSource(session, savedScripts, samples) {
+  const text = session.script_snapshot || session.text || session.raw?.script_snapshot || '';
+  const id = session.script_id || session.raw?.script_id;
+  if (id && (savedScripts || []).some(s => s.id === id)) return { kind: 'saved', id, text };
+  if (!id) { const index = (samples || []).indexOf(text); if (index >= 0) return { kind: 'sample', id: index, text }; }
+  return { kind: 'own', text };
+}
+export async function practiceAgain(session = S.practiceReport?.session || S.currentSession) {
+  const report = S.practiceReport, fallback = report?.txt;
+  discardPracticeReport();
+  S.audio = null; dropRecording('evaluate'); S.choosing = false;
+  if (S.screen === 'practice') renderPractice();
+  if (!practiceSourceLock && session) {
+    const input = { ...session, script_id: session.script_id || fallback?.id, script_snapshot: session.script_snapshot || fallback?.text || session.an?.text || '' };
+    let source;
+    try { const loaded = await loadSavedScripts(); source = loaded === false ? { kind: 'own', text: input.script_snapshot } : practiceAgainSource(input, S.savedScripts, SAMPLE_TEXTS); }
+    catch (_) { source = { kind: 'own', text: input.script_snapshot }; }
+    try {
+    if (source.kind === 'saved') {
+      if (!await pickSavedScript(source.id, false)) source = { kind: 'own', text: source.text };
+    }
+    if (source.kind === 'saved') S.pickerTab = 'mine';
+    else if (source.kind === 'sample') { S.pickerTab = 'sample'; S.sampleN = source.id; pickSample(); }
+    else { S.pickerTab = 'own'; clearMarks(); $('#ownText').value = source.text; updateOwnCount(); S.texts.own = { title: T('practice.ownTitle'), short: T('practice.ownTitle'), text: source.text, topic: null }; S.ownSaved = null; }
+    } catch (_) { S.pickerTab = 'own'; clearMarks(); $('#ownText').value = input.script_snapshot; updateOwnCount(); S.texts.own = { title: T('practice.ownTitle'), short: T('practice.ownTitle'), text: input.script_snapshot, topic: null }; S.ownSaved = null; }
+    finally { S.choosing = false; if (S.screen === 'practice') renderPractice(); }
+    return;
+  }
+  S.choosing = false; if (S.screen === 'practice') renderPractice();
 }
 /* ---- recordings waiting for an upload (local_cache.recordings) ---- */
 export function keepRecording(kind, data) {
@@ -1036,12 +1022,13 @@ export function offerPendingRecording() {
       if (practiceSourceLock) { toast(practiceSourceLock.message); return; }   // a scheduled check-in holds Practice: the record is kept
       S.audio = rec.kind === 'file' ? { kind: 'file', name: rec.name, dur: rec.dur ?? null, file: rec.blob, mime: rec.mime } : { kind: 'rec', dur: rec.dur, blob: rec.blob, mime: rec.mime };
       S.choosing = false;
-      // The picked script is restored too: step 3 shows it and Try again (runEval) reads it from S.texts.
+      // Restore the picked script so Record and Try again use the same text.
       const tab = recoveryTab(rec);
       S.pickerTab = tab; S.texts[tab] = recoveryText(rec);
       if (tab === 'own' && !$('#ownText').value.trim()) $('#ownText').value = rec.txt.text;   // never over text typed since log in
       // a saved Own script keeps its link at the next Use this script
       if (tab === 'own' && rec.txt.id && !S.ownSaved) S.ownSaved = { id: rec.txt.id, title: S.texts.own.title, text: rec.txt.text };
+      discardPracticeReport();
       go('practice');
       requireConsent(() => runEvalReal(rec.txt));
     }, { primary: true, cancelLabel: T('eval.pendingDrop'), onCancel: () => dropRecording('evaluate') });

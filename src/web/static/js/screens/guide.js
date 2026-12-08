@@ -6,7 +6,7 @@ import { GUIDE_SNAPSHOTS } from '../guide_snapshots.js';
 import { T } from '../i18n.js';
 import { RENDER, S } from '../state.js';
 import { initFeedbackForms, openReport as openFeedbackModal, showGuideContext } from '../modals/feedback_form.js';
-import { endLeaving, go } from '../nav.js';
+import { go } from '../nav.js';
 import { reportCardHtml } from './report_card.js';
 import { $, $$ } from '../utils.js';
 
@@ -127,7 +127,7 @@ const FEATURES = [
     { title: 'Your reports', text: 'Weekly, monthly and overall: your trend, scores by part, what went well, what to practise next and a plan you can add to Schedule.',
       build: r => r.append(screen('screenHome', wrap('home-data', wrap('home-progress', SNAP.latest, weeklySample())))),
       steps: [{ at: '.bigscore', wait: 1100 }, { at: '.wk-score', wait: 1300 }, { at: '.rc-keys li', wait: 1300 }, { at: '.wk-add', tap: true, wait: 1500 }] },
-    { title: 'History', text: 'Every session is kept. Open its report again, or delete it. The tabs show your past weekly and monthly reports.',
+    { title: 'History', text: T('guide.historyDescription'),
       build: r => { const h = SNAP.hist.cloneNode(true); $$('#historyBody tr', h).slice(4).forEach(x => x.remove()); r.append(screen('screenHome', wrap('home-data', h))); },
       reset: r => { const tr = pick(r, '#historyBody tr'); if (tr) tr.classList.remove('g-gone'); },
       steps: [{ at: '#historyBody tr', tap: true, wait: 1100 }, { at: '#historyBody tr [data-del]', tap: true, run: r => pick(r, '#historyBody tr').classList.add('g-gone'), wait: 1800 }] },
@@ -153,10 +153,10 @@ const FEATURES = [
       build: r => r.append(screen('screenScriptStudio', wrap('studio', SNAP.composer))),
       steps: [{ at: '#composerTopicBtn', tap: true, run: r => nextOption(r, 'composerTopic'), wait: 1300 },
         { at: '#composerDurationBtn', tap: true, run: r => nextOption(r, 'composerDuration'), wait: 1300 }] },
-    { title: 'Use your own material', text: 'Attach a PDF, Markdown or text file. The script is built from it, with sources.',
+    { title: 'Use your own material', text: 'Attach a Markdown or text file. The script is built from it, with sources.',
       build: r => r.append(screen('screenScriptStudio', wrap('studio', SNAP.composer))),
       reset: r => { pick(r, '#composerFile').innerHTML = ''; },
-      steps: [{ at: '#attachBtn', tap: true, run: r => growChip(pick(r, '#composerFile'), 'meetup_notes.pdf'), wait: 2200 }] },
+      steps: [{ at: '#attachBtn', tap: true, run: r => growChip(pick(r, '#composerFile'), 'meetup_notes.md'), wait: 2200 }] },
     { title: 'Your script is ready', text: 'The script comes as a file card. Open it, practice with it, save it, copy it or download it.',
       build: r => { const feed = wrap('chat g-chat', SNAP.scriptBubble); feed.id = 'chatFeed'; r.append(screen('screenScriptStudio', wrap('studio', feed))); },
       steps: [{ at: '.fcard', tap: true, wait: 1300 }, { at: '.bubble button.btn-primary, .bubble [data-a="practice"]', wait: 1200 }, { at: '.bubble [data-a="save"], .bubble button:nth-of-type(2)', wait: 1200 }] },
@@ -384,7 +384,7 @@ function buildFeature(f, host) {
 /* The finger plays the active slide's steps in a loop, only while its carousel is on screen */
 async function play(car) {
   const id = ++car.run, s = car.slides[car.i], finger = pick(s.el, '.g-finger'), stage = pick(s.el, '.g-stage');
-  const alive = () => car.run === id && car.visible && $('#screenGuide').classList.contains('active') && !$('#screenGuide').classList.contains('g-flying');   // still while the paper flies in
+  const alive = () => car.run === id && car.visible && $('#screenGuide').classList.contains('active');
   await sleep(500);
   while (car.run === id) {
     if (!alive()) { await sleep(400); continue; }
@@ -481,73 +481,29 @@ async function buildGuide() {
   const io = new IntersectionObserver(es => es.forEach(e => { const c = cars.find(x => x.sec === e.target); if (c) { const was = c.visible; c.visible = e.isIntersecting; if (!was && c.visible) play(c); } }), { threshold: 0.35 });
   cars.forEach(c => io.observe(c.sec));
 }
-/* ---------- Home clipboard: a little shake, then the folder flies at the viewer into the Guide ----------
-   While the whole folder grows, its cover opens all the way like a book, and the top sheet turns back from
-   its tilt to straight. The sheet is the real Guide page, twice the screen tall, so at the end its top half is
-   exactly the screen and nothing has to be swapped. While it flies nothing in the page moves: the app copies
-   in the slides are left out and the first slide (the only one in view at the end) is a still picture of its
-   first moment (img/guide_home_slide.jpg, from scripts/capture_guide_slide.mjs). Home stays still behind it. */
-/* HOW TO RETAKE THE PICTURE (after changing the Guide, mainly the Home section's first slide):
-     1. start the app locally (for example on http://localhost:8001/) and keep a test account ready;
-     2. run: node scripts/capture_guide_slide.mjs http://localhost:8001/ <test email> <test password>
-        It opens the Guide in a headless Edge, keeps every carousel on its first page, and saves the first
-        slide's stage (860x420, at 2x) to src/web/static/img/guide_home_slide.jpg.
-     3. reload the app; the folder's top sheet and this zoom use the new picture (both read that file).
-   The picture must match the live first slide at its first moment, or the slide jumps when the zoom ends.
-   If the first slide is no longer Home's "Your next step", change the selector in the script and in
-   screens.css (#gHome .g-slide:first-child .g-stage) together. */
-let flying = false;
-const SHAKE_MS = 420, FLY_MS = 1100, FLY_EASE = 'cubic-bezier(.55, 0, .45, 1)';
-const SHEET_TILT_DEG = 30;   // the top sheet's tilt in the open folder (.hg-folder 26deg + .hg-s1 4deg)
-function flyToGuide(btn) {
-  if (flying) return;
-  if (REDUCED) { go('guide'); return; }
-  flying = true;
-  btn.classList.add('hg-open', 'hg-shake');   // the folder stays open while it shakes and flies
-  setTimeout(() => {
-    const vw = document.documentElement.clientWidth, vh = innerHeight;   // the page width, without the scrollbar
-    const b = btn.getBoundingClientRect(), s1 = $('.hg-s1', btn), sr = s1.getBoundingClientRect();
-    const scx = sr.left + sr.width / 2, scy = sr.top + sr.height / 2;   // centre of the (tilted) top sheet
-    // the paper: the page's width, twice the screen's height; its centre is (vw / 2, vh)
-    const k0 = s1.offsetWidth / vw;                                     // starts as wide as the sheet
-    const from = 'translate(' + (scx - vw / 2) + 'px, ' + (scy - vh) + 'px) rotate(' + SHEET_TILT_DEG + 'deg) scale(' + k0 + ')';
-    btn.classList.add('hg-flown');                                      // the top sheet is now the paper; the cover opens
-    const paper = document.createElement('div');                       // the paper's ivory edge and shadow
-    paper.className = 'hg-paper-flight';
-    Object.assign(paper.style, { left: '0px', top: '0px', width: vw + 'px', height: vh * 2 + 'px', transformOrigin: '50% 50%' });
-    document.body.appendChild(paper);
-    go('guide', { noSlideIn: true, holdPrev: true });
-    const g = $('#screenGuide'), r = g.getBoundingClientRect();
-    const l = -r.left, t = -r.top, rt = l + vw, bt = t + vh * 2;       // the paper, in the page's own coordinates
-    g.classList.add('g-flying');
-    g.style.transformOrigin = (vw / 2 - r.left) + 'px ' + (vh - r.top) + 'px';
-    g.style.clipPath = 'polygon(' + l + 'px ' + t + 'px, ' + rt + 'px ' + t + 'px, ' + rt + 'px ' + bt + 'px, ' + l + 'px ' + bt + 'px)';
-    const opts = { duration: FLY_MS, easing: FLY_EASE, fill: 'forwards' };
-    paper.animate([{ transform: from }, { transform: 'none' }], opts);
-    const zoom = g.animate([{ transform: from }, { transform: 'none' }], opts);
-    // the whole folder grows the same way around the sheet's centre (it does not turn), and fades out
-    // once the paper covers the screen, so the huge 3D folder is not drawn for nothing
-    const origin = (scx - b.left) + 'px ' + (scy - b.top) + 'px';
-    const board = btn.animate([
-      { transformOrigin: origin, transform: 'none', opacity: 1, offset: 0 },
-      { opacity: 1, offset: .7 },
-      { transformOrigin: origin, transform: 'translate(' + (vw / 2 - scx) + 'px, ' + (vh - scy) + 'px) scale(' + (1 / k0) + ')', opacity: 0, offset: 1 }
-    ], opts);
-    let ended = false;
-    const finish = () => {
-      if (ended) return; ended = true;
-      zoom.cancel(); board.cancel(); paper.remove();
-      g.classList.remove('g-flying'); g.style.transformOrigin = g.style.clipPath = '';   // the slides come alive
-      endLeaving(); slideMenuIn();
-      btn.classList.remove('hg-open', 'hg-shake', 'hg-flown'); flying = false;
-    };
-    zoom.onfinish = finish;
-    setTimeout(finish, FLY_MS + 400);   // also when the tab is hidden and the animation never runs
-  }, SHAKE_MS);
-}
+/* ---------- Home clipboard: a click opens the Guide with the usual page slide ---------- */
 const heroGuide = $('.hero-guide');
 
-if (heroGuide) heroGuide.addEventListener('click', e => { e.stopPropagation(); flyToGuide(heroGuide); });
+if (heroGuide) heroGuide.addEventListener('click', e => { e.stopPropagation(); openGuideFromHome(); });
+
+/* Opened from Home, the Guide gets its own history entry, so the phone's Back button returns to Home.
+   Leaving the Guide another way drops that entry again, so Back is not needed twice later. */
+let guideEntry = false;
+function openGuideFromHome() {
+  if (!guideEntry) { history.pushState({ guideFromHome: true }, ''); guideEntry = true; }
+  go('guide');
+}
+window.addEventListener('popstate', () => {
+  if (!guideEntry) return;
+  guideEntry = false;
+  if (S.screen === 'guide') go('home');
+});
+{
+  const g = $('#screenGuide');
+  if (g) new MutationObserver(() => {
+    if (guideEntry && !g.classList.contains('active')) { guideEntry = false; history.back(); }
+  }).observe(g, { attributes: true, attributeFilter: ['class'] });
+}
 
 /* "Click here" bubble, on a loop while Home is open: wait a random x (5-20 s), show it for a random
    y (2-5 s), hide it, and draw a new x. Leaving Home stops the loop and hides it. */
@@ -650,7 +606,7 @@ function releaseMenu() {
   }).observe(g, { attributes: true, attributeFilter: ['class'] });
 }
 RENDER.guide = function () {
-  if (!flying) slideMenuIn();   // after a paper flight it comes in when the flight ends
+  slideMenuIn();
   showGuideContext();
   if (!guideBuilt) buildGuide();
 };
@@ -755,19 +711,33 @@ function flagChoiceBubbles() {
   });
 }
 if (chatFeed) { flagChoiceBubbles(); new MutationObserver(flagChoiceBubbles).observe(chatFeed, { childList: true, subtree: true }); }
-/* Report: Overview (with the Coach Bubble), Key Numbers, Score Card, and the Report State that replaces
+/* Report: Overview (with the Coach Bubble), Transcript, Volume, Score Card, and the Report State that replaces
    them when the audio could not be scored. RENDER.report draws them again for each session. */
 addFlag($('#volBox .chartbox'), 'Report');
-/* Component Detail: one flag on the window's corner, the same for every tab; it names the open tab */
-addFlag($('#componentDetail .box'), 'Report', () => {
-  const tab = $('#mpartTabs [aria-selected="true"]');
-  return 'Component Detail' + (tab ? ' › ' + tab.textContent.trim() : '');
-});
-$('#componentDetail .box').prepend($('#componentDetail .box > .fb-corner'));   // first, so it can stick to the top while the window scrolls
-[['#repOverview', 'Overview'], ['#repKeyNumbers', 'Key Numbers'], ['#repScoreCard', 'Score Card'], ['#repState', 'Report State']].forEach(([sel, name]) => {
+addFlag($('.rep-tx-panel'), 'Report', 'Transcript');
+/* Score Card (with inline sliding Component Detail): reports the open tab when in detail view */
+if ($('#componentDetail .box')) {
+  addFlag($('#componentDetail .box'), 'Report', () => {
+    const tab = $('#mpartTabs [aria-selected="true"]');
+    return 'Component Detail' + (tab ? ' › ' + tab.textContent.trim() : '');
+  });
+  $('#componentDetail .box').prepend($('#componentDetail .box > .fb-corner'));
+}
+[['#repOverview', 'Overview'], ['#repState', 'Report State']].forEach(([sel, name]) => {
   const box = $(sel);
+  if (!box) return;
   addFlag(box, 'Report', name);
   new MutationObserver(() => addFlag(box, 'Report', name)).observe(box, { childList: true });
 });
+if ($('#repScoreCard')) {
+  addFlag($('#repScoreCard'), 'Report', () => {
+    const track = $('#repDeckTrack');
+    if (track && track.classList.contains('show-detail')) {
+      const tab = $('#mpartTabs [aria-selected="true"]');
+      return 'Score Card › ' + (tab ? tab.textContent.trim() : 'Details');
+    }
+    return 'Score Card';
+  });
+}
 /* Settings Modal: the list and each detail pane have their own flag, so it slides with its pane */
 $$('#settingsList, #settingsDetail > section').forEach(pane => addFlag(pane, 'Settings'));

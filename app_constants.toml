@@ -31,6 +31,11 @@ max_list_page_size = 50
 max_upload_bytes = 104_857_600
 
 [audio]
+# provisional, not measured (08/12/2026)
+min_accuracy = 20
+min_semantic = 20
+# provisional, not measured (08/12/2026)
+semantic_gate_max_accuracy = 50
 # Pauses shorter than this are ignored, in seconds
 min_pause_s = 0.35
 # Longest practice recording accepted, in seconds (32 min)
@@ -55,10 +60,6 @@ max_script_words = 4000
 max_script_chars = 40_000
 # Target speaking pace for multi-section free-topic script generation (words per minute)
 script_target_wpm = 140
-# Uploaded PDF limits: smallest and largest file in bytes (1 KB, 25 MB), most pages
-min_pdf_size_bytes = 1024
-max_pdf_size_bytes = 26_214_400
-max_pdf_pages = 10
 # Uploaded Markdown/plain-text (.md, .txt) limits: largest file in bytes (2 MB) and max words.
 # Prevents oversized text documents from stalling local embeddings and Layer 2 moderation.
 max_text_file_bytes = 2_097_152
@@ -163,6 +164,8 @@ exhausted_cooldown_s = 600
 
 [web]
 # Sent to the browser by GET /api/config. No secrets here.
+# Provisional, not measured.
+eval_done_notice_ms = 6_000
 # Writes (POST, PUT, PATCH, DELETE) the browser sends at the same time. More wait in line in
 # the browser, and a small notice says how many are waiting. Must equal MAX_PARALLEL_WRITES in
 # state.js. A starting value, not measured.
@@ -209,8 +212,6 @@ composer_max_words = 2000
 composer_max_lines = 5.5
 # Wait between two status checks of a script being generated, in milliseconds
 script_poll_interval_ms = 650
-# Wait before a running evaluation moves to the background (user goes to Home), in milliseconds
-evaluate_background_after_ms = 5_000
 
 # Part score from which a part counts as "good" in the Overview, Key numbers and the
 # rule-based coach note (UI proposal, not yet agreed by the team; CLAUDE.md 1.7)
@@ -258,6 +259,8 @@ server_grace_s = 2
 max_target_chars = 500
 
 [coach]
+# Provisional, not measured: client wait before opening the report, in seconds.
+report_wait_s = 8
 # Heuristic to block implications of a score for insufficient_audio sessions.
 insufficient_banned_words = ["score", "scores", "scored", "scoring", "grade", "grades", "graded", "rating", "ratings", "rated", "ranked", "points", "marks", "out of", "/100", "excellent"]
 # Provisional values, not yet measured (voice_evaluate_tasks.md 11.3). Calibrate in M7.
@@ -396,7 +399,7 @@ app_url = "https://psa-app.bravemoss-2a470ca0.malaysiawest.azurecontainerapps.io
 batch_size = 5
 # Monthly Reports kept per user; older months are deleted when a new one is saved
 keep_months = 12
-# Reports per page of GET /api/monthly-reports (History › Monthly report)
+# Reports per page of GET /api/monthly-reports for the Home report card
 page_size = 6
 
 [feedback]
@@ -410,23 +413,6 @@ send_cooldown_s = 30      # seconds, shortest gap between two reports
 send_timeout_ms = 15000   # milliseconds the client waits for POST /api/feedback before showing Try again
 delivery_timeout_s = 8    # seconds the server waits for Discord; below send_timeout_ms. Provisional
 global_per_minute = 20    # reports per minute for the whole app, to stay under Discord's webhook limit. Provisional
-
-[script_validation]
-# Provisional values, not measured (issue #123, ADR-018). Calibrate in M7.
-# provisional, not measured (issue #123)
-openai_timeout_s = 7
-openai_batch_max_items = 40
-openai_batch_max_chars = 4000
-openai_rate_limited_cooldown_s = 60
-llama_guard_timeout_s = 10
-llama_guard_parallel = 4
-total_timeout_s = 25
-cache_max_entries = 512  # Used in phase 2.
-cache_ttl_s = 3600  # Used in phase 2.
-
-# Provisional rate limit, not measured.
-requests_per_window = 30
-window_s = 600
 
 [script_limits]
 # Provisional, not yet measured. Anti-spam limits of POST /api/generate-script (ADR-015).
@@ -479,3 +465,6 @@ category_guard_max_segments = 20
 # contain a letter (provisional, not yet measured). Not [script] free_topic_min_words, which is
 # the rule-based fallback from turn 2.
 free_topic_turn1_ready_words = 40
+
+[idempotency]
+pending_lease_s = 30 # provisional, not measured (08/12/2026)

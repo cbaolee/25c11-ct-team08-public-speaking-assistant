@@ -30,13 +30,7 @@
     return points.slice(0, -1).map((start, i) => { const end = points[i + 1]; return { start, end, text: text.slice(start, end), findings: valid.filter(({ f }) => map(f.start) <= start && map(f.end) >= end).map(x => x.i) }; });
   }
 
-  function nextAction(res) {
-    if (!res.ok) return res.status === 422 && ['script_too_long', 'script_empty'].includes(res.body && res.body.error_code) ? 'invalid' : 'error';
-    return ({ pass: 'record', pass_basic: 'record_basic', blocked: 'blocked' })[res.body && res.body.status] || 'error';
-  }
-  function checkKey(text, source) { return JSON.stringify([text, source]); }
   function kindGroup() { return 'unsafe'; }
-  function visibleRows(n, limit = 5) { const shown = Math.min(n, limit); return { shown, hidden: n - shown }; }
   function trackEdit(oldText, newText, items) {
     let p = 0, s = 0;
     while (p < Math.min(oldText.length, newText.length) && oldText[p] === newText[p]) p++;
@@ -51,17 +45,6 @@
       kept.push(next);
     }
     return { items: kept, removed: items.length - kept.length };
-  }
-  function groupFindings(findings) {
-    const groups = ['unsafe'].map(group => ({ group, count: 0, rows: [] }));
-    for (const finding of findings) {
-      const group = groups.find(g => g.group === kindGroup(finding.kind));
-      const key = (finding.text || '').normalize('NFC').toLowerCase();
-      let row = group.rows.find(r => r.kind === finding.kind && r.key === key);
-      if (!row) { row = { kind: finding.kind, key, text: finding.text, items: [] }; group.rows.push(row); }
-      row.items.push(finding); group.count++;
-    }
-    return groups.filter(g => g.count);
   }
   function nextIssue(items, pos, dir = 1) {
     const sorted = [...items].sort((a, b) => a.start - b.start || a.end - b.end);
@@ -93,7 +76,7 @@
     });
     return { text, entries };
   }
-  const api = { locateFindings, cpToUtf16Index, buildSegments, nextAction, checkKey, kindGroup, visibleRows, trackEdit, groupFindings, nextIssue, flatOffsets, flatParts };
+  const api = { locateFindings, cpToUtf16Index, buildSegments, kindGroup, trackEdit, nextIssue, flatOffsets, flatParts };
   root.ScriptCheck = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

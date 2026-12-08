@@ -78,8 +78,8 @@ function setupDetailPage() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !page.hidden) { e.stopPropagation(); closeDetailPage(); } }, true);
   matchMedia(PHONE_QUERY).addEventListener('change', e => { if (!e.matches) closeDetailPage(false); });
   // leaving the Report (top bar, nav) closes the page
-  new MutationObserver(() => { if (!$('#screenReport').classList.contains('active')) closeDetailPage(false); })
-    .observe($('#screenReport'), { attributes: true, attributeFilter: ['class'] });
+  const reportObserver = new MutationObserver(() => { if (!$('#screenReport').classList.contains('active') && !($('#screenPractice').classList.contains('active') && $('#screenPractice').classList.contains('is-report'))) closeDetailPage(false); });
+  [$('#screenReport'), $('#screenPractice')].forEach(el => reportObserver.observe(el, { attributes: true, attributeFilter: ['class'] }));
 }
 
 /* ---- 2. Script Studio ---- */
@@ -192,6 +192,7 @@ function setupMineDrawer() {
 
 /* ---- 5. Floating controls (Rec Float, Eval Dock): drag with a finger, let go and they move to the nearest screen edge ---- */
 const EDGE_GAP = 10, DRAG_START_PX = 6, TUCK_PX = 14;   // TUCK_PX: a finger this close to a side edge tucks the Eval Dock away
+const DRAG_CLICK_MS = 400;   // a click this soon after a drag ends came from the drag
 function clampToScreen(el, x, y) {
   const top = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hh')) || 61) + EDGE_GAP;
   return [Math.min(Math.max(EDGE_GAP, x), window.innerWidth - el.offsetWidth - EDGE_GAP), Math.min(Math.max(top, y), window.innerHeight - el.offsetHeight - EDGE_GAP)];
@@ -241,8 +242,11 @@ function makeDraggable(el, store, onDrop) {
     const over = Math.max(-e.clientX, e.clientX - window.innerWidth, 0) + Math.max(0, TUCK_PX - Math.min(e.clientX, window.innerWidth - e.clientX));
     snapToEdge(el, store);
     if (onDrop) onDrop(over);
-    // the click that follows a drag is not a tap
-    el.addEventListener('click', ev => { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true });
+    // the click that follows a drag is not a tap; touch browsers often send no click after a drag,
+    // so the blocker only waits a moment, or it would eat the next real tap
+    const eat = ev => { ev.stopPropagation(); ev.preventDefault(); };
+    el.addEventListener('click', eat, { capture: true, once: true });
+    setTimeout(() => el.removeEventListener('click', eat, { capture: true }), DRAG_CLICK_MS);
     setTimeout(() => { moved = false; }, 0);
   };
   el.addEventListener('pointerup', end);
@@ -308,7 +312,7 @@ function setupEvalDock() {
     if (dock.hidden || !isPhone()) { dock.classList.remove('placed', 'ev-deep'); dock.style.left = dock.style.top = ''; return; }
     if (dock.classList.contains('placed')) return;
     dock.classList.add('placed');
-    placeFloating(dock, 'psa.evDock.v1', [el => window.innerWidth - el.offsetWidth, () => 0]);
+    placeFloating(dock, 'psa.evDock.v1', [el => window.innerWidth - el.offsetWidth, el => window.innerHeight - el.offsetHeight]);
     setDockDeep(true);   // phones start with the dock tucked away: the percent alone
   }).observe(dock, { attributes: true, attributeFilter: ['hidden'] });
   // opening the steps makes the card wider: keep it on screen

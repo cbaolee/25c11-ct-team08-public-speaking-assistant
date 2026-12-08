@@ -22,6 +22,11 @@ _audio = CONSTANTS["audio"]
 _script = CONSTANTS["script"]
 _web = CONSTANTS["web"]
 
+IDEMPOTENCY_PENDING_LEASE_S = int(CONSTANTS["idempotency"]["pending_lease_s"])
+
+MIN_ACCURACY = _audio["min_accuracy"]
+MIN_SEMANTIC = _audio["min_semantic"]
+SEMANTIC_GATE_MAX_ACCURACY = _audio["semantic_gate_max_accuracy"]
 max_audio_seconds = _audio["max_audio_seconds"]
 baseline_min_seconds = _audio["baseline_min_seconds"]
 baseline_max_seconds = _audio["baseline_max_seconds"]
@@ -29,9 +34,6 @@ max_script_words = _script["max_script_words"]
 max_script_chars = _script["max_script_chars"]
 max_turn_text_chars = _script["max_turn_text_chars"]
 composer_max_words = _web["composer_max_words"]
-min_pdf_size_bytes = _script["min_pdf_size_bytes"]
-max_pdf_size_bytes = _script["max_pdf_size_bytes"]
-max_pdf_pages = _script["max_pdf_pages"]
 max_text_file_bytes = _script["max_text_file_bytes"]
 max_text_file_words = _script["max_text_file_words"]
 slot_fill_min_words = _script["slot_fill_min_words"]
@@ -196,8 +198,6 @@ def parse_shards(value: object) -> dict[str, ShardProject]:
 
 class Settings(BaseSettings):
     # Several keys per service: when one runs out of quota the next is used (src/app/key_pool.py)
-    openai_api_keys: KeyList = []
-    openai_api_moderation_model: str = "omni-moderation-latest"
     cerebras_api_keys: KeyList = []
     cerebras_model: str = ""
     cerebras_fallback_model_1: str = ""
@@ -260,7 +260,6 @@ class Settings(BaseSettings):
         "groq_api_keys",
         "deepgram_api_keys",
         "gladia_api_keys",
-        "openai_api_keys",
         mode="before",
     )
     @classmethod

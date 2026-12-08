@@ -79,3 +79,40 @@ test('an old report gets its trend from the sessions', async () => {
   const pts = trendFromSessions([{ ts: at(24, 9), sc: { overall: 70, A: 80 } }, { ts: at(24, 18), sc: { overall: 80, A: 90 } }, { ts: at(30, 9), sc: { overall: 50 } }], '2026-11-23', '2026-11-29');
   assert.deepEqual(pts.map(p => [p.day, p.overall, p.accuracy, p.sessions]), [['2026-11-24', 75, 85, 2]]);
 });
+
+
+test('report links open the exact period and report missing periods', async () => {
+  const fs = require('node:fs');
+  const vm = require('node:vm');
+  const source = fs.readFileSync('src/web/static/js/screens/report_card.js', 'utf8');
+  const start = source.indexOf('export async function openReportLink(');
+  const code = source.slice(start, source.indexOf('/* ---- the browser', start)).replace('export ', '');
+  const state = {}, calls = [], saved = [], notices = [];
+  let response = { ok: true, j: { report: { id: 'exact' } } };
+  const ctx = { reports: () => state, LIST_URL: { weekly: '/weekly', monthly: '/monthly' }, KIND_KEY: 'kind',
+    localStorage: { setItem: (...args) => saved.push(args) }, renderReportCard: () => calls.push('render'),
+    go: (screen, opts) => calls.push([screen, opts.scrollTo]), api: async url => { calls.push(url); return response; },
+    readJson: value => value, T: key => key, toast: value => notices.push(value) };
+  vm.createContext(ctx); vm.runInContext(code, ctx);
+  for (const kind of ['weekly', 'monthly']) {
+    await ctx.openReportLink({ kind, start: '2026-11-01' });
+    assert.equal(state.kind, kind);
+    assert.equal(state[kind].report.id, 'exact');
+    assert.ok(calls.includes('/' + kind + '/2026-11-01'));
+  }
+  response = { ok: false };
+  await ctx.openReportLink({ kind: 'weekly', start: '2026-11-23' });
+  assert.deepEqual(notices, ['reportCard.linkGone']);
+  assert.equal(saved.length, 3);
+  const before = calls.filter(x => typeof x === 'string' && x.startsWith('/')).length;
+  await ctx.openReportLink({ kind: 'weekly' });
+  assert.equal(calls.filter(x => typeof x === 'string' && x.startsWith('/')).length, before);
+});
+
+test('History contains the sessions table and no report picker', () => {
+  const html = require('node:fs').readFileSync('src/web/templates/index.html', 'utf8');
+  const section = html.slice(html.indexOf('<section class="panel hist"'), html.indexOf('</section>', html.indexOf('<section class="panel hist"')));
+  assert.match(section, /id="historyBody"/);
+  assert.match(section, /id="delAll"/);
+  assert.doesNotMatch(section, /<select|histReport|histDetail|histBack/);
+});

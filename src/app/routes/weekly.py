@@ -6,9 +6,7 @@ POST /internal/weekly-reports/run: the pg_cron job (0017), protected by X-Cron-S
     on (preferences.email_weekly_report). The email goes only with the run that stored the row,
     so it is never sent twice.
 GET /api/weekly-reports/latest, GET /api/weekly-reports?before=, GET /api/weekly-reports/{week}:
-    the user's own reports for the Report Card and History › Weekly report.
-DELETE /api/weekly-reports, DELETE /api/weekly-reports/{week}: delete all or one. The row stays
-    with basis "none", so the job never builds that week again.
+    the user's own reports for the report card at the top of Home.
 """
 
 import hmac
@@ -93,33 +91,6 @@ async def one_report(
     if row is None:
         return _error(404, "report_not_found", "The weekly report was not found.")
     return {"report": job.report_json(row)}
-
-
-@router.delete("")
-async def delete_all_reports(
-    user: Annotated[CurrentUser, Depends(get_current_user)],
-    repos: Annotated[Repos, Depends(get_repos)],
-):
-    try:
-        count = await run_in_threadpool(repos.weekly.hide_reports, user.id, None)
-    except StorageError:
-        return _error(503, "storage_unavailable", "The weekly reports could not be deleted.")
-    return {"deleted": count}
-
-
-@router.delete("/{week_start}")
-async def delete_report(
-    week_start: date,
-    user: Annotated[CurrentUser, Depends(get_current_user)],
-    repos: Annotated[Repos, Depends(get_repos)],
-):
-    try:
-        count = await run_in_threadpool(repos.weekly.hide_reports, user.id, week_start)
-    except StorageError:
-        return _error(503, "storage_unavailable", "The weekly report could not be deleted.")
-    if not count:
-        return _error(404, "report_not_found", "The weekly report was not found.")
-    return {"deleted": count}
 
 
 def _check_secret(x_cron_secret: str | None) -> JSONResponse | None:
