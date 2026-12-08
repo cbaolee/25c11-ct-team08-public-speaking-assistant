@@ -19,12 +19,18 @@ export function deltaPill(pd, signed) {
 /* Hero: the first full screen of Home. One greeting, one summary line, one main action that
    depends on the latest result, and a hint to scroll down to progress and history.
    (A baseline is always there: the Baseline Gate asks for it right after log in.) */
-function greeting(name) {
+function renderGreeting(name) {
   const h = new Date().getHours();
-  return T(h < 12 ? 'home.greetMorning' : h < 18 ? 'home.greetAfternoon' : 'home.greetEvening', { name });
+  const key = h < 12 ? 'home.greetMorning' : h < 18 ? 'home.greetAfternoon' : 'home.greetEvening';
+  const marker = '\u0000', parts = T(key, { name: marker }).split(marker), el = $('#homeH');
+  if (parts.length === 2) {
+    el.innerHTML = '<span class="hero-greet">' + esc(parts[0].trimEnd()) + '</span><span class="hero-name">' + esc(name) + esc(parts[1]) + '</span>';
+  } else {
+    el.textContent = T(key, { name });
+  }
 }
 function renderHero(ss) {
-  $('#homeH').textContent = greeting(S.user.name);
+  renderGreeting(S.user.name);
   const script = '<button class="btn btn-lg" type="button" data-go="scriptStudio">' + esc(T('home.ctaScript')) + '</button>';
   if (!ss.length) {
     $('#homeSummary').textContent = T('home.summaryNew');
