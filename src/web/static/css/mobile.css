@@ -69,7 +69,18 @@
   .rep { display: flex; flex-direction: column; gap: 16px; }
   .rep-left, .rep-aside { display: contents; }
   #repOverview { order: 1; margin-bottom: 0 !important; }
-  #repKeyNumbers { order: 2; }
+  /* Like #repScoreCard, this .rep column flex item needs stretching to avoid shrinking to its content (~300px) under align-items: start. */
+  #repKeyNumbers { order: 2; align-self: stretch; min-width: 0; }
+  /* Three equal tiles above two centered tiles. */
+  .kn-list { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .kn-list > li:nth-child(-n+3) { grid-column: span 2; }
+  .kn-list > li:nth-child(4) { grid-column: 2 / span 2; }
+  .kn-list > li:nth-child(5) { grid-column: 4 / span 2; }
+  .g-two .kn-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g-two .kn-list > li:nth-child(n) { grid-column: auto; }
+  .kn { padding: 11px 6px; }
+  .kn-lab { font-size: 11px; }
+  .kn-target { font-size: 10px; }
   /* the Score Card keeps to the column width: as a fit-content flex item it grew to the width of its
      sliding track and ran off the right edge; the ring and verdict are also smaller on a phone */
   #repScoreCard { order: 3; align-self: stretch; min-width: 0; }
@@ -272,6 +283,8 @@
   #screenScriptStudio .composer { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom-width: 0; }
   .dpage { bottom: var(--kb, 0px); }
 }
+
+@media (max-width: 380px) { .kn-val { font-size: 16px; } }
 
 @media (max-width: 720px) and (prefers-reduced-motion: reduce) {
   .dpage, .mine-side, .mine-clip.drawer-open .mine-side, .rec-float.snap, .ev-dock.snap { transition: none; }
