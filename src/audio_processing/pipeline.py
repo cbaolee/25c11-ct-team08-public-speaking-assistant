@@ -1,3 +1,4 @@
+import logging
 import tempfile
 from collections.abc import Callable
 from dataclasses import asdict
@@ -9,6 +10,7 @@ from src.app.config import (
     MIN_ACCURACY,
     MIN_PAUSE_S,
     MIN_SEMANTIC,
+    SEMANTIC_GATE_MAX_ACCURACY,
     allowed_formats,
     baseline_max_seconds,
     baseline_min_seconds,
@@ -64,7 +66,7 @@ from src.audio_processing.scoring import (
     speech_span,
 )
 from src.audio_processing.stt import transcribe
-from src.audio_processing.text_norm import is_filler
+from src.audio_processing.text_norm import is_filler, split_sentences
 from src.audio_processing.vad import (
     after_ref_index,
     check_audio_quality,
@@ -72,6 +74,8 @@ from src.audio_processing.vad import (
     detect_speech,
     find_pauses,
 )
+
+logger = logging.getLogger(__name__)
 
 # Hesitation threshold when there is no baseline (scoring_framework §5.2, agreed 06/11 = 0.7 s).
 DEFAULT_HESITATION_THRESHOLD_S = 0.7
@@ -235,6 +239,10 @@ def evaluate_session(
         result = align(script, stt.words)
         acc = accuracy_scores(result)
         if acc.accuracy is not None and acc.accuracy < MIN_ACCURACY:
+            logger.warning(
+                "off_script gate: accuracy=%.1f semantic=%s n_sentences=%d gate=%s",
+                acc.accuracy, None, len(split_sentences(script)), "accuracy",
+            )
             return _insufficient(
                 "off_script", master=master, voiced_ratio=voiced_ratio, baseline=baseline,
                 stt=stt_block, flags=stt.flags,
@@ -270,7 +278,16 @@ def evaluate_session(
         sentences = score_sentences(build_sentence_pairs(script, result.items), encode=encode)
         semantic = score_semantic(sentences)
 
-        if semantic is not None and semantic < MIN_SEMANTIC:
+        if (
+            semantic is not None
+            and semantic < MIN_SEMANTIC
+            and (acc.accuracy is None or acc.accuracy < SEMANTIC_GATE_MAX_ACCURACY)
+        ):
+            logger.warning(
+                "off_script gate: accuracy=%.1f semantic=%s n_sentences=%d gate=%s",
+                acc.accuracy if acc.accuracy is not None else float("nan"),
+                semantic, len(sentences), "semantic",
+            )
             return _insufficient(
                 "off_script", master=master, voiced_ratio=voiced_ratio, baseline=baseline,
                 stt=stt_block, flags=stt.flags,

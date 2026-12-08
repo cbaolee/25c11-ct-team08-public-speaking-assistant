@@ -272,7 +272,7 @@ export const TEXT = {
   },
 
   eval: {
-    unscored: { title: 'We could not score this recording', again: 'Record again', low_voiced_ratio: 'We could not hear enough speech. Please record again closer to the microphone.', empty_transcript: 'We could not recognise any words. Please record again in a quieter place.', off_script: 'Your recording did not match enough of the script (Accuracy or Meaning match below 20). Read the script aloud and try again.', generic: 'We could not score this recording. Please record again.' },
+    unscored: { title: 'We could not score this recording', again: 'Record again', low_voiced_ratio: 'We could not hear enough speech. Please record again closer to the microphone.', empty_transcript: 'We could not recognise any words. Please record again in a quieter place.', off_script: 'Your recording did not match enough of the script. Read the script aloud and try again.', generic: 'We could not score this recording. Please record again.' },
     stages: { upload: 'Upload', decode: 'Decode audio', vad: 'Find speech', stt: 'Transcribe', align: 'Match words', fluency: 'Pace and pauses', pitch: 'Pitch and loudness', semantic: 'Meaning match', save: 'Save', coach: 'AI feedback' },
     percentLabel: '{n}% done', waiting: 'Waiting · #{n} in line', pendingT: 'A recording was not scored', pendingD: 'Your recording for "{title}" did not reach the server. Send it again now?', pendingOk: 'Send again', pendingDrop: 'Delete it', stepSkipped: 'Skipped', estimateNote: 'Transcription progress is estimated.',
     title: 'Analysing your recording',

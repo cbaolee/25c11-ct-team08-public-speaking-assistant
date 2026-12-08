@@ -24,6 +24,7 @@ _web = CONSTANTS["web"]
 
 MIN_ACCURACY = _audio["min_accuracy"]
 MIN_SEMANTIC = _audio["min_semantic"]
+SEMANTIC_GATE_MAX_ACCURACY = _audio["semantic_gate_max_accuracy"]
 max_audio_seconds = _audio["max_audio_seconds"]
 baseline_min_seconds = _audio["baseline_min_seconds"]
 baseline_max_seconds = _audio["baseline_max_seconds"]

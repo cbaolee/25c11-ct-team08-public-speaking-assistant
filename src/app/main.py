@@ -334,6 +334,7 @@ async def web_config() -> dict[str, Any]:
         },
         "min_accuracy": CONSTANTS["audio"]["min_accuracy"],
         "min_semantic": CONSTANTS["audio"]["min_semantic"],
+        "semantic_gate_max_accuracy": CONSTANTS["audio"]["semantic_gate_max_accuracy"],
         "evaluate_job": {
             key: CONSTANTS["evaluate_job"][key]
             for key in (

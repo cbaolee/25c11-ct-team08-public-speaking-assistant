@@ -34,6 +34,8 @@ max_upload_bytes = 104_857_600
 # provisional, not measured (08/12/2026)
 min_accuracy = 20
 min_semantic = 20
+# provisional, not measured (08/12/2026)
+semantic_gate_max_accuracy = 50
 # Pauses shorter than this are ignored, in seconds
 min_pause_s = 0.35
 # Longest practice recording accepted, in seconds (32 min)
