@@ -297,14 +297,11 @@ class Api:
     def _finish_job(self, job_id, request, cleanup_pdf=False) -> None:
         self.requests.append(request)
         self.pipeline.get_job(job_id).status = "completed"
-        if cleanup_pdf and request.pdf_path:
-            Path(request.pdf_path).unlink(missing_ok=True)
 
-    def post(self, at_s: float = 0, *, pdf: bool = False, **form):
+    def post(self, at_s: float = 0, **form):
         self.counters.now = at_s
-        files = {"pdf": ("notes.pdf", b"%PDF-1.4 notes", "application/pdf")} if pdf else None
         return self.client.post(
-            "/api/generate-script", data={"topic": "Coral reefs", **form}, files=files
+            "/api/generate-script", data={"topic": "Coral reefs", **form}
         )
 
 
@@ -375,7 +372,7 @@ def test_endpoint_takes_a_blank_topic_from_the_session(api):
 )
 def test_endpoint_invalid_input_costs_no_attempt(api, monkeypatch, form):
     monkeypatch.setitem(CONSTANTS["web"], "composer_max_words", 3)
-    response = api.post(0, pdf=True, **form)
+    response = api.post(0, **form)
     assert response.status_code == 422
     assert response.json()["error_code"] == "output_invalid"
     assert api.counters.state.rate_limits == {}
@@ -391,7 +388,7 @@ def test_endpoint_new_chats_share_the_total_limit(api):
 
 def test_endpoint_refuses_a_second_job_without_counting_it(api):
     job = api.pipeline.create_job(user_id=str(api.user.id))
-    _assert_blocked(api.post(0, pdf=True), "job_running", 5)
+    _assert_blocked(api.post(0), "job_running", 5)
     assert api.counters.state.rate_limits == {}
     assert api.saved == []
 
@@ -403,28 +400,11 @@ def test_endpoint_refuses_a_second_job_without_counting_it(api):
     assert api.post(0).status_code == 202
 
 
-def test_endpoint_job_created_during_the_upload_blocks_and_removes_the_file(api, monkeypatch):
-    spy_save = app_main.save_upload_limited
-
-    def save_while_other_request_wins(upload, dest, **kwargs):
-        written = spy_save(upload, dest, **kwargs)
-        assert dest.exists()
-        api.pipeline.create_job(user_id=str(api.user.id))
-        return written
-
-    monkeypatch.setattr(app_main, "save_upload_limited", save_while_other_request_wins)
-    _assert_blocked(api.post(0, pdf=True), "job_running", 5)
-    assert len(api.pipeline._jobs) == 1
-    assert len(api.saved) == 1
-    assert not api.saved[0].exists()
-    assert api.counters.hits("script_gen_window") == 1  # already counted: known cost
-
-
-def test_endpoint_limited_request_does_not_save_the_upload(api):
-    assert api.post(0, pdf=True, user_feedback="Shorter").status_code == 202
-    assert len(api.saved) == 1
-    _assert_blocked(api.post(1, pdf=True, user_feedback="Shorter"), "cooldown", 14)
-    assert len(api.saved) == 1
+def test_endpoint_limited_request_does_not_save_files(api):
+    assert api.post(0, user_feedback="Shorter").status_code == 202
+    assert len(api.saved) == 0
+    _assert_blocked(api.post(1, user_feedback="Shorter"), "cooldown", 14)
+    assert len(api.saved) == 0
 
 
 def test_endpoint_lets_requests_through_when_the_counter_is_down(api, monkeypatch):

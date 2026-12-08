@@ -1,4 +1,4 @@
-# Public Speaking Assistant
+# Voxora - Speaking Assistant
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
@@ -29,28 +29,31 @@ An AI coach for English learners: turn your own material into a presentation scr
 
 | Feature | What you can do |
 | --- | --- |
-| **Script Studio** | Pick a template topic or describe your event, optionally attach a PDF, Markdown or text file, and get an English MC script. A short chat asks only for what is still missing. |
+| **Script Studio** | Pick a template topic or describe your event, optionally attach a Markdown or text file, and get an English MC script. A short chat asks only for what is still missing. |
 | **Practice** | Read a saved script, your own text or a sample. Record (pause and resume allowed) or upload audio. The current sentence is highlighted at your reading speed. |
 | **Report** | Scores for accuracy, fluency, pronunciation and meaning, every marked word, pace and pause charts, and a short coach note. |
 | **Word Coach** | Retry the words you missed, one at a time. |
 | **Baseline** | Read 30 seconds once. Your pauses, pitch and loudness become the personal reference for every report. |
-| **History** | Review past sessions. The newest 10 keep their audio and charts. |
+| **History** | Review past sessions. The newest 10 keep their audio and charts. View charts opens your score, minutes, pace, pitch and clarity over time. |
+| **Weekly Report** | Every Monday a short report of last week on Home: average score and change, what went well, what needs work, what to practise next, and a plan you can add to Schedule. Optional weekly email. |
 | **Saved Scripts** | Keep up to 10 named scripts and edit them. |
 | **Schedule** | Plan practice sessions on a month or week calendar, one-off or repeating. Check in when a session opens, get one reminder email before it, and see today's sessions and your weekly streak on Home. |
 | **Account & Profile** | Sign up with email code, reset a forgotten password, set display name, accent, avatar, microphone and reading speed. |
 | **Fast and safe saving** | The app opens on the first screen while the rest loads, and a reload draws Home from your browser at once. Saves, renames and deletes show at once and keep trying in the background, recordings are kept until they reach the server, and an edit made elsewhere is never overwritten without asking. |
 | **Guide** | A walkthrough of every part of the app, one slide carousel per screen, and how each score is counted. |
 | **Report a problem** | Send a message to the team from the end of the Guide or from the flag on any screen or window. |
+| **Help Assistant** | Ask how to use the app from the round logo button on any screen: short answers from the app's own help pages, buttons that open the right screen, 30 messages a day. |
 
 ## Tech Stack
 
 | Area | Tools |
 | --- | --- |
 | Backend | Python 3.12, FastAPI, Uvicorn |
-| Script generation | Groq (LLM), PyMuPDF4LLM, sentence-transformers (`all-MiniLM-L6-v2`) |
-| Content safety | Rule-based blocklist, OpenAI Moderation, optional Llama Guard 3 via Ollama |
+| Script generation | Groq (LLM), sentence-transformers (`all-MiniLM-L6-v2`) |
+| Content safety | Rule-based blocklist, optional Llama Guard 3 via Ollama |
 | Speech | Deepgram, Gladia (fallback), FFmpeg, Silero VAD, Parselmouth, jiwer, CMUdict |
 | Coach note | Cerebras (LLM), rule-based fallback |
+| Help Assistant | Groq (LLM), sentence-transformers search over `docs/help_kb` |
 | Data | Supabase (PostgreSQL, Storage, Auth, pg_cron, pg_net) |
 | Email | Supabase Auth (sign-up and reset codes), SMTP (Schedule reminders) |
 | Frontend | HTML, CSS, JavaScript ES modules, no build step |
@@ -98,11 +101,12 @@ Never commit `.env`.
 
 1. **Sign up** with email and password, choose your accent, agree to recording, enter the 6-digit code.
 2. **Record your baseline**: 30 seconds of normal reading, once.
-3. **Script Studio**: choose a topic or describe your event, attach a PDF, Markdown or text file if you have one, save the script.
+3. **Script Studio**: choose a topic or describe your event, attach a Markdown or text file if you have one, save the script.
 4. **Practice**: choose the script and record.
 5. **Report**: read your scores and marked words; open **Word Coach** to retry missed words.
 6. **History**: come back to any past session.
 7. **Schedule**: add a practice session on the calendar, then **Check in** when it opens to practise it.
+8. **Help**: press the round logo button to ask how to use any part of the app.
 
 Scoring needs Internet access (speech-to-text and LLM providers).
 
@@ -122,7 +126,7 @@ Code layout, data model and design decisions: [architecture.md](architecture.md)
 | Document | Content |
 | --- | --- |
 | [Architecture](architecture.md) | Parts, pipelines, data, security, configuration, operations |
-| [Decision records](docs/adr/) | ADR-001 … ADR-022 (ADR-019 is reserved) |
+| [Decision records](docs/adr/) | ADR-001 … ADR-024 (ADR-019 and ADR-023 are reserved) |
 | [Technical challenge analysis](docs/challenge_analysis.md) | The three technical challenges and how they are solved |
 | [Naming conventions](docs/conventions/naming_conventions.md) | Code, branch, commit and PR names |
 | [Naming glossary](docs/conventions/naming_glossary.md) | Names of UI parts |

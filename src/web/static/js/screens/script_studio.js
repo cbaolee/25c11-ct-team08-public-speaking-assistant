@@ -32,7 +32,7 @@ const POLL_MAX_MS = 5 * 60 * 1000;                                     // stop p
 /* Read at call time: CONFIG is filled from GET /api/config after the modules load. */
 const pollIntervalMs = () => Number(CONFIG.SCRIPT_POLL_INTERVAL_MS) || 650;   // gap between two GET /api/generate-script/{id} polls
 const FALLBACK_USER_NAME = 'you';                                      // same fallback as userName() in auth_panel.js
-/* Error code -> message group. In the contract (contracts.py, Brief 5.7): invalid_pdf, no_text_layer,
+/* Error code -> message group. In the contract (contracts.py, Brief 5.7): invalid_document, no_text_layer,
    content_rejected (422), rate_limited (429), generation_unavailable (503). moderation_unavailable (503) is raised by
    moderation.py / ADR-006 but is not in the contract list. job_not_found IS in the code (src/app/main.py:640, 404
    {"error_code": "job_not_found"}) but not in the Member 2 contract; it is NOT mapped to 'session' on purpose: a lost
@@ -43,7 +43,7 @@ const FALLBACK_USER_NAME = 'you';                                      // same f
    on the chat route. The parser codes unsupported_file_type, file_too_large, file_too_small, invalid_text_encoding and
    text_too_long come from DocumentParserError in the Member 1 brief; no document says which HTTP status or response body
    carries them, so the error_code is read first (GUESS: they reach the chat routes as error_code). */
-const ERR_KIND = { invalid_pdf: 'file', no_text_layer: 'file', unsupported_file_type: 'file', file_too_large: 'file', too_large: 'file', file_too_small: 'file',
+const ERR_KIND = { invalid_document: 'file', no_text_layer: 'file', unsupported_file_type: 'file', file_too_large: 'file', too_large: 'file', file_too_small: 'file',
   invalid_text_encoding: 'file', invalid_text_file: 'file', empty_file: 'file', empty_document: 'file', text_too_long: 'file',
   gibberish_input: 'gibberish', category_mismatch: 'category',
   content_rejected: 'blocked', session_not_found: 'session',
@@ -65,7 +65,6 @@ const TOPIC_MAX_CHARS = 120;                                           // longes
 const fileLimits = () => {
   const txtMax = Number(CONFIG.MAX_TEXT_FILE_BYTES) || 2 * 1024 * 1024;
   return {
-    '.pdf': { min: 1024, max: Number(CONFIG.MAX_PDF_SIZE_BYTES) || 26214400 },
     '.md': { min: 1, max: txtMax },
     '.txt': { min: 1, max: txtMax },
   };
@@ -316,7 +315,7 @@ function growFileBox(box, open) {
 }
 export function titleFrom(txt, file, topic) {
   if (txt) { const w = txt.split(/\s+/).slice(0, 4).join(' '); return w.charAt(0).toUpperCase() + w.slice(1) + (txt.split(/\s+/).length > 4 ? '…' : ''); }
-  if (file) return file.name.replace(/\.(pdf|md|txt)$/i, '');
+  if (file) return file.name.replace(/\.(md|txt)$/i, '');
   return topicLabel(topic);
 }
 /* Text sent to /api/generate-script as `topic` when no template was picked: the first prompt (cut at a word
@@ -329,7 +328,7 @@ export function freeTopicText(prompt, fileName, category) {
     const cut = chars.slice(0, TOPIC_MAX_CHARS).join(''), at = cut.lastIndexOf(' ');
     return (at > TOPIC_MAX_CHARS / 2 ? cut.slice(0, at) : cut).trim();
   }
-  return (fileName || '').replace(/\.(pdf|md|txt)$/i, '').trim() || topicLabel(category);
+  return (fileName || '').replace(/\.(md|txt)$/i, '').trim() || topicLabel(category);
 }
 export function renderBlockedBubble(ai) {
   ai.classList.add('blocked');
@@ -528,7 +527,11 @@ function fillScriptBubble(ai, sc) {
   const wc = wordsOf(sc.text);
   /* The name shown in the Script Bubble is the Script Title now, so the Topic label sits in the note (skipped when it equals the name, e.g. old chats) */
   const topic = sc.topic ? topicLabel(sc.topic) : '';
-  $('.fc-main .note', ai).textContent = (topic && topic !== sc.cardName ? topic + ' · ' : '') + sc.duration_min + ' ' + T('script.min') + ' · ' + wc + ' ' + T('script.words') + (sc.warnings.length ? ' · ' + T('script.hasNotes') : '');
+  // phones show the word count only: Category and duration sit in .fc-extra
+  const note = $('.fc-main .note', ai), extra = document.createElement('span');
+  extra.className = 'fc-extra';
+  extra.textContent = (topic && topic !== sc.cardName ? topic + ' · ' : '') + sc.duration_min + ' ' + T('script.min') + ' · ';
+  note.replaceChildren(extra, document.createTextNode(wc + ' ' + T('script.words') + (sc.warnings.length ? ' · ' + T('script.hasNotes') : '')));
   const viewBtn = $('[data-a=view]', ai);
   viewBtn.setAttribute('aria-label', T('script.viewAria', { title: sc.cardName }));
   const viewing = S.readerScript === sc;

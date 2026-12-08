@@ -22,6 +22,11 @@ _audio = CONSTANTS["audio"]
 _script = CONSTANTS["script"]
 _web = CONSTANTS["web"]
 
+IDEMPOTENCY_PENDING_LEASE_S = int(CONSTANTS["idempotency"]["pending_lease_s"])
+
+MIN_ACCURACY = _audio["min_accuracy"]
+MIN_SEMANTIC = _audio["min_semantic"]
+SEMANTIC_GATE_MAX_ACCURACY = _audio["semantic_gate_max_accuracy"]
 max_audio_seconds = _audio["max_audio_seconds"]
 baseline_min_seconds = _audio["baseline_min_seconds"]
 baseline_max_seconds = _audio["baseline_max_seconds"]
@@ -29,9 +34,6 @@ max_script_words = _script["max_script_words"]
 max_script_chars = _script["max_script_chars"]
 max_turn_text_chars = _script["max_turn_text_chars"]
 composer_max_words = _web["composer_max_words"]
-min_pdf_size_bytes = _script["min_pdf_size_bytes"]
-max_pdf_size_bytes = _script["max_pdf_size_bytes"]
-max_pdf_pages = _script["max_pdf_pages"]
 max_text_file_bytes = _script["max_text_file_bytes"]
 max_text_file_words = _script["max_text_file_words"]
 slot_fill_min_words = _script["slot_fill_min_words"]
@@ -196,8 +198,6 @@ def parse_shards(value: object) -> dict[str, ShardProject]:
 
 class Settings(BaseSettings):
     # Several keys per service: when one runs out of quota the next is used (src/app/key_pool.py)
-    openai_api_keys: KeyList = []
-    openai_api_moderation_model: str = "omni-moderation-latest"
     cerebras_api_keys: KeyList = []
     cerebras_model: str = ""
     cerebras_fallback_model_1: str = ""
@@ -207,6 +207,13 @@ class Settings(BaseSettings):
     groq_llm_fallback_model_2: str = ""
     groq_compaction_model: str = Field(
         default_factory=_from_toml_optional("script", "groq_compaction_model", "openai/gpt-oss-20b")
+    )
+    help_model: str = Field(
+        default_factory=_from_toml_optional("help", "help_model", "openai/gpt-oss-20b")
+    )
+    # Empty: the Coach Note model (CEREBRAS_MODEL), see weekly_model_list()
+    weekly_model: str = Field(
+        default_factory=_from_toml_optional("weekly_report", "weekly_model", "")
     )
     app_env: str = "dev"
     schedule_cron_secret: str = ""
@@ -253,7 +260,6 @@ class Settings(BaseSettings):
         "groq_api_keys",
         "deepgram_api_keys",
         "gladia_api_keys",
-        "openai_api_keys",
         mode="before",
     )
     @classmethod
@@ -281,6 +287,26 @@ class Settings(BaseSettings):
         if isinstance(value, str) and value.strip():
             return value.strip()
         return str(CONSTANTS.get("script", {}).get("groq_compaction_model", "openai/gpt-oss-20b"))
+
+    @field_validator("help_model", mode="before")
+    @classmethod
+    def _default_help_model(cls, value: object) -> str:
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        return str(CONSTANTS.get("help", {}).get("help_model", "openai/gpt-oss-20b"))
+
+    @field_validator("weekly_model", mode="before")
+    @classmethod
+    def _default_weekly_model(cls, value: object) -> str:
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        return str(CONSTANTS.get("weekly_report", {}).get("weekly_model", "")).strip()
+
+    def weekly_model_list(self) -> list[str]:
+        """Cerebras models for the Weekly Report, in order, without repeats or empty names."""
+        first = self.weekly_model or self.cerebras_model
+        models = [m.strip() for m in (first, self.cerebras_fallback_model_1) if m and m.strip()]
+        return list(dict.fromkeys(models))
 
     @field_validator("supabase_shards", mode="before")
     @classmethod

@@ -7,7 +7,7 @@ All functions are sync; async endpoints call them via run_in_threadpool.
 
 import math
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -15,16 +15,21 @@ from postgrest.exceptions import APIError
 from storage3.exceptions import StorageApiError
 from supabase import Client
 
-from src.app.config import max_list_page_size
+from src.app.config import IDEMPOTENCY_PENDING_LEASE_S, max_list_page_size
 from src.app.db.models import (
     SESSION_METRIC_PATHS,
+    SESSION_STATS_COLUMNS,
     BaselineRow,
     ConflictError,
     IdempotencyRecord,
+    MonthlyCandidate,
     NewBaseline,
+    NewPeriodReport,
     NewScheduleEvent,
     NewScript,
     NewSession,
+    NewWeeklyReport,
+    PeriodReportRow,
     ProfilePatch,
     ProfileRow,
     ProfileUpsert,
@@ -40,8 +45,11 @@ from src.app.db.models import (
     ScriptRow,
     ScriptSummary,
     SessionRow,
+    SessionStatsRow,
     SessionSummary,
     StorageError,
+    WeeklyCandidate,
+    WeeklyReportRow,
     build_avatar_path,
     build_object_path,
     decode_cursor,
@@ -330,6 +338,13 @@ class SupabaseSessionRepo:
         row = _first(resp.data)
         return SessionRow.model_validate(row) if row else None
 
+    def set_coach_note_if_empty(self, user_id: UUID, session_id: UUID, note: dict) -> bool:
+        resp = _execute(
+            self._table().update({"coach_note": note}).eq("id", str(session_id))
+            .eq("user_id", str(user_id)).is_("coach_note", "null")
+        )
+        return len(resp.data) > 0
+
     def list_sessions(self, user_id: UUID, limit: int, cursor: str | None) -> list[SessionSummary]:
         query = (
             self._table()
@@ -356,6 +371,22 @@ class SupabaseSessionRepo:
             ScorePoint(session_id=row["id"], created_at=row["created_at"], overall=row["overall"])
             for row in rows
         ]
+
+    def list_scored_before(
+        self, user_id: UUID, before: datetime, limit: int
+    ) -> list[SessionStatsRow]:
+        _validate_limit(limit)
+        resp = _execute(
+            self._table()
+            .select(SESSION_STATS_COLUMNS)
+            .eq("user_id", str(user_id))
+            .eq("status", "ok")
+            .lt("created_at", before.isoformat())
+            .order("created_at", desc=True)
+            .order("id", desc=True)
+            .limit(limit)
+        )
+        return [SessionStatsRow.model_validate(row) for row in resp.data]
 
     def list_full_beyond(self, user_id: UUID, keep: int) -> list[SessionRow]:
         if keep < 0:
@@ -457,6 +488,20 @@ class SupabaseRateLimitRepo:
         left_s = math.ceil(window_s - elapsed_s) + 1
         return min(max(left_s, 1), window_s)
 
+    def hits_in_window(self, bucket: str, key: str, window_s: int) -> int:
+        query = self._client.table("auth_rate_limits").select("window_start,hits")
+        row = _first(_execute(query.eq("bucket", bucket).eq("key", key).limit(1)).data)
+        try:
+            start = datetime.fromisoformat(row["window_start"])
+            hits = int(row["hits"])
+        except (KeyError, TypeError, ValueError):  # no row, no field or not a number
+            return 0
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=UTC)
+        if (self._now() - start).total_seconds() >= window_s:
+            return 0
+        return max(hits, 0)
+
 
 SCHEDULE_PAGE = 1000  # PostgREST returns at most this many rows per call by default
 SCHEDULE_REMINDER_COLUMNS = (
@@ -483,11 +528,24 @@ class SupabaseIdempotencyRepo:
         try:
             _execute(self._table().insert(row))
             return None
-        except ConflictError:
-            # The primary key (user_id, key) makes the insert the lock: only one request wins.
+        except (ConflictError, StorageError) as err:
             existing = self._get(user_id, key)
-            if existing is None:  # purged between the two calls: treat the key as taken
+            if existing is None:
+                if isinstance(err, StorageError):
+                    raise
                 raise StorageError("Idempotency key could not be read") from None
+            now = datetime.now(UTC)
+            cutoff = now - timedelta(seconds=IDEMPOTENCY_PENDING_LEASE_S)
+            if (existing.status == "pending" and existing.request_hash == request_hash
+                    and existing.created_at < cutoff):
+                query = (self._table().update({"created_at": now.isoformat()})
+                         .eq("user_id", str(user_id)).eq("key", key)
+                         .eq("status", "pending").lt("created_at", cutoff.isoformat()))
+                if len(_execute(query).data or []) == 1:
+                    return None
+                existing = self._get(user_id, key)
+                if existing is None:
+                    raise StorageError("Idempotency key could not be read") from None
             return existing
 
     def complete(self, user_id: UUID, key: str, response_status: int, response: Any) -> None:
@@ -502,6 +560,161 @@ class SupabaseIdempotencyRepo:
             .eq("key", key)
             .eq("status", "pending")
         )
+
+
+class SupabaseWeeklyReportRepo:
+    """public.weekly_reports on the core project (db/migration_main/0016_weekly_reports.sql)."""
+
+    def __init__(self, client: Client) -> None:
+        self._client = client
+
+    def _table(self):
+        return self._client.table("weekly_reports")
+
+    def _shown(self, user_id: UUID):
+        return self._table().select("*").eq("user_id", str(user_id)).neq("basis", "none")
+
+    def list_candidates(self, default_timezone: str, limit: int) -> list[WeeklyCandidate]:
+        params = {"p_default_tz": default_timezone, "p_limit": limit}
+        data = _execute(self._client.rpc("weekly_report_candidates", params)).data or []
+        return [WeeklyCandidate.model_validate(row) for row in data]
+
+    def insert_report(self, user_id: UUID, data: NewWeeklyReport) -> WeeklyReportRow | None:
+        values = {**data.model_dump(mode="json"), "user_id": str(user_id)}
+        query = self._table().upsert(
+            values, on_conflict="user_id,week_start", ignore_duplicates=True
+        )
+        row = _first(_execute(query).data)
+        return WeeklyReportRow.model_validate(row) if row else None
+
+    def get_latest(self, user_id: UUID) -> WeeklyReportRow | None:
+        query = self._shown(user_id).order("week_start", desc=True).limit(1)
+        row = _first(_execute(query).data)
+        return WeeklyReportRow.model_validate(row) if row else None
+
+    def get_report(self, user_id: UUID, week_start: date) -> WeeklyReportRow | None:
+        query = self._shown(user_id).eq("week_start", week_start.isoformat()).limit(1)
+        row = _first(_execute(query).data)
+        return WeeklyReportRow.model_validate(row) if row else None
+
+    def list_reports(self, user_id: UUID, before: date | None, limit: int) -> list[WeeklyReportRow]:
+        _validate_limit(limit)
+        query = self._shown(user_id)
+        if before is not None:
+            query = query.lt("week_start", before.isoformat())
+        query = query.order("week_start", desc=True).limit(limit)
+        return [WeeklyReportRow.model_validate(row) for row in _execute(query).data]
+
+    def set_emailed(self, user_id: UUID, week_start: date, emailed_at: datetime) -> None:
+        _execute(
+            self._table()
+            .update({"emailed_at": emailed_at.isoformat()})
+            .eq("user_id", str(user_id))
+            .eq("week_start", week_start.isoformat())
+        )
+
+    def delete_before(self, user_id: UUID, keep_from: date) -> int:
+        resp = _execute(
+            self._table()
+            .delete()
+            .eq("user_id", str(user_id))
+            .lt("week_start", keep_from.isoformat())
+        )
+        return len(resp.data or [])
+
+    def delete_user_reports(self, user_id: UUID) -> int:
+        resp = _execute(self._table().delete().eq("user_id", str(user_id)))
+        return len(resp.data or [])
+
+
+class SupabasePeriodReportRepo:
+    """public.period_reports on the core project (db/migration_main/0018_period_reports.sql)."""
+
+    def __init__(self, client: Client) -> None:
+        self._client = client
+
+    def _table(self):
+        return self._client.table("period_reports")
+
+    def _shown(self, user_id: UUID, kind: str):
+        return (
+            self._table()
+            .select("*")
+            .eq("user_id", str(user_id))
+            .eq("kind", kind)
+            .neq("basis", "none")
+        )
+
+    def _values(self, user_id: UUID, data: NewPeriodReport) -> dict:
+        return {**data.model_dump(mode="json"), "user_id": str(user_id)}
+
+    def list_monthly_candidates(self, default_timezone: str, limit: int) -> list[MonthlyCandidate]:
+        params = {"p_default_tz": default_timezone, "p_limit": limit}
+        data = _execute(self._client.rpc("monthly_report_candidates", params)).data or []
+        return [MonthlyCandidate.model_validate(row) for row in data]
+
+    def insert_monthly(self, user_id: UUID, data: NewPeriodReport) -> PeriodReportRow | None:
+        query = self._table().upsert(
+            self._values(user_id, data),
+            on_conflict="user_id,kind,period_start",
+            ignore_duplicates=True,
+        )
+        row = _first(_execute(query).data)
+        return PeriodReportRow.model_validate(row) if row else None
+
+    def replace_overview(self, user_id: UUID, data: NewPeriodReport) -> PeriodReportRow:
+        # One overview row per user (partial unique index): remove the old one, then insert
+        _execute(self._table().delete().eq("user_id", str(user_id)).eq("kind", "overview"))
+        row = _first(_execute(self._table().insert(self._values(user_id, data))).data)
+        if row is None:
+            raise StorageError("The overview report was not stored")
+        return PeriodReportRow.model_validate(row)
+
+    def _one(self, query) -> PeriodReportRow | None:
+        row = _first(_execute(query.limit(1)).data)
+        return PeriodReportRow.model_validate(row) if row else None
+
+    def get_overview(self, user_id: UUID) -> PeriodReportRow | None:
+        return self._one(self._shown(user_id, "overview"))
+
+    def get_latest_monthly(self, user_id: UUID) -> PeriodReportRow | None:
+        return self._one(self._shown(user_id, "monthly").order("period_start", desc=True))
+
+    def get_monthly(self, user_id: UUID, month_start: date) -> PeriodReportRow | None:
+        return self._one(
+            self._shown(user_id, "monthly").eq("period_start", month_start.isoformat())
+        )
+
+    def list_monthly(self, user_id: UUID, before: date | None, limit: int) -> list[PeriodReportRow]:
+        _validate_limit(limit)
+        query = self._shown(user_id, "monthly")
+        if before is not None:
+            query = query.lt("period_start", before.isoformat())
+        query = query.order("period_start", desc=True).limit(limit)
+        return [PeriodReportRow.model_validate(row) for row in _execute(query).data]
+
+    def set_monthly_emailed(self, user_id: UUID, month_start: date, emailed_at: datetime) -> None:
+        _execute(
+            self._table()
+            .update({"emailed_at": emailed_at.isoformat()})
+            .eq("user_id", str(user_id))
+            .eq("kind", "monthly")
+            .eq("period_start", month_start.isoformat())
+        )
+
+    def delete_monthly_before(self, user_id: UUID, keep_from: date) -> int:
+        resp = _execute(
+            self._table()
+            .delete()
+            .eq("user_id", str(user_id))
+            .eq("kind", "monthly")
+            .lt("period_start", keep_from.isoformat())
+        )
+        return len(resp.data or [])
+
+    def delete_user_reports(self, user_id: UUID) -> int:
+        resp = _execute(self._table().delete().eq("user_id", str(user_id)))
+        return len(resp.data or [])
 
 
 class SupabaseScheduleRepo:

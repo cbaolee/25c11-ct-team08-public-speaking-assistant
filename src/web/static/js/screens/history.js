@@ -4,7 +4,8 @@ import { T } from '../i18n.js';
 import { localCache } from '../local_cache.js';
 import { syncWrite } from '../sync.js';
 import { go } from '../nav.js';
-import { revokeAudio } from '../screens/report.js';
+import { prefetchCoachNote, revokeAudio } from '../screens/report.js';
+import { deleteButton } from './report_card.js';
 import { CONFIG, RENDER, S } from '../state.js';
 import { busy, toast } from '../ui.js';
 import { $, esc, fmtDay, fmtDayLong, fmtTime, scored } from '../utils.js';
@@ -110,7 +111,7 @@ function applyDetail(s, d, audioUrl) {
   const m = EvaluateClient.mapResult(json, d.script_snapshot);
   if (d.is_compact) { m.sc.nSent = null; m.sc.cosOk = null; }   // sentence checks are not kept in compact sessions
   Object.assign(s, { an: m.an, sc: m.sc, dur: m.an.dur != null ? m.an.dur : s.dur, accent: d.accent || null, compact: !!d.is_compact,
-    audioUrl, detailAt: Date.now() });
+    audioUrl, script_id: d.script_id, script_snapshot: d.script_snapshot, raw: json, detailAt: Date.now() });
   if (d.topic) s.title = d.topic;
 }
 /* Edits of the cached 'sessions' list run one after another: "Delete all" calls deleteSession
@@ -156,15 +157,18 @@ export function renderHistory() {
   const ss = scored();
   $('#historyBody').innerHTML = ss.slice().reverse().map(s => {
     const lab = fmtDay(s.ts) + ', ' + s.title;
-    return '<tr><td>' + esc(fmtDayLong(s.ts)) + '</td><td>' + esc(s.title) + '</td><td class="num">' + fmtTime(s.dur) + '</td><td class="num">' + esc(sh(s.sc.overall)) + '</td><td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end"><button class="btn btn-ghost btn-sm" type="button" data-open="' + s.id + '" aria-label="' + esc(T('history.open') + ': ' + lab) + '">' + esc(T('history.open')) + '</button><button class="btn btn-danger-ghost btn-sm" type="button" data-del="' + s.id + '" aria-label="' + esc(T('history.delete') + ': ' + lab) + '">' + esc(T('history.delete')) + '</button></div></td></tr>';
+    // The row opens the report. On a phone the length sits next to the date and Delete takes the length's column.
+    const del = deleteButton('data-del="' + s.id + '"', lab);
+    return '<tr class="hist-row" data-open="' + s.id + '" tabindex="0" aria-label="' + esc(T('history.open') + ': ' + lab) + '"><td>' + esc(fmtDayLong(s.ts)) + '<span class="hist-dur-m num"> · ' + fmtTime(s.dur) + '</span></td><td>' + esc(s.title) + '</td><td class="num"><span class="hist-dur-pc">' + fmtTime(s.dur) + '</span><span class="hist-del-m">' + del + '</span></td><td class="num">' + esc(sh(s.sc.overall)) + '</td><td class="hist-del-pc">' + del + '</td></tr>';
   }).join('');
 }
 let opening = false;   // a second click while one report is loading is ignored
+export const isOpeningReport = () => opening;   // the phone's Back counts the report as open already (back_nav.js)
 export function openReport(id) {
-  const s = S.sessions.find(x => x.id === id); if (!s || opening) return;
+  const s = S.sessions.find(x => x.id === id); if (!s || opening) return null;
   opening = true;
   const done = busy(T('history.opening'), 150);   // dim + loading bars while the full report downloads
-  loadSessionDetail(s)
+  return loadSessionDetail(s).then(() => prefetchCoachNote(s))
     .then(() => { done(); S.currentSession = s; go('report'); }, () => { done(); toast(T('history.openErr'), true); })
     .finally(() => { opening = false; });
 }

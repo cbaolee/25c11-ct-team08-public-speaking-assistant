@@ -104,8 +104,8 @@ class ScriptGenerationError(Exception):
     """Base exception for Script Generation pipeline errors mapped to HTTP responses.
 
     Standard error_code values (Brief §5.7):
-    - 'invalid_pdf': Failed PDF sanity check (signature, size, password, page limit)
-    - 'no_text_layer': Scanned PDF with no extractable text layer
+    - 'invalid_document': Document validation failed
+    - 'no_text_layer': Document contains no extractable text
     - 'content_rejected': Input failed Stage 4 content moderation (HTTP 422)
     - 'rate_limited': Exceeded user or model rate limit (HTTP 429)
     - 'generation_unavailable': All LLM fallback models failed/exhausted (HTTP 503)
@@ -241,7 +241,6 @@ class ScriptGenerationRequest:
     topic: str
     category: str | None = None
     duration_min: int = 5
-    pdf_path: str | None = None
     raw_text: str | None = None
     greeting: str | None = None
     user_id: str = "anonymous"

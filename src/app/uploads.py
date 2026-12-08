@@ -9,7 +9,7 @@ from src.audio_processing.contracts import AudioRejected
 
 # Suffixes kept from the client's file name; anything else is dropped (ffprobe decides the format).
 ALLOWED_UPLOAD_SUFFIXES = frozenset(
-    {".wav", ".mp3", ".ogg", ".oga", ".opus", ".flac", ".webm", ".mka", ".m4a", ".pdf"}
+    {".wav", ".mp3", ".ogg", ".oga", ".opus", ".flac", ".webm", ".mka", ".m4a"}
 )
 CHUNK_BYTES = 1024 * 1024
 

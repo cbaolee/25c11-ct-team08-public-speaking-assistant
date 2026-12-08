@@ -1,4 +1,6 @@
 import { takeCheckinLink } from '../schedule/schedule_link.js';
+import { takeReportLink } from '../report_link.js';
+import { applyWeekly, loadReports, openReportLink, resetReports, syncTimezone } from '../screens/report_card.js';
 import { openScheduleLink } from '../screens/schedule.js';
 import { AUTH_ERR, EMAIL_RE, MIN_PASSWORD, api, readJson, storeAuth } from '../api.js';
 import { T } from '../i18n.js';
@@ -7,10 +9,11 @@ import { resumeWrites } from '../sync.js';
 import { applyBaseline, loadBaseline, openBaselineGate } from '../modals/baseline_gate.js';
 import { go, moveNavPill, moveSegPills, renderAccount, showView, slideIn, syncHeader } from '../nav.js';
 import { heroLightsOn } from '../screens/home.js';
-import { loadHistory, sessionFromSummary } from '../screens/history.js';
+import { loadHistory, openReport, sessionFromSummary } from '../screens/history.js';
+import { takePlace } from '../reload_place.js';
 import { setStageAuth } from '../screens/landing.js';
 import { applySavedScripts, loadSavedScripts } from '../screens/saved_scripts.js';
-import { applyFollowWpm, offerPendingRecording } from '../screens/practice.js';
+import { applyFollowWpm, offerPendingRecording, clearPendingUnscored } from '../screens/practice.js';
 import { addBubble, fillTopicSelect, renderChatFile, restoreChat } from '../screens/script_studio.js';
 import { CONFIG, RENDER, S } from '../state.js';
 import { toast, withBusy } from '../ui.js';
@@ -41,7 +44,52 @@ function isSignupFormReady() {
     accent: acc ? acc.value : null, consent: $('#signupConsent').checked,
   }, MIN_PASSWORD, maxPassword());
 }
+let pwTouched = false, pw2Touched = false;
+export function resetPasswordNotice() {
+  pwTouched = false;
+  pw2Touched = false;
+  updateSignupPasswordNotice();
+}
+export function markPasswordTouched(which) {
+  if (S.authMode !== 'up') return;
+  if (which === 'pw') pwTouched = true;
+  if (which === 'pw2') pw2Touched = true;
+  updateSignupPasswordNotice();
+}
+export function updateSignupPasswordNotice() {
+  const box = $('#signupPwRules');
+  if (!box) return;
+  const max = maxPassword();
+  const lenText = $('#pwRuleLenText');
+  if (lenText) lenText.textContent = T('auth.pwRuleLen', { min: MIN_PASSWORD, max });
+  const pwEl = $('#authPassword'), pw2El = $('#authPassword2'), pw2Err = $('#authPassword2Err');
+  if (S.authMode !== 'up') {
+    box.hidden = true;
+    if (pw2Err) pw2Err.classList.remove('show');
+    return;
+  }
+  box.hidden = false;
+  const pw = pwEl ? pwEl.value : '', pw2 = pw2El ? pw2El.value : '';
+  const st = window.SignupForm.evaluateSignupPassword(pw, pw2, MIN_PASSWORD, max, { pw: pwTouched, pw2: pw2Touched });
+  box.dataset.state = st.boxState;
+  const rLen = $('#pwRuleLen'), rMatch = $('#pwRuleMatch');
+  if (rLen) rLen.dataset.state = st.lenState;
+  if (rMatch) rMatch.dataset.state = st.matchState;
+  if (pwEl) {
+    if (st.lenState === 'err') pwEl.setAttribute('aria-invalid', 'true');
+    else pwEl.removeAttribute('aria-invalid');
+  }
+  if (pw2El) {
+    if (st.matchState === 'err') pw2El.setAttribute('aria-invalid', 'true');
+    else pw2El.removeAttribute('aria-invalid');
+  }
+  if (pw2Err) {
+    pw2Err.textContent = pw2 === '' && pw.length > 0 ? T('auth.errRepeat') : T('auth.errMismatch');
+    pw2Err.classList.toggle('show', st.matchState === 'err');
+  }
+}
 export function updateSignupButton() {
+  if (S.authMode === 'up') updateSignupPasswordNotice();
   $('#authSubmit').disabled = !!S.authBusy || (S.authMode === 'up' && !isSignupFormReady());
 }
 /* Log in <-> Sign up on the open panel: the card blurs, shrinks and swipes out, the form changes while it is
@@ -51,7 +99,7 @@ export function setAuthMode(mode) {
   const a = $('#lAuth'), calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   /* Log in <-> Sign up: the tab pill slides; fields that leave fade out; the card then grows or shrinks
      (width and height) to its new size while the new fields fade in. Fields shared by both stay put. */
-  const extra = [$('#pass2Wrap'), $('#signupExtra'), $('#signupConsentNote')], btn = $('#authSubmit');
+  const extra = [$('#signupPwRules'), $('#pass2Wrap'), $('#signupExtra'), $('#signupConsentNote')], btn = $('#authSubmit');
   [a, btn].concat(extra).forEach(el => el.getAnimations().forEach(x => x.cancel()));   // a fast second click starts clean
   authSwipe = null;
   if (mode === S.authMode || !$('#lStage').classList.contains('is-auth') || calm || !a.animate) { applyAuthMode(mode); moveSegPills(false, a); return; }
@@ -83,12 +131,16 @@ export function applyAuthMode(mode) {
   $('#authSubmit').textContent = T(mode === 'up' ? 'auth.btnSignup' : 'auth.btnLogin');
   $('#authPassword').setAttribute('autocomplete', mode === 'up' ? 'new-password' : 'current-password');
   $('#signupExtra').hidden = mode !== 'up';
+  $('#signupPwRules').hidden = mode !== 'up';
   $('#pass2Wrap').hidden = mode !== 'up'; $('#authPassword2').value = ''; $('#authPassword2').removeAttribute('aria-invalid');
+  $('#authPassword').removeAttribute('aria-invalid');
+  pwTouched = false; pw2Touched = false;
   $('#lAuth').classList.toggle('signup', mode === 'up');
   $('#signupConsentNote').hidden = mode !== 'up';
   $('#forgotLink').hidden = mode !== 'in';
   $('#loginHint').hidden = true;
   clearErr($('#authError'));
+  updateSignupPasswordNotice();
   updateSignupButton();
 }
 export function openAuth(mode) {
@@ -124,9 +176,11 @@ export function applyProfile(p) {
   const user = { id: p.id, email: p.email, name: userName(p.display_name, p.email) };
   // Same account (a profile reload, a conflict answer): change the object in place. Background
   // loads compare S.user with the object they started with, so a new one would drop their results.
+  if (S.user?.id !== p.id) clearPendingUnscored();
   if (S.user && S.user.id === p.id) Object.assign(S.user, user); else S.user = user;
   S.profile = { displayName: p.display_name || null, gender: p.gender || null, age: p.age != null ? p.age : null, accent: p.target_accent };
   S.profile.emailReminders = p.preferences?.email_reminders !== false;
+  S.profile.emailWeekly = p.preferences?.email_weekly_report === true;
   S.profile.version = Number.isInteger(p.version) ? p.version : 1;   // sent back in If-Match (profile_modal.js)
   S.consent = !!p.consent_recording;
   S.avatar = p.avatar_url || null;
@@ -183,14 +237,15 @@ function startFromServer(fresh) {
     }
     applyProfile(j);
     localCache.savePart(S.user.id, 'profile', j);
-    S.sessions = []; S.baseline = null; S.baselineLoaded = false; S.savedScripts = null;
+    syncTimezone(j);
+    S.sessions = []; S.baseline = null; S.baselineLoaded = false; S.savedScripts = null; resetReports();
     S.screen = null;   // no screen is drawn by the first history page; enterApp draws Home once it is in
     const user = S.user;
     // Wait for pending outbox writes (capped) so deletes/patches settle before initial GETs overwrite them.
     const baselineDone = loadBaseline(false);
     return capped(resumeWrites(), 3000).then(() => {
       if (S.user !== user) { showAppLoader(false); return; }
-      loadSavedScripts();
+      loadSavedScripts(); loadReports();
       return Promise.all([capped(loadHistory(), 10000), fontsReady()]).then(() => {
         if (S.user !== user) { showAppLoader(false); return; }
         showApp(fresh, user, baselineDone);
@@ -206,12 +261,14 @@ function startFromCache(c) {
   if ('baseline' in c) applyBaseline(c.baseline);
   S.savedScripts = null;
   if (c.scripts) applySavedScripts(c.scripts);
+  resetReports();
+  if ('weekly' in c) applyWeekly(c.weekly);
   S.screen = null;
   const user = S.user;
   const baselineDone = loadBaseline(false);
   capped(resumeWrites(), 3000).then(() => {
     if (S.user !== user) return;
-    loadSavedScripts(); loadHistory(); refreshProfile(user);
+    loadSavedScripts(); loadHistory(); refreshProfile(user); loadReports();
   });
   return fontsReady().then(() => {
     if (S.user !== user) { showAppLoader(false); return; }
@@ -224,6 +281,7 @@ function refreshProfile(user) {
     if (!ok || S.user !== user || !j || j.id !== user.id) return;   // 401 already logged out
     applyProfile(j);
     localCache.savePart(j.id, 'profile', j);
+    syncTimezone(j);
     renderAccount(); syncHeader();
     if (S.screen && RENDER[S.screen]) RENDER[S.screen]();
   }).catch(() => {});
@@ -244,8 +302,14 @@ function showApp(fresh, user, baselineDone) {
     if (S.screen === 'home') heroLightsOn();
     if (fresh) toast(T('auth.okLogin'));
     const followLink = () => {
-      let link; try { link = takeCheckinLink(window.sessionStorage); } catch (_) {}
-      if (link) openScheduleLink(link); else offerPendingRecording();
+      let link, report; try { link = takeCheckinLink(window.sessionStorage); report = takeReportLink(window.sessionStorage); } catch (_) {}
+      if (link) openScheduleLink(link);
+      else if (report) openReportLink(report);
+      else {
+        let place = null; try { place = takePlace(window.sessionStorage, user.id, Date.now()); } catch (_) {}
+        if (place) restorePlace(place);
+        offerPendingRecording();
+      }
     };
     // The gate needs to know whether a baseline exists, so a check-in link waits for that too.
     baselineDone.then(needGate => {
@@ -256,6 +320,18 @@ function showApp(fresh, user, baselineDone) {
   };
   requestAnimationFrame(() => requestAnimationFrame(reveal));
   setTimeout(reveal, 200);
+}
+/* After a reload: the screen (and report) shown before it, scrolled back to the same place */
+function restorePlace(place) {
+  const scrollBack = () => [0, 400, 1200].forEach(ms => setTimeout(() => window.scrollTo(0, place.scroll), ms));   // later parts may still be loading
+  if (place.screen === 'report') {
+    if (place.from && place.from !== 'home' && place.from !== 'report') go(place.from, { silent: true });   // Back from the report returns there
+    const opened = openReport(place.session);
+    if (opened) opened.then(() => { if (S.screen === 'report') scrollBack(); });
+    return;
+  }
+  if (place.screen !== 'home') go(place.screen, { silent: true });
+  scrollBack();
 }
 export function readSignupProfile() {
   const name = $('#signupExtraDisplayName').value.trim();
@@ -280,6 +356,8 @@ export function onAuthSubmit(e) {
   if (p.length > max) { showErr(err, T('auth.errTooLong', { max })); $('#authPassword').setAttribute('aria-invalid', 'true'); $('#authPassword').focus(); return; }
   clearErr(err);
   if (S.authMode === 'up') {
+    pwTouched = true; pw2Touched = true;
+    updateSignupPasswordNotice();
     const p2 = $('#authPassword2').value;
     if (p.length < MIN_PASSWORD) { showErr(err, T('auth.errWeak')); $('#authPassword').setAttribute('aria-invalid', 'true'); $('#authPassword').focus(); return; }
     $('#authPassword2').setAttribute('aria-invalid', String(!p2 || p2 !== p));

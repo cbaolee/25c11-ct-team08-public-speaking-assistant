@@ -332,6 +332,7 @@ def test_create_list_patch_delete_schedule(monkeypatch):
 def test_checkin_and_complete(monkeypatch):
     fixed = datetime(2026, 11, 28, 12, 0, tzinfo=UTC)
     monkeypatch.setattr(schedule, "_now", lambda: fixed)
+    monkeypatch.setattr(schedule, "_script_matches_category", lambda script, category: True)
     client = TestClient(app)
     repos = app.dependency_overrides[get_repos]()
 
@@ -362,6 +363,10 @@ def test_checkin_and_complete(monkeypatch):
             status="ok",
             overall=80.0,
             created_at=datetime(2026, 12, 2, 22, 31, tzinfo=UTC),
+            audio_duration_s=600.0,
+            script_id=None,
+            script_kind="free",
+            script_snapshot="A speech about sports training and teams.",
         ),
     )
     complete = client.post(
@@ -376,6 +381,252 @@ def test_checkin_and_complete(monkeypatch):
         json={"session_id": str(session_id)},
     )
     assert repeated.json()["done_at"] == complete.json()["done_at"]
+
+
+def test_auto_complete_creates_checkin_for_matching_practice(monkeypatch):
+    monkeypatch.setattr(schedule, "_now", lambda: datetime(2026, 12, 1, 12, 0, tzinfo=UTC))
+    monkeypatch.setattr(schedule, "_script_matches_category", lambda script, category: True)
+    client = TestClient(app)
+    repos = app.dependency_overrides[get_repos]()
+    event = client.post("/api/schedule/events", json=_event()).json()
+    session_id = uuid4()
+    session = SimpleNamespace(
+        id=session_id,
+        status="ok",
+        overall=80.0,
+        created_at=datetime(2026, 12, 2, 22, 30, tzinfo=UTC),
+        audio_duration_s=600.0,
+        script_id=None,
+        script_kind="free",
+        script_snapshot="A speech about sports training and teams.",
+    )
+    monkeypatch.setattr(repos.sessions, "get_session", lambda user_id, sid: session)
+
+    response = client.post("/api/schedule/auto-complete", json={"session_id": str(session_id)})
+
+    assert response.status_code == 200
+    assert response.json()["matched"] is True
+    assert response.json()["event_id"] == event["id"]
+    listed = client.get("/api/schedule", params={"from": "2026-12-02", "to": "2026-12-02"})
+    assert listed.json()["checkins"][0]["session_id"] == str(session_id)
+    assert listed.json()["checkins"][0]["done_at"] is not None
+
+
+def test_auto_complete_requires_scheduled_duration(monkeypatch):
+    monkeypatch.setattr(schedule, "_now", lambda: datetime(2026, 12, 1, 12, 0, tzinfo=UTC))
+    monkeypatch.setattr(schedule, "_script_matches_category", lambda script, category: True)
+    client = TestClient(app)
+    repos = app.dependency_overrides[get_repos]()
+    client.post("/api/schedule/events", json=_event())
+    session_id = uuid4()
+    session = SimpleNamespace(
+        id=session_id,
+        status="ok",
+        overall=80.0,
+        created_at=datetime(2026, 12, 2, 22, 30, tzinfo=UTC),
+        audio_duration_s=599.0,
+        script_id=None,
+        script_kind="free",
+        script_snapshot="A speech about sports training and teams.",
+    )
+    monkeypatch.setattr(repos.sessions, "get_session", lambda user_id, sid: session)
+
+    response = client.post("/api/schedule/auto-complete", json={"session_id": str(session_id)})
+
+    assert response.status_code == 200
+    assert response.json() == {"matched": False}
+
+
+def test_auto_complete_requires_category_match(monkeypatch):
+    monkeypatch.setattr(schedule, "_now", lambda: datetime(2026, 12, 1, 12, 0, tzinfo=UTC))
+    monkeypatch.setattr(schedule, "_script_matches_category", lambda script, category: False)
+    client = TestClient(app)
+    repos = app.dependency_overrides[get_repos]()
+    client.post("/api/schedule/events", json=_event())
+    session_id = uuid4()
+    session = SimpleNamespace(
+        id=session_id,
+        status="ok",
+        overall=80.0,
+        created_at=datetime(2026, 12, 2, 22, 30, tzinfo=UTC),
+        audio_duration_s=600.0,
+        script_id=None,
+        script_kind="free",
+        script_snapshot="A speech about wildlife and habitats.",
+    )
+    monkeypatch.setattr(repos.sessions, "get_session", lambda user_id, sid: session)
+
+    response = client.post("/api/schedule/auto-complete", json={"session_id": str(session_id)})
+
+    assert response.status_code == 200
+    assert response.json() == {"matched": False}
+
+
+def test_script_category_inference_requires_clear_alignment(monkeypatch):
+    seen = {}
+
+    def check(**kwargs):
+        seen.update(kwargs)
+        return SimpleNamespace(
+            reason="safe",
+            selected_score=0.5,
+            best_other_score=0.3,
+        )
+
+    monkeypatch.setattr(schedule, "check_category_alignment", check)
+
+    assert schedule._script_matches_category("sports practice speech", "sports") is True
+    assert seen["selected_category"] == "sports"
+    assert seen["whole_text"] == "sports practice speech"
+    assert seen["allow_llm"] is False
+
+    monkeypatch.setattr(
+        schedule,
+        "check_category_alignment",
+        lambda **kwargs: SimpleNamespace(
+            reason="safe",
+            selected_score=0.3,
+            best_other_score=0.5,
+        ),
+    )
+    assert schedule._script_matches_category("sports practice speech", "sports") is False
+
+
+def test_auto_complete_requires_matching_script_type(monkeypatch):
+    monkeypatch.setattr(schedule, "_now", lambda: datetime(2026, 12, 1, 12, 0, tzinfo=UTC))
+    monkeypatch.setattr(schedule, "_script_matches_category", lambda script, category: True)
+    client = TestClient(app)
+    repos = app.dependency_overrides[get_repos]()
+    event = _event()
+    event["script"] = {"kind": "ai"}
+    client.post("/api/schedule/events", json=event)
+    session_id = uuid4()
+    session = SimpleNamespace(
+        id=session_id,
+        status="ok",
+        overall=80.0,
+        created_at=datetime(2026, 12, 2, 22, 30, tzinfo=UTC),
+        audio_duration_s=600.0,
+        script_id=None,
+        script_kind="free",
+        script_snapshot="A speech about sports training and teams.",
+    )
+    monkeypatch.setattr(repos.sessions, "get_session", lambda user_id, sid: session)
+
+    response = client.post("/api/schedule/auto-complete", json={"session_id": str(session_id)})
+
+    assert response.status_code == 200
+    assert response.json() == {"matched": False}
+
+
+def test_auto_complete_requires_same_saved_script(monkeypatch):
+    monkeypatch.setattr(schedule, "_now", lambda: datetime(2026, 12, 1, 12, 0, tzinfo=UTC))
+    monkeypatch.setattr(schedule, "_script_matches_category", lambda script, category: True)
+    client = TestClient(app)
+    repos = app.dependency_overrides[get_repos]()
+    event = _event()
+    event["script"] = {"kind": "saved", "script_id": str(uuid4()), "title": "Scheduled"}
+    client.post("/api/schedule/events", json=event)
+    session_id = uuid4()
+    session = SimpleNamespace(
+        id=session_id,
+        status="ok",
+        overall=80.0,
+        created_at=datetime(2026, 12, 2, 22, 30, tzinfo=UTC),
+        audio_duration_s=600.0,
+        script_id=uuid4(),
+        script_kind="saved",
+        script_snapshot="A speech about sports training and teams.",
+    )
+    monkeypatch.setattr(repos.sessions, "get_session", lambda user_id, sid: session)
+
+    response = client.post("/api/schedule/auto-complete", json={"session_id": str(session_id)})
+
+    assert response.status_code == 200
+    assert response.json() == {"matched": False}
+
+
+def test_auto_complete_matches_saved_script_and_type(monkeypatch):
+    monkeypatch.setattr(schedule, "_now", lambda: datetime(2026, 12, 1, 12, 0, tzinfo=UTC))
+    monkeypatch.setattr(schedule, "_script_matches_category", lambda script, category: True)
+    client = TestClient(app)
+    repos = app.dependency_overrides[get_repos]()
+    script_id = uuid4()
+    event = _event()
+    event["script"] = {"kind": "saved", "script_id": str(script_id), "title": "Scheduled"}
+    event_id = client.post("/api/schedule/events", json=event).json()["id"]
+    session_id = uuid4()
+    session = SimpleNamespace(
+        id=session_id,
+        status="ok",
+        overall=80.0,
+        created_at=datetime(2026, 12, 2, 22, 30, tzinfo=UTC),
+        audio_duration_s=600.0,
+        script_id=script_id,
+        script_kind="saved",
+        script_snapshot="A speech about sports training and teams.",
+    )
+    monkeypatch.setattr(repos.sessions, "get_session", lambda user_id, sid: session)
+
+    response = client.post("/api/schedule/auto-complete", json={"session_id": str(session_id)})
+
+    assert response.status_code == 200
+    assert response.json()["matched"] is True
+    assert response.json()["event_id"] == event_id
+
+
+def test_auto_complete_matches_ai_generated_type(monkeypatch):
+    monkeypatch.setattr(schedule, "_now", lambda: datetime(2026, 12, 1, 12, 0, tzinfo=UTC))
+    monkeypatch.setattr(schedule, "_script_matches_category", lambda script, category: True)
+    client = TestClient(app)
+    repos = app.dependency_overrides[get_repos]()
+    event = _event()
+    event["script"] = {"kind": "ai"}
+    event_id = client.post("/api/schedule/events", json=event).json()["id"]
+    session_id = uuid4()
+    session = SimpleNamespace(
+        id=session_id,
+        status="ok",
+        overall=80.0,
+        created_at=datetime(2026, 12, 2, 22, 30, tzinfo=UTC),
+        audio_duration_s=600.0,
+        script_id=None,
+        script_kind="ai",
+        script_snapshot="A speech about sports training and teams.",
+    )
+    monkeypatch.setattr(repos.sessions, "get_session", lambda user_id, sid: session)
+
+    response = client.post("/api/schedule/auto-complete", json={"session_id": str(session_id)})
+
+    assert response.status_code == 200
+    assert response.json()["matched"] is True
+    assert response.json()["event_id"] == event_id
+
+
+def test_auto_complete_does_not_choose_between_multiple_matches(monkeypatch):
+    monkeypatch.setattr(schedule, "_now", lambda: datetime(2026, 12, 1, 12, 0, tzinfo=UTC))
+    monkeypatch.setattr(schedule, "_script_matches_category", lambda script, category: True)
+    client = TestClient(app)
+    repos = app.dependency_overrides[get_repos]()
+    client.post("/api/schedule/events", json=_event())
+    client.post("/api/schedule/events", json={**_event(), "color": "blue"})
+    session_id = uuid4()
+    session = SimpleNamespace(
+        id=session_id,
+        status="ok",
+        overall=80.0,
+        created_at=datetime(2026, 12, 2, 22, 30, tzinfo=UTC),
+        audio_duration_s=600.0,
+        script_id=None,
+        script_kind="free",
+        script_snapshot="A speech about sports training and teams.",
+    )
+    monkeypatch.setattr(repos.sessions, "get_session", lambda user_id, sid: session)
+
+    response = client.post("/api/schedule/auto-complete", json={"session_id": str(session_id)})
+
+    assert response.status_code == 200
+    assert response.json() == {"matched": False, "reason": "ambiguous"}
 
 
 def test_patch_later_occurrence_of_started_series(monkeypatch):

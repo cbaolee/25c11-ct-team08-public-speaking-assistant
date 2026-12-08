@@ -2,13 +2,13 @@ import { readAiCache, writeAiCache, removeAiScript, getAiScript, putAiScript, pi
 import { api, readJson } from '../api.js';
 import { openConfirmDialog } from '../modals/confirm.js';
 import { runScriptAction } from '../screens/script_reader.js';
-import { setPracticeSourceLock } from '../screens/practice.js';
+import { discardPracticeReport, setPracticeSourceLock } from '../screens/practice.js';
 import { T, TOPICS } from '../i18n.js';
 import { go } from '../nav.js';
 import { CONFIG, S } from '../state.js';
 import { toast, openModal, closeModal } from '../ui.js';
 import { canCheckIn, occurrenceStatus, windowClosesAt } from './schedule_model.js';
-import { checkIn, complete } from './schedule_api.js';
+import { autoComplete, checkIn, complete } from './schedule_api.js';
 import { shouldCompleteCheckIn, shouldClearOnLeave, lengthLabel } from './schedule_view.js';
 
 let context = null, callbacks, previousPractice = null, generation = null, loading = new Set();
@@ -34,6 +34,7 @@ export function clearCheckIn() {
 }
 function begin(occ, at, script) {
   context = { occKey: occ.key, event_id: occ.event_id, day: occ.day, start: occ.start, duration_min: occ.duration_min, all_day: occ.all_day, category: occ.category, note: occ.note, script: occ.script, checkin_at: at };
+  discardPracticeReport();
   if (script) {
     if (previousPractice === null) previousPractice = { mine: S.texts.mine, tab: S.pickerTab };
     // Use the Studio handoff so issue #123 can validate unsaved generated scripts.
@@ -41,7 +42,7 @@ function begin(occ, at, script) {
     setPracticeSourceLock({ kind: occ.script.kind, message: T('schedule.fixedScript') });
     // The handoff renders before the lock is installed.
     document.querySelectorAll('[data-src]').forEach(b => { b.disabled = true; });
-    document.querySelector('[data-step="1"]').disabled = true;
+    document.querySelector('#returnPrepare').disabled = true;
   } else go('practice');
   paintBanner();
 }
@@ -127,7 +128,21 @@ new MutationObserver(() => {
   if (context && shouldClearOnLeave(S.screen === 'practice', !!S.evaluation?.background) && document.getElementById('evDock').hidden) clearCheckIn();
 }).observe(document.getElementById('evDock'), { attributes: true, attributeFilter: ['hidden'] });
 document.addEventListener('psc:evaluation-complete', async event => {
-  if (!context) return;
+  if (event.detail.status !== 'ok' || !event.detail.saved || !event.detail.session_id) return;
+  if (!context) {
+    let result = await autoComplete(event.detail.session_id);
+    if (!result.ok && (['network', 'rate_limited', 'storage_unavailable'].includes(result.code) || result.status >= 500)) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      result = await autoComplete(event.detail.session_id);
+    }
+    if (!result.ok) {
+      toast(T('schedule.completeRetry'), true);
+    } else if (result.data.matched) {
+      callbacks.refresh();
+      toast(T('schedule.checkInComplete'));
+    }
+    return;
+  }
   if (shouldCompleteCheckIn(context, event.detail)) {
     const current = context;
     // The server may have marked the session done even if the user left Practice meanwhile,

@@ -8,11 +8,12 @@ as before; the classes below pick the project.
 """
 
 from collections.abc import Callable, Mapping
+from datetime import datetime
 from threading import Lock
 from uuid import UUID
 
 from src.app.config import CORE_SHARD_REF as CORE_SHARD
-from src.app.db.models import NewSession, ScorePoint, SessionRow, SessionSummary
+from src.app.db.models import NewSession, ScorePoint, SessionRow, SessionStatsRow, SessionSummary
 from src.app.db.repositories import AccountRepo, AudioStore, SessionRepo
 
 
@@ -75,11 +76,19 @@ class ShardedSessionRepo:
     def get_session(self, user_id: UUID, session_id: UUID) -> SessionRow | None:
         return self._repo(user_id).get_session(user_id, session_id)
 
+    def set_coach_note_if_empty(self, user_id: UUID, session_id: UUID, note: dict) -> bool:
+        return self._repo(user_id).set_coach_note_if_empty(user_id, session_id, note)
+
     def list_sessions(self, user_id: UUID, limit: int, cursor: str | None) -> list[SessionSummary]:
         return self._repo(user_id).list_sessions(user_id, limit, cursor)
 
     def list_score_history(self, user_id: UUID, limit: int) -> list[ScorePoint]:
         return self._repo(user_id).list_score_history(user_id, limit)
+
+    def list_scored_before(
+        self, user_id: UUID, before: datetime, limit: int
+    ) -> list[SessionStatsRow]:
+        return self._repo(user_id).list_scored_before(user_id, before, limit)
 
     def list_full_beyond(self, user_id: UUID, keep: int) -> list[SessionRow]:
         return self._repo(user_id).list_full_beyond(user_id, keep)

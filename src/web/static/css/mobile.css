@@ -1,11 +1,14 @@
 /* ---------- phones (720px and below) ----------
    Loaded last. Every rule sits inside the phone query, or targets an element that only phones show
-   (Details Fold, Report Phone Bar, Detail Page), so wider screens look exactly as before.
+   (Report Phone Bar, Detail Page), so wider screens look exactly as before.
    Behaviour that goes with these rules is in mobile_ui.js. --kb is the on-screen keyboard height. */
 
 /* Elements that exist for phones only */
-.details-fold, .rep-mbar, .studio-saved-btn .ic-scripts, .rec-float, .ev-dock-hide { display: none; }
+.nav-tree, .mine-drawer-btn, .studio-saved-btn .ic-scripts, .rec-float, .ev-dock-hide, .close-icon { display: none; }
 .dpage[hidden] { display: none; }
+/* Back buttons: the arrow and the word Back on wider screens; phones show the Back Icon (see below) */
+.back-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.back-btn .ic-chev { display: none; }
 
 @media (max-width: 720px) {
   /* ---- Home ---- */
@@ -14,49 +17,111 @@
   /* Practice and Create a script share one row */
   .hero-cta { flex-wrap: nowrap; gap: 10px; }
   .hero-cta .btn { flex: 0 1 auto; min-width: 0; padding-left: 20px; padding-right: 20px; white-space: nowrap; }
-  /* Details Fold: chevron next to "Pace, pitch and clarity"; the charts slide down under the heading */
-  .home-sec:has(.details-fold) { display: flex; align-items: center; gap: 10px; }
-  .details-fold { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; padding: 0; border: 1px solid rgba(255, 255, 255, .35);
-    border-radius: 50%; background: rgba(255, 255, 255, .1); color: #fff; cursor: pointer; }
-  .details-fold svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .3s; }
-  .details-fold[aria-expanded="true"] svg { transform: rotate(180deg); }
-  #homeDetails { overflow: hidden; transition: max-height .4s cubic-bezier(.2, .7, .3, 1), opacity .3s, transform .4s cubic-bezier(.2, .7, .3, 1); }
-  #homeDetails.folded { opacity: 0; transform: translateY(-12px); visibility: hidden; transition: max-height .3s cubic-bezier(.4, 0, .8, .4), opacity .2s, transform .3s, visibility 0s .3s; }
+  /* History Charts Dialog: the whole screen, one chart per row */
   /* History: the "Open a row ..." line is left out */
   .hist > .note { display: none; }
 
+  /* ---- Back Icon and Close Icon ----
+     Back Icon: "<" in a circle, pinned at the top left of a page; the word Back stays for screen readers.
+     Close Icon: "x" in a circle, pinned at the top right of a window, in place of the text Close button.
+     Neither takes a row of its own: the content flows beside them. */
+  .back-btn, .close-icon { display: inline-grid; place-items: center; width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; cursor: pointer;
+    border: 2px solid var(--accent) !important; background: var(--surface) !important; color: var(--accent) !important; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+  .back-btn { float: left; position: sticky; top: calc(var(--hh, 61px) + 8px); z-index: 25; margin: 0 12px 4px 0; }
+  .back-btn > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .back-btn .ic-arrow { display: none; }
+  .back-btn .ic-chev, .close-icon svg { display: block; width: 20px; height: 20px; stroke-width: 2.4; }
+  .close-icon svg { fill: none; stroke: currentColor; stroke-linecap: round; }
+  .close-icon { float: right; position: sticky; top: 0; z-index: 3; margin: -8px -8px 4px 12px; }
+  .box.settings-box { position: relative; }
+  .box.settings-box > .close-icon { position: absolute; top: 14px; right: 14px; margin: 0; }
+  /* The Report Flag moves left of the Close Icon */
+  .mbg .box .fb-btn.fb-corner { right: 64px; top: 17px; }
+  #settingsDetail .has-fb-corner > .fb-btn.fb-corner { top: -7px; right: 38px; }   /* the same place as on the first Settings pane */
+  #componentDetail .box > .fb-btn.fb-corner { margin: -2px 0 0 8px; }
+  .mbg.locked .close-icon, .close-text { display: none !important; }
+  .mbg .actions:not(:has(> :not(.close-text):not([hidden]))) { display: none; }   /* nothing left in the row but the hidden Close */
+  .mbg .back-btn { top: 0; }
+  .settings-detail .back-btn { position: sticky; flex: none; margin: 0 0 -40px; }
+  .settings-detail section > h3 { min-height: 40px; display: flex; align-items: center; padding-left: 52px; padding-right: 44px; margin-top: 0; }
+  .l-auth .back-btn { float: none; position: static; }
+  .l-auth .pw-rules { margin-top: 8px; padding: 8px 10px; }
+  .l-auth .pw-rules-title { font-size: 12.5px; margin-bottom: 4px; }
+  .l-auth .pw-rule { font-size: 13px; }
+  #authPassword2Err { margin-top: 6px; }
+  .help-x { width: 40px; height: 40px; padding: 0; justify-content: center; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); color: var(--accent); }
+  .help-x svg { display: block; }
+  .help-x span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* Copy Message: the menu a long press on a message opens; the phone's own text menu stays away from messages */
+  #helpFeed .help-msg, #chatFeed .bubble { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .copy-msg-menu { position: fixed; z-index: 120; padding: 4px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: var(--shadow-pop); }
+  .copy-msg-menu button { display: block; padding: 10px 16px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: 600 15px var(--sans); cursor: pointer; }
+  .copy-msg-menu button:focus-visible, .copy-msg-menu button:active { background: var(--accent-soft); color: var(--accent); }
+  #wordCoach .wc-close { width: 36px; height: 36px; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); color: var(--accent); font-size: 22px; }
+
   /* ---- Report ---- */
-  /* Report Phone Bar: Back on the left, Practice again on the right, pinned under the top bar */
-  #screenReport > .back, #screenReport .rep-actions, #repHeadActions .btn[data-scroll] { display: none; }
-  .rep-mbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; position: sticky; top: var(--hh, 61px); z-index: 20;
-    margin: -20px -16px 12px; padding: 10px 16px; background: var(--app-bg); box-shadow: 0 6px 14px rgba(0, 0, 0, .18); }
-  .rep-mbar .btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-  #repHeadActions:has(.btn-primary) .btn-primary { display: none; }   /* already in the bar */
+  #screenReport > .head { display: block; margin-bottom: 16px; }
+  #screenReport > .head h1 { min-height: 40px; display: flex; align-items: center; }
+  #repMeta { clear: both; margin-top: 8px; max-width: none; width: 100%; }
+  #repHeadActions { margin-top: 10px; }
+  #screenReport .rep-actions, #screenPractice.is-report .rep-actions, #repHeadActions .btn[data-scroll] { display: none; }
   /* Order on phones: Overview (AI Coach), Key numbers, Score card (with inline sliding details), Transcript & Volume */
   .rep { display: flex; flex-direction: column; gap: 16px; }
   .rep-left, .rep-aside { display: contents; }
   #repOverview { order: 1; margin-bottom: 0 !important; }
-  #repKeyNumbers { order: 2; }
-  #repScoreCard { order: 3; }
+  /* Like #repScoreCard, this .rep column flex item needs stretching to avoid shrinking to its content (~300px) under align-items: start. */
+  #repKeyNumbers { order: 2; align-self: stretch; min-width: 0; }
+  /* Three equal tiles above two centered tiles. */
+  .kn-list { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .kn-list > li:nth-child(-n+3) { grid-column: span 2; }
+  .kn-list > li:nth-child(4) { grid-column: 2 / span 2; }
+  .kn-list > li:nth-child(5) { grid-column: 4 / span 2; }
+  .g-two .kn-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g-two .kn-list > li:nth-child(n) { grid-column: auto; }
+  .kn { padding: 11px 6px; }
+  .kn-lab { font-size: 11px; }
+  .kn-target { font-size: 10px; }
+  /* the Score Card keeps to the column width: as a fit-content flex item it grew to the width of its
+     sliding track and ran off the right edge; the ring and verdict are also smaller on a phone */
+  #repScoreCard { order: 3; align-self: stretch; min-width: 0; }
+  #repScoreOverview { padding: 16px; }
+  .rep-ring-head { gap: 12px; padding-bottom: 12px; }
+  .rep-ring-wrap { width: 72px; height: 72px; }
+  .rep-ring-center b { font-size: 20px; }
+  .rep-ring-center span { font-size: 10px; }
+  .rep-ring-verdict { font-size: 14px; }
+  .rep-parts-head { flex-wrap: wrap; margin: 12px 0 8px; }
   .rep-left > :not(#repOverview):not(#repKeyNumbers) { order: 4; }
-  #player { top: calc(var(--hh, 61px) + 56px); }
+  #player { top: calc(var(--hh, 61px) + 8px); gap: 8px; padding: 8px 10px; }
+  #player .t { min-width: 70px; font-size: 12px; }
   #volBox { margin-top: 0 !important; }
 
-  /* Detail Page: full page under the top bar, slides in from the right */
+  /* ---- Profile & Baseline ---- */
+  .profile-card { padding: 20px 16px; }
+  .pf-kvt .bl-tr { display: block; }
+  .pf-kvt .bl-tr th, .pf-kvt .bl-tr td { display: block; width: 100%; padding: 6px 0; }
+  .pf-kvt .bl-tr th { padding-top: 10px; padding-bottom: 4px; }
+  .player.bl-player { gap: 8px; padding: 8px 10px; }
+  .player.bl-player .t { min-width: 70px; font-size: 12px; }
+  #baselineRecorder .blbtns { display: flex; flex-wrap: wrap; gap: 8px; }
+  #baselineRecorder .blbtns #profileBaselineStart { flex: 1 0 100%; justify-content: center; }
+  #baselineRecorder .blbtns #profileBaselinePause,
+  #baselineRecorder .blbtns #profileBaselineDiscard { flex: 1 1 calc(50% - 4px); justify-content: center; }
+  #baselineGate .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  #baselineGate .actions #baselineGateAgree { order: 1; flex: 1 0 100%; justify-content: center; }
+  #baselineGate .actions #baselineGatePause { order: 2; flex: 1 1 calc(50% - 4px); justify-content: center; }
+  #baselineGate .actions #baselineGateDiscard { order: 3; flex: 1 1 calc(50% - 4px); justify-content: center; }
+  #baselineGate .actions #baselineGateLogout { order: 4; flex: 1 0 100%; justify-content: center; }
+
+  /* Detail Page: full page under the top bar, slides in from the right; the Back Icon is pinned at its top left */
   .dpage { position: fixed; top: var(--hh, 61px); left: 0; right: 0; bottom: 0; z-index: 45; overflow-y: auto; overscroll-behavior: contain;
     background: var(--app-bg); padding: 0 16px 40px; transform: translateX(100%); transition: transform .32s cubic-bezier(.65, 0, .35, 1); }
   .dpage.show { transform: none; }
   body.dpage-open { overflow: hidden; }
-  .dpage-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 -16px 8px; padding: 10px 16px;
-    background: var(--app-bg); box-shadow: 0 6px 14px rgba(0, 0, 0, .18); }
-  .dpage-bar .btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-  .dpage-toc-btn { width: 40px; height: 40px; min-height: 40px; padding: 0; }
-  .dpage-toc { position: absolute; left: 16px; top: calc(100% - 4px); width: min(280px, calc(100vw - 32px)); padding: 6px; display: flex; flex-direction: column; gap: 2px;
-    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-pop); }
-  .dpage-toc[hidden] { display: none; }
-  .dpage-toc button { text-align: left; padding: 11px 12px; border: 0; border-radius: 8px; background: none; font: 500 15px var(--sans); color: var(--ink); cursor: pointer; }
-  .dpage-toc button[aria-current="true"] { background: var(--accent); color: #fff; }
-  .dpage-sec { background: var(--sheet); color: var(--ink); border-radius: var(--r-panel); padding: 18px 16px; margin-top: 16px; scroll-margin-top: 120px; }
+  .dpage-bar { position: sticky; top: 8px; z-index: 5; height: 0; }
+  .dpage-bar .back-btn { float: none; position: static; margin: 0; }
+  .dpage-sec { background: var(--sheet); color: var(--ink); border-radius: var(--r-panel); padding: 18px 16px; margin-top: 16px; scroll-margin-top: 16px; }
+  .dpage-sec:first-child > h2 { padding-left: 40px; }   /* beside the Back Icon */
   .dpage-sec > h2 { font: 600 22px/1.25 var(--serif); margin: 0 0 8px; }
   .dpage-sub { align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   .dpage-sec .tablewrap, .dpage-sec table { max-width: 100%; }
@@ -80,49 +145,122 @@
   .composer > .row:has(#composerTopic) > .composer-fold { display: none; }
   .composer > .row:has(#composerTopic) > .composer-fb { grid-column: 4; grid-row: 1; position: static; width: 32px; height: 32px; }
   .composer > .row:has(#composerTopic) > .studio-saved { grid-column: 4; grid-row: 2; position: static; margin: 0; }
-  .studio-saved-btn.csel-btn { position: static; width: 32px; height: 32px !important; min-height: 32px !important; padding: 0; justify-content: center; border-radius: 50%; }
+  .studio-saved-btn.csel-btn { position: static; width: 40px; height: 40px !important; min-height: 40px !important; padding: 0; justify-content: center; border-radius: 50%; border: 2px solid var(--accent); color: var(--accent); }
   .studio-saved-btn .v, .studio-saved-btn > svg:not(.ic-scripts) { display: none; }
-  .studio-saved-btn .ic-scripts { display: block; width: 16px; height: 16px; }
+  .studio-saved-btn .ic-scripts { display: block; width: 28px; height: 28px; }   /* the My Scripts Icon: a page with MY SCRIPTS on it */
   .studio-saved-btn[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
   .studio-saved-btn[aria-expanded] .ic-scripts { transform: none !important; transition: none; }   /* the icon never turns */
   .studio-saved-menu { left: 0; right: 0; width: auto; max-height: 60dvh; overflow-y: auto; }
 
-  /* ---- Script Reader: buttons on the first row, the title under them, the text below ---- */
-  .reader-head { flex-wrap: wrap; row-gap: 10px; }
-  .reader-head h2 { order: 2; flex: 1 1 100%; font-size: 22px; }
-  .reader-tools { order: 1; flex: 1 1 100%; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
-  .reader-tools .btn { padding: 0 10px; min-height: 38px; font-size: 14px; }
-  .reader-tools .btn.iconbtn { width: 38px; padding: 0; }
+  /* ---- Script Bubble: the Script Title note shows the word count only; no Copy button ---- */
+  .bubble .fc-extra, .bubble [data-a="copy"] { display: none; }
+
+  /* ---- Script Reader: Close Icon at the top left, Report Flag at the top right; under the flag the Reader Menu
+     button, with Edit to its left and the title beside them ---- */
+  .reader-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: auto auto; align-items: center; gap: 8px; }
+  .reader-tools { display: contents; }
+  .reader-tools [data-close] { grid-column: 1; grid-row: 1; justify-self: start; }
+  .reader-head #readerFbBtn { grid-column: 3; grid-row: 1; width: 40px; height: 40px; }
+  .reader-head h2 { grid-column: 1; grid-row: 2; font-size: 22px; }
+  .reader-tools .rd-right { grid-column: 2; grid-row: 2; display: flex; align-items: center; gap: 6px; }
+  .reader-head #mrMoreButton { grid-column: 3; grid-row: 2; }
+  .reader-tools .btn { padding: 0 10px; min-height: 40px; font-size: 14px; }
+
+  /* ---- Script Studio Draft Canvas head, two rows. Row 1 (right): Report Flag, Reader Menu button, Close.
+     Row 2: the title, then two 64px slots: Edit (pencil) under the menu button and Practice (mic) under Close;
+     while editing, Cancel fills the first slot and Done the second. Columns are fixed, so nothing moves
+     when Edit is pressed. The Draft badge and the topic / length / words line are hidden. ---- */
+  #screenScriptStudio .draft-head { display: grid; grid-template-columns: minmax(0, 1fr) 64px 64px;
+    grid-template-rows: 40px auto; align-items: center; column-gap: 8px; row-gap: 10px; }
+  #screenScriptStudio .draft-head .reader-tools { display: contents; }
+  #screenScriptStudio .draft-head .draft-title-wrap { grid-column: 1; grid-row: 2; align-self: start; min-width: 0; }
+  #screenScriptStudio .draft-badges, #screenScriptStudio .draft-act, #screenScriptStudio .draft-sep { display: none; }
+  #screenScriptStudio #readerFbBtn { grid-column: 2; grid-row: 1; justify-self: start; width: 40px; height: 40px; }
+  #screenScriptStudio #mrMoreButton { grid-column: 2 / 4; grid-row: 1; justify-self: center; display: inline-grid; }
+  #screenScriptStudio #mrClose { grid-column: 3; grid-row: 1; justify-self: end; }
+  #screenScriptStudio #mrEdit { grid-column: 2 / 4; grid-row: 2; justify-self: center; align-self: start; }
+  #screenScriptStudio .draft-practice-btn { grid-column: 3; grid-row: 2; justify-self: end; align-self: start; }
+  #screenScriptStudio #mrSave { grid-column: 3; grid-row: 2; justify-self: end; align-self: start; }
+  #screenScriptStudio #mrSavedTick { grid-column: 1; grid-row: 1; justify-self: start; }
+  #screenScriptStudio .reader-tools .btn.iconbtn, #screenScriptStudio .reader-tools .draft-practice-btn {
+    width: 40px; height: 40px; min-height: 40px; padding: 0; }
+  #screenScriptStudio .draft-practice-btn span { display: none; }
+  #screenScriptStudio .reader-tools #mrSave { width: 64px; height: 40px; min-height: 40px; padding: 0 8px; font-size: 14px; white-space: nowrap; }
+  /* Edit (pencil, or x while editing), the Reader Menu button and Close (the Close Icon): round icons, the word stays for screen readers */
+  #mrEdit, #mineEditCancel, #mrMoreButton, .reader-tools [data-close] { width: 40px; height: 40px; min-height: 40px; padding: 0; gap: 0; line-height: 0; font-size: 0; border-radius: 50%;
+    display: inline-grid; place-items: center; box-sizing: border-box; position: relative; }
+  #mrMoreButton svg { display: block; width: 20px; height: 20px; margin: 0; }
+  #mrEdit::before, #mineEditCancel::before, .reader-tools [data-close]::before { content: ""; position: absolute; inset: 0; margin: auto; width: 20px; height: 20px; background: currentColor;
+    -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
+  #mrEdit, #mineEditCancel { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='M13 7l4 4'/%3E%3C/svg%3E"); }
+  #mrEdit[data-mode="cancel"], #mineEditCancel[data-mode="cancel"], .reader-tools [data-close] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E"); }
+  /* Cancel while editing a draft in the Script Reader: a plain text button with square corners (no round x) */
+  #mrEdit.is-cancel { width: auto !important; padding: 0 12px !important; line-height: 1.2; border-radius: var(--r-ctl); }
+  #screenScriptStudio .reader-tools #mrEdit.is-cancel { grid-column: 2; justify-self: stretch; width: 64px !important; height: 40px; padding: 0 8px !important;
+    font-size: 14px; white-space: nowrap; }
+  #mrEdit.is-cancel::before { content: none; }
+  .reader-tools [data-close] { border: 2px solid var(--accent) !important; background: var(--surface) !important; color: var(--accent) !important; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
   .box.reader-box > .row { padding: 0 20px 12px; }
   .box.reader-box .reader { padding: 8px 20px 24px; font-size: 1.125rem; }
-  .reader-menu { top: 64px; }
+  /* the Reader Menu slides out from the left, under its button */
+  .reader-menu { top: 128px; left: 0; right: auto; border-right: 1px solid var(--line); border-left: 0; border-radius: 0 var(--r-panel) var(--r-panel) 0; transform: translateX(-105%); }
+  /* Script Studio: the Reader Menu drops down right under its button, right edges lined up
+     (the menu button's right edge is 14px head padding + 48px from the right; its bottom is 11px + 40px from the top) */
+  #screenScriptStudio .reader-menu { top: 55px; left: auto; right: 62px; border: 1px solid var(--line); border-radius: var(--r-panel); transform: translateY(-6px); }
+  #screenScriptStudio .reader-menu.open { transform: none; }
+
+  /* ---- Top Bar: only as tall as the Brand; a smaller Nav Toggle; the User Button shows the last word of the name, no arrow ---- */
+  .top-in { padding: 4px 12px; }
+  .nav-toggle { width: 32px; height: 32px; border-radius: 9px; }
+  .nav-toggle svg { width: 18px; height: 18px; }
+  .userbtn { min-height: 32px; gap: 6px; padding: 2px 10px 2px 2px; }
+  .userbtn .avatar { width: 28px; height: 28px; font-size: 13px; }
+  .userbtn .uname-short { display: block; max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px var(--sans); }
+  .userbtn .userbtn-chev { display: none; }
 
   /* ---- Nav Drawer: only as wide as the longest name and as tall as its four buttons ---- */
   .nav { bottom: auto; width: max-content; max-width: 84vw; height: auto; padding: 8px; border-bottom: 1px solid var(--line-strong); border-radius: 0 0 var(--r-panel) 0; }
   .nav button { min-height: 46px; padding: 0 20px 0 14px; }
+  .nav { max-height: calc(100dvh - var(--hh, 61px)); overflow-y: auto; }
+  /* Nav Tree: the open page under its screen, its section headings under it, each level indented */
+  .nav .nav-tree { display: flex; min-height: 40px; padding: 0 16px 0 calc(14px + var(--lvl, 1) * 18px); font-size: 15px; font-weight: 600; color: var(--ink); border-radius: 10px; text-align: left; line-height: 1.25; }
+  .nav .nav-tree-sec { min-height: 36px; font-weight: 500; font-size: 14px; color: var(--muted); }
+  .nav .nav-tree[aria-current="location"] { background: var(--accent-soft); color: var(--accent); }
+  /* Section menus of their own are not used on phones: the Nav Tree lists the headings */
+  #screenGuide .g-menu { display: none; }
 
   /* ---- Practice ---- */
   /* Text Picker tabs and the Report Flag share one row; Make a script is left out */
   .picker-bar { flex-wrap: nowrap; align-items: center; gap: 8px; }
   .picker-bar .seg { flex: 1 1 auto; width: auto; min-width: 0; }
   #goScript { display: none; }
-  /* Mine: the fold arrow, "x / 10 saved" and Use this script share one row (mobile_ui.js moves the arrow here) */
-  #pStep1Go { flex-wrap: nowrap; align-items: center; gap: 8px; }
-  #pStep1Go .use-left { flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-width: 0; }
+  /* Mine: the Mine List icon, "x / 10 saved" and Use this script share one row, pinned under the Top Bar */
+  #pStep1Go { flex-wrap: nowrap; align-items: center; gap: 6px; position: sticky; top: var(--hh, 61px); z-index: 20; margin: 8px -14px 0; padding: 8px 14px; background: var(--sheet); }
+  #pStep1Go .use-left { flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; min-width: 0; }
   #practicePanel { padding-left: 14px; padding-right: 14px; }
-  #pStep1Go, #pStep1Go .use-left { gap: 6px; }
-  #pStep1Go #mineCount { white-space: nowrap; font-size: 12px; padding: 3px 8px; }
+  #pStep1Go #mineCount { display: none; }   /* the drawer heads its list with the count */
   #pStep1Go #useScript { flex: none; margin-left: auto; margin-right: 0; white-space: nowrap; padding-left: 12px; padding-right: 12px; font-size: 14px; }
-  #pStep1Go .mine-fold { flex: none; }
-  #pStep1:has(#pickerMinePane[hidden]) #pStep1Go .mine-fold { display: none; }
-  #pStep1Go .mine-fold svg { transform: rotate(90deg); transition: transform .3s; }
-  #pStep1Go .mine-fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
-  /* Folding: the list slides out to the left, then the text moves up into its place */
-  .mine-side { max-height: 62vh; transition: max-height .35s cubic-bezier(.4, 0, .2, 1) .25s, margin .35s .25s; }
-  #mineList { max-height: 62vh; overflow-y: auto; }
-  .mine-pane.list-folded { row-gap: 0; }
-  .mine-pane.list-folded .mine-side { max-height: 0; overflow: hidden; margin: 0; }
-  .list-folded #mineList, .list-folded #mineEmpty { transform: translateX(-110%); }
+  #pStep1:has(#pickerMinePane[hidden]) #mineDrawerBtn { display: none; }
+  /* the Mine List icon looks like Show my scripts in Script on a phone (round, page icon) */
+  .mine-drawer-btn { display: inline-grid; place-items: center; width: 34px; height: 34px; min-height: 34px; padding: 0; flex: none; border-radius: 50%; }
+  .mine-drawer-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .mine-drawer-btn[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .mine-fold { display: none !important; }
+  .mine-view-head { position: static; margin-top: 0; }
+  #mineEditTools { gap: 6px; flex-wrap: nowrap; }
+  #mineEditSave { min-height: 40px; padding: 0 10px; font-size: 14px; }   /* as Save in the Script Reader */
+  /* Mine List: a drawer hidden at the left; the Mine List icon slides it in */
+  .mine-pane { display: block; }
+  .mine-head { display: flex; margin-bottom: 8px; }
+  .mine-clip { position: absolute; left: 0; right: 0; top: 100%; height: var(--mine-h, 60vh); overflow: hidden; pointer-events: none; z-index: 48; }
+  .mine-side { position: absolute !important; top: 0; bottom: 0; left: 0; width: min(320px, 86%); height: auto !important; max-height: none !important; margin: 0; padding: 12px; pointer-events: auto;
+    border-radius: 0 var(--r-panel, 16px) var(--r-panel, 16px) 0;
+    overflow-y: auto; overscroll-behavior: contain; background: var(--sheet); border: 1px solid var(--line-strong); border-left: 0; box-shadow: var(--shadow-pop);
+    transform: translateX(-105%); visibility: hidden; transition: transform .3s cubic-bezier(.65, 0, .35, 1), visibility 0s .3s; }
+  .mine-clip.drawer-open .mine-side { transform: none; visibility: visible; transition: transform .3s cubic-bezier(.65, 0, .35, 1); }
+  #mineList { max-height: none; overflow: visible; }
+  .mine-scrim { position: absolute; inset: 0; pointer-events: auto; background: transparent; }   /* no dimming: it only catches a tap outside the list to close it */
+  .mine-scrim[hidden] { display: none; }
 
   /* Rec Float: the recording controls float at a screen edge while recording */
   .rec-float { position: fixed; z-index: 70; display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; border-radius: 999px;
@@ -167,11 +305,16 @@
   .box.settings-box { height: min(600px, calc(100dvh - 32px - var(--kb, 0px))); overflow: hidden; overflow: clip; }
   .box.reader-box { height: calc(100dvh - 32px - var(--kb, 0px)); max-height: none; }
   #screenScriptStudio .studio { height: calc(100dvh - var(--hh, 61px) - var(--kb, 0px)); }
+  /* the Composer sits on the bottom edge of the screen: no gap under it, flat bottom corners */
+  #screenScriptStudio .studio { padding-bottom: env(safe-area-inset-bottom, 0px); }
+  #screenScriptStudio .composer { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom-width: 0; }
   .dpage { bottom: var(--kb, 0px); }
 }
 
+@media (max-width: 380px) { .kn-val { font-size: 16px; } }
+
 @media (max-width: 720px) and (prefers-reduced-motion: reduce) {
-  .dpage, #homeDetails, #homeDetails.folded, .details-fold svg, .mine-side, .rec-float.snap, .ev-dock.snap { transition: none; }
+  .dpage, .mine-side, .mine-clip.drawer-open .mine-side, .rec-float.snap, .ev-dock.snap { transition: none; }
   .rec-float-dot { animation: none; }
 }
 

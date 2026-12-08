@@ -6,7 +6,8 @@ import { GUIDE_SNAPSHOTS } from '../guide_snapshots.js';
 import { T } from '../i18n.js';
 import { RENDER, S } from '../state.js';
 import { initFeedbackForms, openReport as openFeedbackModal, showGuideContext } from '../modals/feedback_form.js';
-import { endLeaving, go } from '../nav.js';
+import { go } from '../nav.js';
+import { reportCardHtml } from './report_card.js';
 import { $, $$ } from '../utils.js';
 
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -35,8 +36,9 @@ function capture() {
 /* Each slide: title, one line, build(root) puts app parts in the shadow root, and steps the finger
    plays in a loop: { at: selector in the copy, tap: bool, run(root): change shown after the tap, wait } */
 const W = 1040;   // width the copies are laid out at, then scaled to the stage
+const PHONE_W = 375;   // the same on a phone: a phone screen's width
 /* narrower layout width for small parts, so they are not drawn tiny */
-const WIDTHS = { 'Your next step': 1040, 'Today\'s practice': 860, 'See a chart as a table': 680, 'Chat with the assistant': 780, 'Topic and length': 860, 'Use your own material': 860,
+const WIDTHS = { 'Your next step': 1040, 'Today\'s practice': 860, 'Your reports': 1000, 'Chat with the assistant': 780, 'Topic and length': 860, 'Use your own material': 860,
   'Saved scripts': 600, 'Read with the highlight': 820, 'Record your voice': 640, 'Or upload a file': 640, 'Scoring takes a few seconds': 640, 'See every word': 760,
   'Plan a session': 600, 'Your week': 1000, 'One day at a time': 640, 'Check in and practice': 860, 'Open your account': 560, 'Settings': 560, 'Report a problem': 1000,
   'Your script is ready': 780, 'Read and edit': 900, 'Not quite right? Regenerate': 860, 'Pick a reading speed': 640, 'Practice one word': 520,
@@ -44,6 +46,22 @@ const WIDTHS = { 'Your next step': 1040, 'Today\'s practice': 860, 'See a chart 
 const wrap = (cls, ...kids) => { const d = document.createElement('div'); d.className = cls; kids.filter(Boolean).forEach(k => d.append(k)); return d; };
 const screen = (id, ...kids) => { const d = wrap('screen active', ...kids); d.id = id; return d; };
 const pick = (root, sel) => root.querySelector(sel);
+/* Sample Weekly Report for the Home slide, drawn by the real Report Card code (report_card.js) */
+const SAMPLE_WEEKLY = {
+  week_start: '2026-11-23', week_end: '2026-11-29', basis: 'last_week',
+  stats: { sessions: 4, scores: { overall: 78.4, accuracy: 91, fluency: 66, pronunciation: 80, semantic: 84 }, change: { overall: 3.2 },
+    trend: [['2026-11-23', 72], ['2026-11-25', 76.5], ['2026-11-27', 80], ['2026-11-29', 83]].map(([day, overall]) => ({ day, overall })),
+    practice_next: [{ id: 'missed_words', action: 'open_latest_report' }, { id: 'slow_down', action: 'open_practice' }] },
+  narrative: {
+    summary: 'You practiced 4 times last week, 26 minutes in total, and your average score went up.',
+    went_well: 'Accuracy improved the most, up 5 points to 91.',
+    needs_work: 'Fluency and pacing needs the most work at 66.',
+    practice_next: [{ id: 'missed_words', text: 'Practise habitat, species and migration in Word Coach.' },
+      { id: 'slow_down', text: 'Slow down a little: you read at 168 words per minute, above the 130 to 160 target.' }]
+  },
+  plan: { timezone: 'UTC', items: ['2030-01-07', '2030-01-09', '2030-01-11'].map(date => ({ date, time: '20:00', duration_min: 10, category: 'any' })) }
+};
+const weeklySample = () => html('<section class="panel report-card" id="reportCard"><div class="row between wk-head"><h3>Report</h3><span class="pill">Last week</span></div>' + reportCardHtml(SAMPLE_WEEKLY, 'weekly', { static: true }) + '</section>');
 /* Home Hero: a picture of the real one (its page-wide glow cannot be copied), with a clear spot over each
    button for the finger. The picture and the spots come from scripts/capture_guide_snapshots.mjs. */
 function heroPicture() {
@@ -106,17 +124,13 @@ const FEATURES = [
     { title: 'Today\'s practice', text: 'Sessions planned in Schedule for today show here, with a countdown.',
       build: r => r.append(screen('screenHome', SNAP.today)),
       steps: [{ at: '.sch-today', wait: 1800 }, { at: '.sch-today .btn, .sch-today button', tap: true, wait: 1500 }] },
-    { title: 'Progress over time', text: 'Your latest score, the change since your last sessions, and your score on every day.',
-      build: r => r.append(screen('screenHome', wrap('home-data', wrap('home-progress g-two', SNAP.latest, SNAP.scoreBox)))),
-      steps: [{ at: '.bigscore', wait: 1300 }, { at: '.pill', wait: 1300 }, { at: '.chartbox svg', wait: 1600 }] },
-    { title: 'See a chart as a table', text: 'Every chart can open as a plain table with the exact numbers.',
-      build: r => r.append(screen('screenHome', wrap('home-data', wrap('chart-grid g-one', SNAP.wpmBox)))),
-      reset: r => { const d = pick(r, 'details'); if (d) d.open = false; },
-      steps: [{ at: 'details summary', tap: true, run: r => { pick(r, 'details').open = true; }, wait: 2200 }, { at: 'details summary', tap: true, run: r => { pick(r, 'details').open = false; }, wait: 900 }] },
-    { title: 'History', text: 'Every session is kept. Open its report again, or delete it.',
+    { title: 'Your reports', text: 'Weekly, monthly and overall: your trend, scores by part, what went well, what to practise next and a plan you can add to Schedule.',
+      build: r => r.append(screen('screenHome', wrap('home-data', wrap('home-progress', SNAP.latest, weeklySample())))),
+      steps: [{ at: '.bigscore', wait: 1100 }, { at: '.wk-score', wait: 1300 }, { at: '.rc-keys li', wait: 1300 }, { at: '.wk-add', tap: true, wait: 1500 }] },
+    { title: 'History', text: T('guide.historyDescription'),
       build: r => { const h = SNAP.hist.cloneNode(true); $$('#historyBody tr', h).slice(4).forEach(x => x.remove()); r.append(screen('screenHome', wrap('home-data', h))); },
       reset: r => { const tr = pick(r, '#historyBody tr'); if (tr) tr.classList.remove('g-gone'); },
-      steps: [{ at: '#historyBody tr [data-open]', tap: true, wait: 1100 }, { at: '#historyBody tr [data-del]', tap: true, run: r => pick(r, '#historyBody tr').classList.add('g-gone'), wait: 1800 }] },
+      steps: [{ at: '#historyBody tr', tap: true, wait: 1100 }, { at: '#historyBody tr [data-del]', tap: true, run: r => pick(r, '#historyBody tr').classList.add('g-gone'), wait: 1800 }] },
     { title: 'Report a problem', text: 'The flag in the corner sends a message straight to the team.',
       build: r => { const h = SNAP.hist.cloneNode(true); $$('#historyBody tr', h).slice(2).forEach(x => x.remove()); const box = wrap('g-pop', SNAP.fbBox); r.append(screen('screenHome', wrap('home-data', h)), box); },
       reset: r => { pick(r, '.g-pop').classList.remove('on'); pick(r, 'textarea').value = ''; },
@@ -139,10 +153,10 @@ const FEATURES = [
       build: r => r.append(screen('screenScriptStudio', wrap('studio', SNAP.composer))),
       steps: [{ at: '#composerTopicBtn', tap: true, run: r => nextOption(r, 'composerTopic'), wait: 1300 },
         { at: '#composerDurationBtn', tap: true, run: r => nextOption(r, 'composerDuration'), wait: 1300 }] },
-    { title: 'Use your own material', text: 'Attach a PDF, Markdown or text file. The script is built from it, with sources.',
+    { title: 'Use your own material', text: 'Attach a Markdown or text file. The script is built from it, with sources.',
       build: r => r.append(screen('screenScriptStudio', wrap('studio', SNAP.composer))),
       reset: r => { pick(r, '#composerFile').innerHTML = ''; },
-      steps: [{ at: '#attachBtn', tap: true, run: r => growChip(pick(r, '#composerFile'), 'meetup_notes.pdf'), wait: 2200 }] },
+      steps: [{ at: '#attachBtn', tap: true, run: r => growChip(pick(r, '#composerFile'), 'meetup_notes.md'), wait: 2200 }] },
     { title: 'Your script is ready', text: 'The script comes as a file card. Open it, practice with it, save it, copy it or download it.',
       build: r => { const feed = wrap('chat g-chat', SNAP.scriptBubble); feed.id = 'chatFeed'; r.append(screen('screenScriptStudio', wrap('studio', feed))); },
       steps: [{ at: '.fcard', tap: true, wait: 1300 }, { at: '.bubble button.btn-primary, .bubble [data-a="practice"]', wait: 1200 }, { at: '.bubble [data-a="save"], .bubble button:nth-of-type(2)', wait: 1200 }] },
@@ -308,7 +322,8 @@ function buildFeature(f, host) {
     track.append(el);
     const fit = pick(el, '.g-fit'), sh = fit.attachShadow({ mode: 'open' });
     sh.adoptedStyleSheets = [appSheet()];
-    const root = document.createElement('div'); root.className = 'g-root'; root.style.width = (sl.w || WIDTHS[sl.title] || W) + 'px'; sh.append(root);
+    // phones: the copy is laid out at a phone's width, so it shows the phone layout the user really sees
+    const root = document.createElement('div'); root.className = 'g-root'; root.style.width = (matchMedia('(max-width: 720px)').matches ? PHONE_W : sl.w || WIDTHS[sl.title] || W) + 'px'; sh.append(root);
     try { sl.build(root); } catch (e) { console.warn('guide slide', f.id, i, e); }
     $$('[tabindex], button, a, input, select, textarea', root).forEach(x => x.setAttribute('tabindex', '-1'));
     root.inert = true;
@@ -369,7 +384,7 @@ function buildFeature(f, host) {
 /* The finger plays the active slide's steps in a loop, only while its carousel is on screen */
 async function play(car) {
   const id = ++car.run, s = car.slides[car.i], finger = pick(s.el, '.g-finger'), stage = pick(s.el, '.g-stage');
-  const alive = () => car.run === id && car.visible && $('#screenGuide').classList.contains('active') && !$('#screenGuide').classList.contains('g-flying');   // still while the paper flies in
+  const alive = () => car.run === id && car.visible && $('#screenGuide').classList.contains('active');
   await sleep(500);
   while (car.run === id) {
     if (!alive()) { await sleep(400); continue; }
@@ -466,73 +481,29 @@ async function buildGuide() {
   const io = new IntersectionObserver(es => es.forEach(e => { const c = cars.find(x => x.sec === e.target); if (c) { const was = c.visible; c.visible = e.isIntersecting; if (!was && c.visible) play(c); } }), { threshold: 0.35 });
   cars.forEach(c => io.observe(c.sec));
 }
-/* ---------- Home clipboard: a little shake, then the folder flies at the viewer into the Guide ----------
-   While the whole folder grows, its cover opens all the way like a book, and the top sheet turns back from
-   its tilt to straight. The sheet is the real Guide page, twice the screen tall, so at the end its top half is
-   exactly the screen and nothing has to be swapped. While it flies nothing in the page moves: the app copies
-   in the slides are left out and the first slide (the only one in view at the end) is a still picture of its
-   first moment (img/guide_home_slide.jpg, from scripts/capture_guide_slide.mjs). Home stays still behind it. */
-/* HOW TO RETAKE THE PICTURE (after changing the Guide, mainly the Home section's first slide):
-     1. start the app locally (for example on http://localhost:8001/) and keep a test account ready;
-     2. run: node scripts/capture_guide_slide.mjs http://localhost:8001/ <test email> <test password>
-        It opens the Guide in a headless Edge, keeps every carousel on its first page, and saves the first
-        slide's stage (860x420, at 2x) to src/web/static/img/guide_home_slide.jpg.
-     3. reload the app; the folder's top sheet and this zoom use the new picture (both read that file).
-   The picture must match the live first slide at its first moment, or the slide jumps when the zoom ends.
-   If the first slide is no longer Home's "Your next step", change the selector in the script and in
-   screens.css (#gHome .g-slide:first-child .g-stage) together. */
-let flying = false;
-const SHAKE_MS = 420, FLY_MS = 1100, FLY_EASE = 'cubic-bezier(.55, 0, .45, 1)';
-const SHEET_TILT_DEG = 30;   // the top sheet's tilt in the open folder (.hg-folder 26deg + .hg-s1 4deg)
-function flyToGuide(btn) {
-  if (flying) return;
-  if (REDUCED) { go('guide'); return; }
-  flying = true;
-  btn.classList.add('hg-open', 'hg-shake');   // the folder stays open while it shakes and flies
-  setTimeout(() => {
-    const vw = document.documentElement.clientWidth, vh = innerHeight;   // the page width, without the scrollbar
-    const b = btn.getBoundingClientRect(), s1 = $('.hg-s1', btn), sr = s1.getBoundingClientRect();
-    const scx = sr.left + sr.width / 2, scy = sr.top + sr.height / 2;   // centre of the (tilted) top sheet
-    // the paper: the page's width, twice the screen's height; its centre is (vw / 2, vh)
-    const k0 = s1.offsetWidth / vw;                                     // starts as wide as the sheet
-    const from = 'translate(' + (scx - vw / 2) + 'px, ' + (scy - vh) + 'px) rotate(' + SHEET_TILT_DEG + 'deg) scale(' + k0 + ')';
-    btn.classList.add('hg-flown');                                      // the top sheet is now the paper; the cover opens
-    const paper = document.createElement('div');                       // the paper's ivory edge and shadow
-    paper.className = 'hg-paper-flight';
-    Object.assign(paper.style, { left: '0px', top: '0px', width: vw + 'px', height: vh * 2 + 'px', transformOrigin: '50% 50%' });
-    document.body.appendChild(paper);
-    go('guide', { noSlideIn: true, holdPrev: true });
-    const g = $('#screenGuide'), r = g.getBoundingClientRect();
-    const l = -r.left, t = -r.top, rt = l + vw, bt = t + vh * 2;       // the paper, in the page's own coordinates
-    g.classList.add('g-flying');
-    g.style.transformOrigin = (vw / 2 - r.left) + 'px ' + (vh - r.top) + 'px';
-    g.style.clipPath = 'polygon(' + l + 'px ' + t + 'px, ' + rt + 'px ' + t + 'px, ' + rt + 'px ' + bt + 'px, ' + l + 'px ' + bt + 'px)';
-    const opts = { duration: FLY_MS, easing: FLY_EASE, fill: 'forwards' };
-    paper.animate([{ transform: from }, { transform: 'none' }], opts);
-    const zoom = g.animate([{ transform: from }, { transform: 'none' }], opts);
-    // the whole folder grows the same way around the sheet's centre (it does not turn), and fades out
-    // once the paper covers the screen, so the huge 3D folder is not drawn for nothing
-    const origin = (scx - b.left) + 'px ' + (scy - b.top) + 'px';
-    const board = btn.animate([
-      { transformOrigin: origin, transform: 'none', opacity: 1, offset: 0 },
-      { opacity: 1, offset: .7 },
-      { transformOrigin: origin, transform: 'translate(' + (vw / 2 - scx) + 'px, ' + (vh - scy) + 'px) scale(' + (1 / k0) + ')', opacity: 0, offset: 1 }
-    ], opts);
-    let ended = false;
-    const finish = () => {
-      if (ended) return; ended = true;
-      zoom.cancel(); board.cancel(); paper.remove();
-      g.classList.remove('g-flying'); g.style.transformOrigin = g.style.clipPath = '';   // the slides come alive
-      endLeaving(); slideMenuIn();
-      btn.classList.remove('hg-open', 'hg-shake', 'hg-flown'); flying = false;
-    };
-    zoom.onfinish = finish;
-    setTimeout(finish, FLY_MS + 400);   // also when the tab is hidden and the animation never runs
-  }, SHAKE_MS);
-}
+/* ---------- Home clipboard: a click opens the Guide with the usual page slide ---------- */
 const heroGuide = $('.hero-guide');
 
-if (heroGuide) heroGuide.addEventListener('click', e => { e.stopPropagation(); flyToGuide(heroGuide); });
+if (heroGuide) heroGuide.addEventListener('click', e => { e.stopPropagation(); openGuideFromHome(); });
+
+/* Opened from Home, the Guide gets its own history entry, so the phone's Back button returns to Home.
+   Leaving the Guide another way drops that entry again, so Back is not needed twice later. */
+let guideEntry = false;
+function openGuideFromHome() {
+  if (!guideEntry) { history.pushState({ guideFromHome: true }, ''); guideEntry = true; }
+  go('guide');
+}
+window.addEventListener('popstate', () => {
+  if (!guideEntry) return;
+  guideEntry = false;
+  if (S.screen === 'guide') go('home');
+});
+{
+  const g = $('#screenGuide');
+  if (g) new MutationObserver(() => {
+    if (guideEntry && !g.classList.contains('active')) { guideEntry = false; history.back(); }
+  }).observe(g, { attributes: true, attributeFilter: ['class'] });
+}
 
 /* "Click here" bubble, on a loop while Home is open: wait a random x (5-20 s), show it for a random
    y (2-5 s), hide it, and draw a new x. Leaving Home stops the loop and hides it. */
@@ -635,7 +606,7 @@ function releaseMenu() {
   }).observe(g, { attributes: true, attributeFilter: ['class'] });
 }
 RENDER.guide = function () {
-  if (!flying) slideMenuIn();   // after a paper flight it comes in when the flight ends
+  slideMenuIn();
   showGuideContext();
   if (!guideBuilt) buildGuide();
 };
@@ -717,7 +688,7 @@ function addFlag(box, where, fixed) {
   box.classList.add('has-fb-corner');
   box.append(b);
 }
-$$('#schTodayPanel, #latestPanel, #screenHome .chartbox').forEach(box => {
+$$('#schTodayPanel, #latestPanel, #reportCard, #screenHome .chartbox').forEach(box => {
   addFlag(box);
   new MutationObserver(() => addFlag(box)).observe(box, { childList: true });
 });

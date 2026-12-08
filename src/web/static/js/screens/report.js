@@ -3,10 +3,11 @@ import { api, readJson } from '../api.js';
 import { chart, hideTip, showTip } from '../charts.js';
 import { ADR, adviceList, fx, hasBase, paceWindows, progressDelta, sh } from '../data.js';
 import { T } from '../i18n.js';
-import { go, moveSegPills } from '../nav.js';
+import { endLeaving, go, moveSegPills } from '../nav.js';
 import { deltaPill } from '../screens/home.js';
 import { CONFIG, RENDER, S } from '../state.js';
 import { openWordCoach, openSentenceCoach, closeWordCoach } from './word_coach.js';
+import { practiceAgain } from './practice.js';
 import { $, $$, IC, esc, fmtTime, plain } from '../utils.js';
 
 /* ---------- Report ---------- */
@@ -155,7 +156,26 @@ function insufficientCoachNote(s) {
   const key = s.sc.reason === 'low_voiced_ratio' ? 'overview.insLow' : 'overview.insEmpty';
   return { source: 'rule', summary: T(key + 'Summary'), focus: [T(key + 'Focus1'), T(key + 'Focus2')], next_step: T(key + 'Next') };
 }
+function fetchCoachNote(s) {
+  if (!coachPending.has(s.id)) {
+    const pending = (async () => {
+      const { ok, j } = await readJson(await api('/api/sessions/' + encodeURIComponent(s.id) + '/coach-note', { method: 'POST' }));
+      if (!ok || !j || typeof j.summary !== 'string' || !Array.isArray(j.focus) || typeof j.next_step !== 'string') throw new Error('Invalid feedback');
+      coachCache.set(s.id, j);
+      return j;
+    })().finally(() => coachPending.delete(s.id));
+    coachPending.set(s.id, pending);
+  }
+  return coachPending.get(s.id);
+}
+/* Opening an old report: the Assistant's note loads with the report, so the page shows whole (waits at most maxMs) */
+export function prefetchCoachNote(s, maxMs = CONFIG.COACH.reportWaitS * 1000) {
+  const mode = coachNoteMode(s);
+  if (mode === 'none' || mode === 'client-rule' || coachCache.has(s.id)) return Promise.resolve();
+  return Promise.race([fetchCoachNote(s).catch(() => {}), new Promise(r => setTimeout(r, maxMs))]);
+}
 export async function loadCoachNote(s) {
+  const user = S.user;
   const mode = coachNoteMode(s); if (mode === 'none') return;
   const el = $('#repCoachNote'); if (!el) return;
   if (mode === 'client-rule') { renderCoachNote(el, insufficientCoachNote(s), s); return; }
@@ -163,19 +183,10 @@ export async function loadCoachNote(s) {
   el.replaceChildren(); el.setAttribute('aria-busy', 'true');
   for (let i = 0; i < 3; i++) { const bar = document.createElement('span'); bar.className = 'skel cn-skel'; el.append(bar); }
   try {
-    if (!coachPending.has(s.id)) {
-      const pending = (async () => {
-        const { ok, j } = await readJson(await api('/api/sessions/' + encodeURIComponent(s.id) + '/coach-note', { method: 'POST' }));
-        if (!ok || !j || typeof j.summary !== 'string' || !Array.isArray(j.focus) || typeof j.next_step !== 'string') throw new Error('Invalid feedback');
-        coachCache.set(s.id, j);
-        return j;
-      })().finally(() => coachPending.delete(s.id));
-      coachPending.set(s.id, pending);
-    }
-    const j = await coachPending.get(s.id);
-    if (S.currentSession === s && $('#repCoachNote') === el) renderCoachNote(el, j, s);
+    const j = await fetchCoachNote(s);
+    if (S.user === user && S.currentSession === s && $('#repCoachNote') === el) renderCoachNote(el, j, s);
   } catch (_) {
-    if (S.currentSession === s && $('#repCoachNote') === el) { if (s.sc.status === 'insufficient_audio') renderCoachNote(el, insufficientCoachNote(s), s); else { el.textContent = coachNote(s); el.removeAttribute('aria-busy'); } }
+    if (S.user === user && S.currentSession === s && $('#repCoachNote') === el) { if (s.sc.status === 'insufficient_audio') renderCoachNote(el, insufficientCoachNote(s), s); else { el.textContent = coachNote(s); el.removeAttribute('aria-busy'); } }
   }
 }
 const OV_IC = {
@@ -208,7 +219,7 @@ export function overviewHtml(s) {
     '<p class="ov-eyebrow">' + esc(T('overview.title')) + '</p>' +
     '<h2 class="ov-verdict' + (band ? ' ' + band : '') + '">' + esc(verdict) + '</h2>' +
     '<div class="ov-coach"><span class="ov-coach-av" aria-hidden="true">' + IC.ai + '</span><div class="ov-coach-in">' +
-      '<p class="ov-coach-who">' + esc(T('overview.coachWho')) + ' <span class="ov-coach-tag">' + esc(T('overview.coachTag')) + '</span></p>' +
+      '<p class="ov-coach-who">' + esc(T('overview.coachWho')) + '</p>' +
       '<div class="ov-coach-text" id="repCoachNote">' + esc(coachNote(s)) + '</div></div></div>' +
     '<ul class="ov-cards">' + cards.map(c => '<li class="ov-card ' + c[0] + (c[3] ? ' ' + c[3] : '') + '"><span class="ov-ic" aria-hidden="true">' + OV_IC[c[0]] + '</span><div><p class="ov-k">' + esc(c[1]) + '</p><p class="ov-v">' + c[2] + '</p></div></li>').join('') + '</ul>';
 }
@@ -233,18 +244,29 @@ export function keyNumbersHtml(sc) {
   }).join('') + '</ul>';
 }
 let activePartKey = 'A';
+export function mountReport(host) {
+  const state = $('#repState'), main = $('#repMain');
+  if (state.parentElement !== host || main.parentElement !== host) host.append(state, main);
+}
 RENDER.report = function () {
   const s = S.currentSession;
   if (!s) { go('home'); return; }
+  if ($('#repMain').parentElement === $('#practiceReportHost')) { endLeaving(); delete $('#practiceReportHost').dataset.sid; }
+  mountReport($('#screenReport'));
+  $('#repMeta').textContent = s.title || '';
+  $('#repHeadActions').hidden = false;
+  renderReportBody(s);
+};
+export function renderReportBody(s, { inPractice = false } = {}) {
+  $('#reportTailAudioError').classList.remove('show');
   const sc = s.sc, an = s.an;
-  $('#repMeta').textContent = T('report.meta', { title: s.title, accent: s.accent ? T('report.accentPart', { accent: s.accent }) : '' });
   $('#player').hidden = !!s.remote && !s.audioUrl;   // compact session or audio file not available
   const bad = sc.status !== 'ok';
   $('#repState').hidden = !bad; $('#repMain').hidden = bad;
-  $('#repHeadActions').hidden = false;
   hideTip();
   if (bad) {
     $('#repState').innerHTML = '<div class="panel state"><span class="pill bad">' + IC.alert + esc(T('common.na')) + '</span><h2>' + esc(T('report.stInsT')) + '</h2><p>' + esc(sc.reason === 'empty_transcript' ? T('eval.insEmpty') : T('report.stInsD', { p: Math.floor(Math.round((sc.voicedRatio || 0) * 100 * 1e6) / 1e6) })) + ' ' + esc(T('report.stInsNotScored')) + (s.remote ? ' ' + esc(T('report.stInsKept', { n: CONFIG.RETENTION.insufficientDays })) : '') + '</p><div class="ov-coach"><span class="ov-coach-av" aria-hidden="true">' + IC.ai + '</span><div class="ov-coach-in"><p class="ov-coach-who">' + esc(T('overview.coachWho')) + '</p><div class="ov-coach-text" id="repCoachNote"></div></div></div><button class="btn btn-primary" type="button" data-go="practice">' + esc(T('report.stInsCta')) + '</button></div>';
+    if (inPractice) { const button = $('#repState [data-go=practice]'); button.removeAttribute('data-go'); button.onclick = () => practiceAgain().catch(console.error); }
     loadCoachNote(s);
     return;
   }
@@ -298,9 +320,10 @@ export function fitReportAside() {
     }
   });
 }
-window.addEventListener('resize', () => { if (S.screen === 'report') fitReportAside(); });
+export function reportVisible() { return (S.screen === 'report' && $('#repMain').parentElement === $('#screenReport')) || (S.screen === 'practice' && !!S.practiceReport && $('#repMain').parentElement === $('#practiceReportHost')); }
+window.addEventListener('resize', () => { if (reportVisible()) fitReportAside(); });
 if (window.ResizeObserver) {
-  const ro = new ResizeObserver(() => { if (S.screen === 'report') fitReportAside(); });
+  const ro = new ResizeObserver(() => { if (reportVisible()) fitReportAside(); });
   ['#repScoreOverview', '#mpartBody'].forEach(sel => { const el = $(sel); if (el) ro.observe(el); });
 }
 
@@ -434,7 +457,22 @@ export function closePartDetail(focus = true) {
     if (btn && btn.focus) btn.focus({ preventScroll: true });
   }
 }
+export function tailDeletedIndexes(items) {
+  const refs = (items || []).filter(item => item.ref_index != null);
+  const last = refs.reduce((n, item) => item.start_s != null ? Math.max(n, item.ref_index) : n, -Infinity);
+  return new Set(refs.filter(item => item.status === 'del' && item.ref_index > last).map(item => item.ref_index));
+}
+export function isTailWord(session, i) {
+  const items = session?.raw?.alignment || (session?.an?.words || []).map(w => ({ ref_index: w.i, status: w.status === 'missing' ? 'del' : w.status, start_s: w.start }));
+  return tailDeletedIndexes(items).has(i);
+}
+function showTailAudioError() {
+  const error = $('#reportTailAudioError');
+  error.textContent = T('report.noTailAudio'); error.classList.add('show');
+}
 export function seekWord(i) {
+  if (isTailWord(S.currentSession, i)) { showTailAudioError(); return; }
+  $('#reportTailAudioError').classList.remove('show');
   const words = S.currentSession.an.words, w = words[i];
   let t = w.start;
   if (t == null) { const prev = words.slice(0, w.i).reverse().find(x => x.end != null); t = prev ? prev.end : 0; }
@@ -563,10 +601,10 @@ export function startPlayback() {
   }, 100);
   updatePlayer();
 }
-export function seekTo(t, play) { followPaused = false; stopPlayback(); S.play.t = Math.max(0, t); if (hasAudio()) PA.currentTime = S.play.t; if (play) startPlayback(); else updatePlayer(); }
+export function seekTo(t, play) { $('#reportTailAudioError')?.classList?.remove('show'); followPaused = false; stopPlayback(); S.play.t = Math.max(0, t); if (hasAudio()) PA.currentTime = S.play.t; if (play) startPlayback(); else updatePlayer(); }
 export function onTxClick(e) {
   const sb = e.target.closest('.wc-sent-btn'), tb = e.target.closest('.tx-time'), wb = e.target.closest('.w[data-i]');
   if (sb) { openSentenceCoach(+sb.dataset.si, sb); return; }
   if (tb) { seekTo(parseFloat(tb.getAttribute('data-t0')), true); return; }
-  if (wb && S.currentSession) { const i = +wb.getAttribute('data-i'); closeWordCoach(false); seekWord(i); openWordCoach(i, wb); }
+  if (wb && S.currentSession) { const i = +wb.getAttribute('data-i'); closeWordCoach(false); seekWord(i); if (!isTailWord(S.currentSession, i)) openWordCoach(i, wb); }
 }

@@ -167,8 +167,7 @@ class IdempotencyMiddleware:
             else:
                 await run_in_threadpool(repos.idempotency.release, user_id, key)
         except StorageError:
-            # The change itself is done; a retry with this key then waits ("pending") until the
-            # key expires, which is safer than running the change twice.
+            # A retry may take over after the pending lease, even if the change already ran.
             logger.exception("Could not store the idempotency answer")
 
 

@@ -328,6 +328,28 @@ def _new_session(*, overall: float = 80.0) -> NewSession:
     )
 
 
+def test_create_session_persists_script_kind():
+    client = MagicMock()
+    query = client.table.return_value
+    query.insert.return_value = query
+    user_id = uuid4()
+    data = _new_session().model_copy(update={"script_kind": "ai"})
+    query.execute.return_value.data = [
+        {
+            **data.model_dump(mode="json"),
+            "user_id": str(user_id),
+            "is_compact": False,
+            "mistakes": None,
+            "created_at": "2026-12-06T00:00:00Z",
+        }
+    ]
+
+    session = SupabaseSessionRepo(client).create_session(user_id, data)
+
+    assert query.insert.call_args.args[0]["script_kind"] == "ai"
+    assert session.script_kind == "ai"
+
+
 @pytest.fixture
 def env():
     first, second = _test_user_id("DEV_USER_ID"), _test_user_id("DEV2_USER_ID")

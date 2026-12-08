@@ -1,7 +1,7 @@
 import { T, TOPICS } from '../i18n.js';
 import { openConfirmDialog } from '../modals/confirm.js';
 import { go } from '../nav.js';
-import { flatModel, paintFlatMarks, practiceAfterCheck, practiceLocked } from '../screens/practice.js';
+import { discardPracticeReport, flatModel, paintFlatMarks, practiceLocked, practiceNow } from '../screens/practice.js';
 import { patchSavedScript } from '../screens/saved_scripts.js';
 import { canJumpToChatMessage, jumpToChatMessage, refreshChatScript, saveChatScript } from '../screens/script_studio.js';
 import { formatCitationPill, formatCitationSourceLabel } from '../screens/script_studio_state.js';
@@ -494,6 +494,7 @@ function paintEditButton(on) {
   if (surface) surface.classList.toggle('is-editing', on);
   if (!edit) return;
   edit.classList.toggle('is-cancel', on);
+  edit.dataset.mode = on ? 'cancel' : 'edit';
   const label = T(on ? 'common.cancel' : 'saved.edit');
   edit.setAttribute('aria-label', label);
   edit.title = label;
@@ -588,29 +589,38 @@ export function onMenuClick(e) {
 }
 export function toggleMenu() {
   const menu = $('#mrMenu'), open = !menu.classList.contains('open');
-  menu.classList.toggle('open', open);
+  if (!open) { closeMenu(); return; }
+  menu.classList.add('open');
   $('#mrMoreButton').setAttribute('aria-expanded', String(open));
   // phones: focus without scrolling, or the box jumps to show the menu while it is still sliding in
   if (open) { const first = $$('[data-ra]:not([hidden])', menu)[0]; if (first) first.focus(matchMedia('(max-width: 720px)').matches ? { preventScroll: true } : undefined); }
 }
 export function closeMenu() {
   const menu = $('#mrMenu');
-  if (menu) menu.classList.remove('open');
   const btn = $('#mrMoreButton');
+  if (menu && menu.contains(document.activeElement) && btn) btn.focus({ preventScroll: true });
+  if (menu) menu.classList.remove('open');
   if (btn) btn.setAttribute('aria-expanded', 'false');
 }
+/* A tap anywhere outside the menu and its button closes it */
+document.addEventListener('pointerdown', e => {
+  if ($('#mrMenu')?.classList.contains('open') && !e.target.closest('#mrMenu, #mrMoreButton')) closeMenu();
+}, true);
 
 /* The script actions, shared by the draft pane footer/menu and the chat bubble buttons. */
 export function runScriptAction(sc, action) {
   if (action === 'practice') {
     if (practiceLocked()) return;   // an evaluation runs in the background: leave the Practice text alone
+    discardPracticeReport();
     const lbl = sc.cardName || sc.title || TOPICS[sc.topic] || sc.topic;
-    S.texts.mine = { id: sc.savedId || null, title: lbl, short: lbl, text: sc.text, topic: sc.topic, duration_min: sc.duration_min || null };
+    const generated = ['generated', 'template', 'llm', 'generated_template', 'generated_llm'].includes(sc.source);
+    S.texts.mine = { id: sc.savedId || null, title: lbl, short: lbl, text: sc.text, topic: sc.topic, duration_min: sc.duration_min || null, scriptKind: sc.savedId ? 'saved' : generated ? 'ai' : 'free' };
+    // ADR-026: no check before Practice, the script goes straight to Record
     S.pickerTab = 'mine'; S.choosing = true;
     closeCitePopover(false);
     if (isMobileSheet() && isOpen()) closeReader(false);
     go('practice');
-    practiceAfterCheck();
+    practiceNow();
   } else if (action === 'save') {
     saveChatScript(sc);
   } else if (action === 'copy') {

@@ -27,10 +27,11 @@ export function loadSavedScripts() {
   if (!S.user) return Promise.resolve();
   const user = S.user;
   return api('/api/scripts').then(r => (r.ok ? r.json() : null)).then(d => {
-    if (!d || S.user !== user) return;
+    if (!d || S.user !== user) return false;
     applySavedScripts(d);
     localCache.savePart(user.id, 'scripts', d);
-  }).catch(() => {});
+    return true;
+  }).catch(() => false);
 }
 /* GET /api/scripts body (or the cached copy of it) -> S.savedScripts, then the lists are drawn again. */
 export function applySavedScripts(d) {
@@ -85,6 +86,7 @@ export function renderSavedLists() {
   fillList($('#mineList'), $('#mineCount'), 'saved.countLong', $('#mineEmpty'), mine && mine.id);
   // Show my scripts: after the menu has grown, the cards slide in to the right one after another
   fillList($('#studioSavedList'), $('#studioSavedCount'), 'saved.count', $('#studioSavedEmpty'), null, { x: -24, y: 0, duration: 340, delay: 200 });
+  $('#mineSideCount').textContent = $('#studioSavedCount').textContent;   // the Mine List drawer (phones) heads its list like the Saved Menu
 }
 
 /* One click handler for both lists. `where`: 'practice' edits and shows on the right; 'studio' opens the reader. */

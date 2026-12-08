@@ -5,10 +5,14 @@ from uuid import UUID
 from src.app.db.models import (
     BaselineRow,
     IdempotencyRecord,
+    MonthlyCandidate,
     NewBaseline,
+    NewPeriodReport,
     NewScheduleEvent,
     NewScript,
     NewSession,
+    NewWeeklyReport,
+    PeriodReportRow,
     ProfilePatch,
     ProfileRow,
     ProfileUpsert,
@@ -22,7 +26,10 @@ from src.app.db.models import (
     ScriptRow,
     ScriptSummary,
     SessionRow,
+    SessionStatsRow,
     SessionSummary,
+    WeeklyCandidate,
+    WeeklyReportRow,
 )
 
 
@@ -77,11 +84,19 @@ class SessionRepo(Protocol):
 
     def get_session(self, user_id: UUID, session_id: UUID) -> SessionRow | None: ...
 
+    def set_coach_note_if_empty(self, user_id: UUID, session_id: UUID, note: dict) -> bool: ...
+
     def list_sessions(
         self, user_id: UUID, limit: int, cursor: str | None
     ) -> list[SessionSummary]: ...
 
     def list_score_history(self, user_id: UUID, limit: int) -> list[ScorePoint]: ...
+
+    # Scored sessions (status "ok") created before `before`, newest first, at most limit
+    # (Weekly Report). Compacted sessions are included: they keep components and mistakes.
+    def list_scored_before(
+        self, user_id: UUID, before: datetime, limit: int
+    ) -> list[SessionStatsRow]: ...
 
     def list_full_beyond(self, user_id: UUID, keep: int) -> list[SessionRow]: ...
 
@@ -122,12 +137,16 @@ class RateLimitRepo(Protocol):
     # nothing is known about the window. Read only: it never counts a hit.
     def retry_after_s(self, bucket: str, key: str, window_s: int) -> int: ...
 
+    # Hits counted in the current window of (bucket, key); 0 when there is none or it has ended.
+    # Read only: it never counts a hit.
+    def hits_in_window(self, bucket: str, key: str, window_s: int) -> int: ...
+
 
 # public.idempotency_keys on the core project (0015). A write sent again with the same key gets
 # the first answer back instead of running twice.
 class IdempotencyRepo(Protocol):
-    # Store (user_id, key) as "pending" and return None when the key is new. When the key is
-    # already stored, change nothing and return that row (pending or done).
+    # Return None for a new key or a stale pending key taken over with the same hash.
+    # Otherwise return the existing pending or done row.
     def claim(self, user_id: UUID, key: str, request_hash: str) -> IdempotencyRecord | None: ...
 
     # Keep the answer of a finished request: status becomes "done".
@@ -207,6 +226,71 @@ class ScheduleRepo(Protocol):
 
     # Every event of the user (check-ins and reminders go with them), for deleting an account.
     def delete_user_schedule(self, user_id: UUID) -> int: ...
+
+
+# public.weekly_reports on the core project (ADR-023, 0016). The rules (which sessions, the numbers,
+# the text) live in src/app/weekly/; the repo only stores and reads. Rows with basis "none" are
+# kept for the job only: the reads below never return them.
+class WeeklyReportRepo(Protocol):
+    # Users whose last full local week has no row yet, oldest account first (the cron job).
+    def list_candidates(self, default_timezone: str, limit: int) -> list[WeeklyCandidate]: ...
+
+    # Insert one row; None when (user_id, week_start) is already stored (nothing changes).
+    def insert_report(self, user_id: UUID, data: NewWeeklyReport) -> WeeklyReportRow | None: ...
+
+    def get_latest(self, user_id: UUID) -> WeeklyReportRow | None: ...
+
+    def get_report(self, user_id: UUID, week_start: date) -> WeeklyReportRow | None: ...
+
+    # Newest first, week_start < before (all weeks when before is None), at most limit.
+    def list_reports(
+        self, user_id: UUID, before: date | None, limit: int
+    ) -> list[WeeklyReportRow]: ...
+
+    def set_emailed(self, user_id: UUID, week_start: date, emailed_at: datetime) -> None: ...
+
+    # Every row with week_start < keep_from (also basis "none"). Returns how many were deleted.
+    def delete_before(self, user_id: UUID, keep_from: date) -> int: ...
+
+    # Every row of the user, for deleting an account.
+    def delete_user_reports(self, user_id: UUID) -> int: ...
+
+
+# public.period_reports on the core project (ADR-025, 0018): Monthly Reports (one row per month)
+# and the Overview Report (one row per user, replaced). The rules live in src/app/weekly/; the repo
+# only stores and reads. Rows with basis "none" are kept for the job only: reads skip them.
+class PeriodReportRepo(Protocol):
+    # Users whose last full local month has no Monthly Report row yet, oldest account first.
+    def list_monthly_candidates(
+        self, default_timezone: str, limit: int
+    ) -> list[MonthlyCandidate]: ...
+
+    # Insert one Monthly Report; None when (user_id, month) is already stored (nothing changes).
+    def insert_monthly(self, user_id: UUID, data: NewPeriodReport) -> PeriodReportRow | None: ...
+
+    # Store the user's Overview Report in place of the one before it.
+    def replace_overview(self, user_id: UUID, data: NewPeriodReport) -> PeriodReportRow: ...
+
+    def get_overview(self, user_id: UUID) -> PeriodReportRow | None: ...
+
+    def get_latest_monthly(self, user_id: UUID) -> PeriodReportRow | None: ...
+
+    def get_monthly(self, user_id: UUID, month_start: date) -> PeriodReportRow | None: ...
+
+    # Newest first, period_start < before (all months when before is None), at most limit.
+    def list_monthly(
+        self, user_id: UUID, before: date | None, limit: int
+    ) -> list[PeriodReportRow]: ...
+
+    def set_monthly_emailed(
+        self, user_id: UUID, month_start: date, emailed_at: datetime
+    ) -> None: ...
+
+    # Monthly rows with period_start < keep_from (also basis "none"). Returns how many.
+    def delete_monthly_before(self, user_id: UUID, keep_from: date) -> int: ...
+
+    # Every row of the user, for deleting an account.
+    def delete_user_reports(self, user_id: UUID) -> int: ...
 
 
 class AudioStore(Protocol):

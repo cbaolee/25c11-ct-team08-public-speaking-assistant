@@ -10,9 +10,9 @@ Related modules:
 
 ## 1. Scope and Core Principle (Attribution vs. External Fact-Checking)
 
-Citation badges in the Public Speaking Assistant indicate **source attribution** ("this paragraph is grounded in Page X of your uploaded document or Chat note #Y"), not external world-knowledge fact-checking.
+Citation badges in Voxora indicate **source attribution** ("this paragraph is grounded in Page X of your uploaded document or Chat note #Y"), not external world-knowledge fact-checking.
 
-- **Uploaded documents (`.pdf`, `.md`, `.txt`)** bypass the chat classifier and are always treated as citable reference material after Stage 3 sanitization and Stage 4 safety moderation.
+- **Uploaded documents (`.md`, `.txt`; PDF removed 08/12/2026)** bypass the chat classifier and are always treated as citable reference material after Stage 3 sanitization and Stage 4 safety moderation.
 - **User chat messages, initial prompts, and revision feedback** pass through the **Hybrid Source Classifier** before chunking so casual remarks and editing directives are never cited.
 - Non-citable chat messages remain in `chat_context` / `user_feedback` so the LLM still follows the speaker's tone, length, and structural instructions.
 
@@ -48,7 +48,7 @@ Every user message (or individual sentence/line in a mixed multi-sentence messag
 ## 3. Sub-Chunking and Sentence-Level Cross-Encoder NLI Verification
 
 1. **Bounded Sub-Chunking (`parser.py`)**:
-   - Long sections exceeding `chunk_max_words` (`180` words) are split on sentence boundaries with `chunk_overlap_words` (`30` words) while preserving `heading` and `page`. This prevents `all-MiniLM-L6-v2` (256-token cap) from truncating the second half of dense PDF pages and keeps combined premises within the 512-token NLI window.
+   - Long sections exceeding `chunk_max_words` (`180` words) are split on sentence boundaries with `chunk_overlap_words` (`30` words) while preserving `heading` and `page`. This prevents `all-MiniLM-L6-v2` (256-token cap) from truncating the second half of long document sections and keeps combined premises within the 512-token NLI window.
 2. **Sentence-Level Semantic Inference (`NLIVerifier` in `retrieval.py`)**:
    - Default model: `MoritzLaurer/DeBERTa-v3-xsmall-mnli-fever-anli-ling-binary` (trained on MNLI + FEVER + ANLI + LingNLI; `NLIVerifier` dynamically inspects `id2label` so both 2-class and 3-class NLI models work via `app_constants.toml`).
    - **Round 1 (Single-Chunk Sentence Entailment)**: Each substantive sentence in a script paragraph is scored against top retrieved chunks. A chunk supports the paragraph when $\max P(\text{entailment}) \ge 0.65$ and $\max P(\text{contradiction}) < 0.35$. Natural spoken paraphrases pass without requiring rigid word-for-word overlap, while negations and altered numbers are rejected.

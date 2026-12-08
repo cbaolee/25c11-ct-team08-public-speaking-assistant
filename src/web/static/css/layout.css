@@ -39,14 +39,15 @@ header.top.hero .brand .lk-dark { display: block; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .avatar.xl { width: 88px; height: 88px; font-size: 34px; }
 .menu { position: absolute; right: 0; top: calc(100% + 8px); min-width: 168px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-pop); padding: 6px; z-index: 60; }
-.menu button { display: flex; align-items: center; gap: 10px; white-space: nowrap; width: 100%; text-align: left; background: none; border: 0; border-radius: 8px; padding: 10px 12px; font: 500 15px var(--sans); color: var(--ink); cursor: pointer; }
-.menu button:hover, .menu button:focus-visible { background: var(--accent-soft); }
+.menu button, .menu a { text-decoration: none; box-sizing: border-box; display: flex; align-items: center; gap: 10px; white-space: nowrap; width: 100%; text-align: left; background: none; border: 0; border-radius: 8px; padding: 10px 12px; font: 500 15px var(--sans); color: var(--ink); cursor: pointer; }
+.menu button:hover, .menu button:focus-visible, .menu a:hover, .menu a:focus-visible { background: var(--accent-soft); }
 /* Same line icons as the main nav (Home / Script / Practice) */
-.menu button svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.menu button svg, .menu a svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
 /* Five nav buttons: narrower buttons first, then icons only, so the top bar stays on one line */
 .nav button { padding: 0 16px; }
 .userbtn .uname { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.userbtn .uname-short { display: none; }
 @media (max-width: 1100px) and (min-width: 721px) { .nav button { padding: 0 10px; } }
 @media (max-width: 1040px) and (min-width: 721px) {
   .nav button { padding: 0 14px; }
@@ -94,7 +95,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 28px 24px 72px; }
 .screen { display: none; }
 .screen.active { display: block; }
 .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
-.head h1 { font-size: clamp(24px, 2.4vw, 30px); }
+.head h1, #practiceReport .head h2 { font-size: clamp(24px, 2.4vw, 30px); }
 .head .sub { font-size: 15px; }
 /* After login: every screen sits on a plain backdrop in the tone colour (--app-bg). On Home the light
    behind the greeting and the mic is the hero glow (screens.css). */
@@ -109,8 +110,8 @@ body.app-view::before { content: ""; position: fixed; inset: 0; z-index: -1; poi
 body.app-view::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .5;
   background: radial-gradient(60% 70% at 22% 45%, rgba(59, 108, 246, .12), rgba(59, 108, 246, 0) 70%); }
 /* Text that sits straight on the backdrop (screen titles) turns light; panels keep their own colours */
-body.app-view .screen > .head h1, body.app-view .screen > .head h2 { color: var(--app-ink); }
-body.app-view .screen > .head .sub { color: var(--app-sub); }
+body.app-view .screen > .head h1, body.app-view .screen > .head h2, body.app-view #practiceReport .head h2 { color: var(--app-ink); }
+body.app-view .screen > .head .sub, body.app-view #practiceReport .head .sub { color: var(--app-sub); }
 /* Ombre frame on every panel (not pop-ups): the border fades from white to transparent, so the dark backdrop shows through */
 /* Ivory + white: the solid header (after login, and on the landing once scrolled) is ivory, its controls stay white */
 header.top:not(.hero) { background: var(--sheet); }

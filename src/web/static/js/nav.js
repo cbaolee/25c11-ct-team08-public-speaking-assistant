@@ -1,6 +1,9 @@
 import { redrawCharts } from './charts.js';
 import { heroLightsOn } from './screens/home.js';
-import { practiceLocked } from './screens/practice.js';
+import { minimizeEval } from './screens/practice.js';
+import { MOBILE_NAV_QUERY } from './nav_drawer.js';
+import { CONFIG } from './state.js';
+import { T } from './i18n.js';
 import { confirmDiscardProfile, hasUnsavedProfileChanges, resetProfileDraft } from './screens/profile.js';
 import { leaveSettings } from './modals/settings_modal.js';
 import { syncHero, syncStage } from './screens/landing.js';
@@ -35,7 +38,7 @@ export function leaveScreen(el, dir) {
   a.onfinish = done; el._leaveDone = done;
 }
 /* Old screen kept still where it is (pinned like leaveScreen, no motion) until endLeaving() is called;
-   used when the new screen plays its own entrance on top of it (the Guide paper flight). */
+   used when the new screen plays its own entrance on top of it. */
 export function holdScreen(el) {
   el.style.top = (el.offsetTop - window.scrollY) + 'px'; el.style.left = el.offsetLeft + 'px'; el.style.width = el.offsetWidth + 'px';
   el.classList.add('leaving'); el.setAttribute('aria-hidden', 'true');
@@ -126,7 +129,11 @@ export function renderAccount() {
   $('#guestBtns').hidden = on;
   $('#userBtn').hidden = !on;
   closeUserMenu();
-  if (on) { $('#uName').textContent = S.user.name; paintAvatar($('#avTop')); }
+  if (on) {
+    $('#uName').textContent = S.user.name;
+    $('#uNameShort').textContent = S.user.name.trim().split(/\s+/).pop();   // phones: the last word only (Thai Mac Tuong Vi -> Vi)
+    paintAvatar($('#avTop'));
+  }
   syncHeader();
 }
 /* Each screen remembers where the user had scrolled to, and going back to it returns there instead
@@ -155,22 +162,26 @@ export function go(name, opts) {
       return;
     }
     resetProfileDraft();
+    const ba = $('#profileBaselineAudio'); if (ba && !ba.paused) ba.pause();
   }
   if (S.screen === 'settings' && name !== 'settings') leaveSettings();
-  if (name === 'practice' && practiceLocked()) return;   // an evaluation runs in the background: Practice waits for it
+  if (name !== 'practice' && S.evaluation && !S.evaluation.background) minimizeEval();
   if (S.scrollKey && !$('#viewApp').hidden) S.scrollPos[S.scrollKey] = window.scrollY;   // where the user leaves this screen
   const fromPos = screenPos(S.screen, S.from);   // measured before S.from changes
-  if ((name === 'report' || name === 'profile' || name === 'settings') && S.screen !== name) S.from = S.screen;
+  if ((name === 'report' || name === 'profile' || name === 'settings' || name === 'guide') && S.screen !== name) S.from = S.screen;
   const dir = screenPos(name, S.from) < fromPos ? -1 : 1;   // 1: old slides left, new comes from the right
   stopPlayback();
   S.screen = name;
+  if (name !== 'report' && name !== 'practice') $('#reportTailAudioError')?.classList?.remove('show');
+  $('#evDock')?.classList.toggle('is-away', name !== 'practice');
+  if (name === 'practice') clearEvalNotice();
   endLeaving();   // a fast second click: finish the previous slide-out first
   const prev = $('.screen.active'), next = $('#' + screenId(name));
   const slide = prev && next && prev !== next && !$('#viewApp').hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (slide) { if (opts.holdPrev) holdScreen(prev); else leaveScreen(prev, dir); prev._top0 = null; }   // holdPrev: the old screen stays still until endLeaving()
   $$('.screen').forEach(s => s.classList.toggle('active', s.id === screenId(name)));
   if (name === 'home' && prev !== next) heroLightsOn();   // coming back to Home: lights come on, as when scrolling up
-  if (slide && !opts.noSlideIn) slideIn(next, dir, 120);   // noSlideIn: the caller plays its own entrance (Guide paper flight)
+  if (slide && !opts.noSlideIn) slideIn(next, dir, 120);   // noSlideIn: the caller plays its own entrance 
   const navName = name === 'report' ? (['scriptStudio', 'practice'].indexOf(S.from) >= 0 ? S.from : 'home') : name;
   $$('#nav [data-go]').forEach(b => { if (b.getAttribute('data-go') === navName) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   moveNavPill(true);
@@ -188,9 +199,44 @@ export function go(name, opts) {
   setTimeout(syncScrollThumb, slide ? 500 : 0);
   place();
   if (!opts.silent) focusHeading();
+  if (S.screen === 'practice' && S.practiceReport) $('#practiceReportH')?.focus({ preventScroll: true });
   setTimeout(() => {
     redrawCharts();
     // charts can change the page height: place it again once they are drawn
     if (S.scrollKey === scrollKey(name) && (anchor || target())) place();
   }, 0);
+}
+
+let evalNoticeTimer = 0, evalNoticeRemaining = 0, evalNoticeStarted = 0, evalNoticePaused = false;
+function positionEvalNotice() {
+  const notice = $('#navNotice'), toggle = $('#navToggle');
+  let rect = (matchMedia(MOBILE_NAV_QUERY).matches ? toggle : $('#nav [data-go="practice"]')).getBoundingClientRect();
+  if (!rect.width) rect = toggle.getBoundingClientRect();
+  notice.style.left = (rect.width ? rect.left : Math.max(12, $('#topbar').getBoundingClientRect().right - notice.offsetWidth)) + 'px';
+}
+export function clearEvalNotice() {
+  window.removeEventListener('resize', positionEvalNotice);
+  clearTimeout(evalNoticeTimer); evalNoticeTimer = 0;
+  $('#navNotice')?.classList.remove('show', 'is-error');
+  $('#navToggle')?.classList.remove('eval-badge');
+  $('#navToggle')?.removeAttribute('aria-describedby');
+  $('#nav [data-go="practice"]')?.classList.remove('eval-badge');
+}
+export function showEvalNotice(error, message = '') {
+  const notice = $('#navNotice'), button = notice.querySelector('button');
+  clearTimeout(evalNoticeTimer);
+  button.textContent = T(error ? 'eval.failNotice' : 'eval.doneNotice');
+  button.title = error ? message : '';
+  $$('.ev-badge-label').forEach(label => { label.textContent = T(error ? 'eval.failBadge' : 'eval.doneBadge'); });
+  notice.classList.toggle('is-error', !!error); notice.classList.add('show');
+  $('#navToggle').classList.add('eval-badge'); $('#navToggle').setAttribute('aria-describedby', 'navToggleEvalBadge'); $('#nav [data-go="practice"]').classList.add('eval-badge');
+  positionEvalNotice();
+  window.addEventListener('resize', positionEvalNotice);
+  evalNoticeRemaining = CONFIG.EVAL_DONE_NOTICE_MS;
+  let hovering = false, focused = false; evalNoticePaused = false;
+  const resume = () => { if (hovering || focused || evalNoticeTimer) return; evalNoticePaused = false; evalNoticeStarted = Date.now(); evalNoticeTimer = setTimeout(() => { evalNoticeTimer = 0; notice.classList.remove('show'); window.removeEventListener('resize', positionEvalNotice); }, evalNoticeRemaining); };
+  const pause = () => { if (evalNoticePaused || !evalNoticeTimer) return; clearTimeout(evalNoticeTimer); evalNoticeTimer = 0; evalNoticePaused = true; evalNoticeRemaining = Math.max(0, evalNoticeRemaining - (Date.now() - evalNoticeStarted)); };
+  notice.onmouseenter = () => { hovering = true; pause(); }; notice.onmouseleave = () => { hovering = false; resume(); };
+  notice.onfocusin = () => { focused = true; pause(); }; notice.onfocusout = () => { focused = false; resume(); };
+  button.onclick = () => go('practice'); evalNoticeTimer = 0; resume();
 }

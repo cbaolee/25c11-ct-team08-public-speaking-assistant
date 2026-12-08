@@ -11,7 +11,7 @@ import { requireConsent, startRecorder } from '../recorder.js';
 import { CONFIG, RENDER, S } from '../state.js';
 import { chooseVersion, syncWrite } from '../sync.js';
 import { closeModal, openModal, toast, withBusy } from '../ui.js';
-import { $, esc, fmtDayLong, fmtTime } from '../utils.js';
+import { $, IC, esc, fmtDayLong, fmtTime } from '../utils.js';
 
 /* ---------- Profile (inline edit mode toggled by top-left Edit button) ---------- */
 const EDIT_KEYS = ['displayName', 'gender', 'age', 'accent'];
@@ -331,7 +331,9 @@ RENDER.profile = function () {
   renderBaseline();
 };
 export function renderBaseline(sec, msg) {
-  const rec = !!S.brec, s = sec || 0;
+  const rec = !!S.brec, paused = !!(S.brec && S.brec.paused);
+  const s = sec === undefined && rec ? (S.brecSec || 0) : (sec || 0);
+  S.brecSec = s;
   $('#profileBaselineTimer').textContent = fmtTime(s) + T('profile.timerSuffix', { t: fmtTime(CONFIG.BASELINE_SECONDS) });
   const pct = Math.min(100, Math.round(s / CONFIG.BASELINE_SECONDS * 100));
   $('#profileBaselineBar').style.width = pct + '%'; $('#profileBaselineBarWrap').setAttribute('aria-valuenow', String(pct));
@@ -341,41 +343,107 @@ export function renderBaseline(sec, msg) {
   const busy = rec || !!S.bbusy;
   $('#baselineRecorder')._lock = busy; $('#baselineRecorderClose').disabled = busy; $('#profileBaselineAgain').disabled = busy;
   if (!S.baseline) resetBaselineAudio();
-  $('#profileBaselineStart').innerHTML = rec ? '<span class="rec-dot" aria-hidden="true"></span>' + esc(T('profile.stop')) : esc(T(S.bpending ? 'gate.sendAgain' : 'profile.start'));
+  $('#profileBaselineStart').innerHTML = rec ? (paused ? '' : '<span class="rec-dot" aria-hidden="true"></span>') + esc(T('profile.stop')) : esc(T(S.bpending ? 'gate.sendAgain' : 'profile.start'));
+  const pz = $('#profileBaselinePause'), dc = $('#profileBaselineDiscard');
+  if (pz) { pz.hidden = !rec; pz.textContent = T(paused ? 'practice.resume' : 'practice.pause'); }
+  if (dc) dc.hidden = !rec;
   const st = $('#profileBaselineStatus');
-  if (rec) { st.className = 'pill'; st.textContent = T('profile.recording'); }
+  if (paused) { st.className = 'pill'; st.textContent = T('practice.pausedNote'); }
+  else if (rec) { st.className = 'pill info'; st.textContent = T('profile.recording'); }
   else if (msg) { st.className = 'pill warn'; st.textContent = msg; }
   else if (!S.baselineLoaded) { st.className = 'pill'; st.innerHTML = '<span class="skel skel-inline" aria-hidden="true"></span>'; }
   else if (S.baseline) { st.className = 'pill ok'; st.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span></span>'; $('span', st).textContent = T('profile.saved', { date: fmtDayLong(S.baseline.ts) }); }
   else { st.className = 'pill'; st.textContent = T('profile.none'); }
 }
-/* Baseline playback: GET /api/baseline/audio returns a short-lived signed URL; ask again after a new recording or an expired link. */
+/* Baseline playback: Report-style .player bar backed by hidden <audio>; GET /api/baseline/audio returns a short-lived signed URL. */
+let blPlayRate = 1, blPlayerBound = false;
+function updateBaselinePlayer() {
+  const a = $('#profileBaselineAudio'), btn = $('#profileBaselinePlayBtn'), seek = $('#profileBaselineSeek'), tm = $('#profileBaselinePlayTime'), sp = $('#profileBaselineSpeed');
+  if (!a || !btn || !seek || !tm) return;
+  const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : 0;
+  const t = Math.min(Number.isFinite(a.currentTime) ? a.currentTime : 0, dur || 0);
+  const playing = !!a.getAttribute('src') && !a.paused && !a.ended;
+  seek.max = Math.max(1, Math.round(dur * 10));
+  seek.value = Math.round(t * 10);
+  seek.setAttribute('aria-valuetext', fmtTime(t) + ' / ' + fmtTime(dur));
+  tm.textContent = fmtTime(t) + ' / ' + fmtTime(dur);
+  btn.innerHTML = playing ? IC.pause : IC.play;
+  btn.setAttribute('aria-label', T(playing ? 'common.pause' : 'common.play'));
+  if (sp) sp.textContent = blPlayRate === 1 ? '1x' : '0.85x';
+}
+export function setupBaselinePlayer() {
+  if (blPlayerBound) return;
+  const a = $('#profileBaselineAudio');
+  if (!a) return;
+  blPlayerBound = true;
+  a.addEventListener('loadedmetadata', () => {
+    if (!Number.isFinite(a.duration)) { a._fix = true; a.currentTime = 1e101; }
+    else updateBaselinePlayer();
+  });
+  a.addEventListener('durationchange', updateBaselinePlayer);
+  a.addEventListener('timeupdate', () => {
+    if (a._fix) { a._fix = false; a.currentTime = 0; updateBaselinePlayer(); return; }
+    updateBaselinePlayer();
+  });
+  a.addEventListener('play', updateBaselinePlayer);
+  a.addEventListener('pause', updateBaselinePlayer);
+  a.addEventListener('ended', updateBaselinePlayer);
+  const btn = $('#profileBaselinePlayBtn'), seek = $('#profileBaselineSeek'), sp = $('#profileBaselineSpeed');
+  if (btn) btn.onclick = () => {
+    if (!a.getAttribute('src')) return;
+    if (a.paused || a.ended) {
+      if (Number.isFinite(a.duration) && a.currentTime >= a.duration - 0.05) a.currentTime = 0;
+      a.playbackRate = blPlayRate;
+      a.play().catch(() => updateBaselinePlayer());
+    } else a.pause();
+  };
+  if (seek) seek.addEventListener('input', e => {
+    if (!a.getAttribute('src')) return;
+    a.currentTime = Math.max(0, +e.target.value / 10);
+    updateBaselinePlayer();
+  });
+  if (sp) sp.onclick = () => {
+    blPlayRate = blPlayRate === 1 ? 0.85 : 1;
+    a.playbackRate = blPlayRate;
+    updateBaselinePlayer();
+  };
+  updateBaselinePlayer();
+}
 export function resetBaselineAudio() {
-  const a = $('#profileBaselineAudio'), m = $('#profileBaselineListenMessage');
+  const a = $('#profileBaselineAudio'), p = $('#profileBaselinePlayer'), m = $('#profileBaselineListenMessage');
   if (!a) return;
   S.blTok = {}; S.blLoad = null;   // a fetch still in flight is now stale and must not set src
-  a.pause(); a.removeAttribute('src'); a.load(); a.hidden = true; m.hidden = true; m.textContent = '';
+  blPlayRate = 1; a._fix = false;
+  a.pause(); a.removeAttribute('src'); a.load(); a.hidden = true;
+  if (p) p.hidden = true;
+  if (m) { m.hidden = true; m.textContent = ''; }
+  updateBaselinePlayer();
 }
 export function onBaselineAudioError() {   // expired or broken URL: drop it, the next click fetches a new one
-  const a = $('#profileBaselineAudio');
+  const a = $('#profileBaselineAudio'), p = $('#profileBaselinePlayer');
   if (!a.getAttribute('src')) return;
   a.removeAttribute('src'); a.hidden = true;
+  if (p) p.hidden = true;
   $('#profileBaselineListenMessage').textContent = T('profile.errListen'); $('#profileBaselineListenMessage').hidden = false;
+  updateBaselinePlayer();
 }
 export function listenBaseline() {
   if (S.blLoad || S.brec || S.bbusy || S.grec) return;
+  setupBaselinePlayer();
   resetBaselineAudio();
-  const a = $('#profileBaselineAudio'), m = $('#profileBaselineListenMessage'), user = S.user, tok = S.blTok, lb = $('#profileBaselineListen');
+  const a = $('#profileBaselineAudio'), p = $('#profileBaselinePlayer'), m = $('#profileBaselineListenMessage'), user = S.user, tok = S.blTok, lb = $('#profileBaselineListen');
   S.blLoad = tok; lb.disabled = true;
   const stale = () => S.user !== user || S.blTok !== tok || S.brec || S.bbusy || S.grec;
-  const fail = k => { a.hidden = true; m.textContent = T(k); m.hidden = false; };
+  const fail = k => { a.hidden = true; if (p) p.hidden = true; m.textContent = T(k); m.hidden = false; };
   m.hidden = true;
   return withBusy(api('/api/baseline/audio'), T('busy.loading')).then(readJson).then(({ ok, status, j }) => {
     if (stale() || status === 401) return;
     if (status === 404) { fail('profile.errListenNone'); return; }
     if (!ok || !j || !j.url) { fail('profile.errListen'); return; }
-    a.src = j.url; a.hidden = false;
-    a.play().catch(() => { /* autoplay blocked: the controls stay visible */ });
+    a.src = j.url; a.playbackRate = blPlayRate;
+    if (p) p.hidden = false;
+    updateBaselinePlayer();
+    a.play().catch(() => { /* autoplay blocked: the player controls stay visible */ });
   }).catch(() => { if (!stale()) fail('profile.errListen'); })
     .finally(() => { if (S.blLoad === tok) { S.blLoad = null; lb.disabled = !!S.brec || !!S.bbusy; } });
 }
@@ -391,6 +459,22 @@ export function openBaselineRecorder() {
       if (rec && !S.brec && !S.bbusy && !S.bpending) { S.bpending = rec; renderBaseline(0, T('gate.notSent')); }
     });
   });
+}
+export function pauseBaseline() {
+  const r = S.brec;
+  if (!r) return;
+  if (r.paused) r.resume(); else r.pause();
+  renderBaseline();
+}
+export function discardBaseline() {
+  const r = S.brec;
+  if (!r) return;
+  r.cancel();
+  S.brec = null;
+  S.brecSec = 0;
+  renderBaseline(0);
+  const startBtn = $('#profileBaselineStart');
+  if (startBtn) startBtn.focus();
 }
 export function toggleBaseline() {
   if (S.brec) { S.brec.stop(false); return; }
