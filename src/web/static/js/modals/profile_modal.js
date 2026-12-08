@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { applyProfile, userName } from './auth_panel.js';
 import { renderAccount } from '../nav.js';
-import { T } from '../i18n.js';
+import { T, valueText } from '../i18n.js';
 import { fillTopicSelect } from '../screens/script_studio.js';
 import { RENDER, S } from '../state.js';
 import { chooseVersion, syncWrite } from '../sync.js';
@@ -16,10 +16,10 @@ export function openProfileModal(first) {
   $('#mpSub').textContent = T(first ? 'pm.subFirst' : 'pm.subEdit');
   $('#mpCancel').hidden = first;
   $('#mpDisplayName').value = p.displayName || '';
-  $('#mpGender').innerHTML = '<option value="">' + esc(T('pm.genderPh')) + '</option>' + T('pm.genders').map(g => '<option value="' + esc(g) + '">' + esc(g) + '</option>').join('');
+  $('#mpGender').innerHTML = '<option value="">' + esc(T('pm.genderPh')) + '</option>' + T('pm.genders').map(g => '<option value="' + esc(g) + '">' + esc(valueText(g)) + '</option>').join('');
   $('#mpGender').value = p.gender || '';
   $('#mpAge').value = p.age != null ? p.age : '';
-  $('#mpAccents').innerHTML = T('pm.accents').map(a => '<label><input type="radio" name="pmAccent" value="' + esc(a) + '"' + (p.accent === a ? ' checked' : '') + '> ' + esc(a) + '</label>').join('');
+  $('#mpAccents').innerHTML = T('pm.accents').map(a => '<label><input type="radio" name="pmAccent" value="' + esc(a) + '"' + (p.accent === a ? ' checked' : '') + '> ' + esc(valueText(a)) + '</label>').join('');
   ['eAge', 'eAccent'].forEach(i => $('#' + i).classList.remove('show'));
   $('#mpAge').removeAttribute('aria-invalid');
   openModal('profileModal', { lock: first, focus: first ? '#mpGender' : undefined });

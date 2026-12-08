@@ -1,3 +1,4 @@
+import './i18n_vi.js';   // Vietnamese Language Pack: registered before any screen draws text
 import { stashCheckinLink } from './schedule/schedule_link.js';
 import { stashReportLink } from './report_link.js';
 import { placeOf, savePlace } from './reload_place.js';
@@ -54,6 +55,7 @@ import { setupNavDrawer } from './nav_drawer.js';
 import { setupMobileUi } from './mobile_ui.js';
 import { setupBackNav } from './back_nav.js';
 import { setupHelpPanel } from './help_panel.js';
+import { setupLangSwitch } from './lang_switch.js';
 import { FOCUSABLE, closeModal, focusHeading, openModal, setupPwEyes, setupSelects, toast, usable, withBusy } from './ui.js';
 import { $, $$, clearErr, esc, showErr } from './utils.js';
 
@@ -222,6 +224,7 @@ export function init() {
   setupMobileUi();
   setupBackNav();
   setupHelpPanel();
+  setupLangSwitch();
   $('#userBtn').onclick = onUserButtonClick;
   $('#userMenu').addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if (!b) return;

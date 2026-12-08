@@ -428,7 +428,7 @@ table.t tr:last-child td { border-bottom: 0; }
 .rep-detail-back { padding-left: 6px; padding-right: 10px; gap: 6px; font-weight: 600; color: var(--ink); }
 .rep-detail-back svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .mpart-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; gap: 3px; }
-.mpart-tabs button { padding: 7px 6px; font-size: 13px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; justify-content: center; }
+.mpart-tabs button { padding: 7px 3px; font-size: 13px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; justify-content: center; }
 .rep-detail-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; padding: 16px 20px 22px; }
 .rep-detail-body::-webkit-scrollbar, #repScoreOverview::-webkit-scrollbar { width: 6px; }
 .rep-detail-body::-webkit-scrollbar-thumb, #repScoreOverview::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; }

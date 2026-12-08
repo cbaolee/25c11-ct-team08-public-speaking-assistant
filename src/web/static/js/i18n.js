@@ -666,12 +666,47 @@ TEXT.schedule.motivation = {
 };
 TEXT.wc = { title: 'Practice', heardAs: 'Heard as: {x}', hearIt: 'Hear it', hearYourself: 'Hear yourself', tryAgain: 'Record again', stop: 'Stop', checking: 'Checking...', recognised: 'Recognised as {x}', close: 'Close, listen again', heard: 'Heard {y}', notHeard: "We couldn't hear that, try again", sampleVoice: 'Sample voice from your browser', practiceOnly: 'Practice only: your score does not change', practiceSentence: 'Practice this sentence', stillWrong: 'Still to practice: {x}', errMic: 'Microphone unavailable. Check your permissions and device.', errRate: 'Too many attempts. Please try again later.', errStt: 'Speech recognition is unavailable. Try again later.', errNet: 'Could not check the recording. Try again.', closeLabel: 'Close practice', timer: '{elapsed} / {max}' };
 TEXT.report.playFrom = 'Play from {t}';
+/* Language Switch (Settings > General and the Landing Gear). Language names stay in their own language. */
+TEXT.lang = { title: 'Language', sub: 'Language of buttons and menus. Practice stays in English.', gear: 'Change language', en: 'English', vi: 'Tiếng Việt' };
 export const TOPICS = TEXT.topics;
 
 
+/* ---------- UI language ----------
+   English is TEXT. Another language is a Language Pack (i18n_vi.js) that holds only the keys it
+   translates; a key it does not hold falls back to English. The choice is kept in this browser. */
+export const UI_LANGS = ['en', 'vi'];
+const LANG_STORE_KEY = 'voxora.ui.lang';
+const LANG_PACKS = {};
+function readLang() {
+  try { const v = localStorage.getItem(LANG_STORE_KEY); return UI_LANGS.includes(v) ? v : 'en'; } catch (_) { return 'en'; }
+}
+let ui_lang = readLang();
+export function uiLang() { return ui_lang; }
+export function registerLangPack(code, pack) {
+  LANG_PACKS[code] = pack;
+  if (code === ui_lang && typeof document !== 'undefined') document.documentElement.lang = code;
+}
+/* A stored value shown on screen (gender, accent): the pack's words for it, the value itself otherwise */
+export function valueText(value) {
+  const shown = ui_lang === 'en' ? null : LANG_PACKS[ui_lang]?.values?.[value];
+  return shown || value;
+}
+/* Saves the choice and reloads, so every screen is drawn again in the new language */
+export function setUiLang(code) {
+  if (!UI_LANGS.includes(code) || code === ui_lang) return;
+  ui_lang = code;
+  try { localStorage.setItem(LANG_STORE_KEY, code); } catch (_) { /* storage off: the choice lasts until reload */ }
+  if (typeof location !== 'undefined') location.reload();
+}
+
 /* ---------- text helpers ---------- */
+const lookUp = (root, path) => path.split('.').reduce((o, k) => (o == null ? o : o[k]), root);
 export function T(path, vars) {
-  const v = path.split('.').reduce((o, k) => (o == null ? o : o[k]), TEXT);
+  const pack = ui_lang === 'en' ? null : LANG_PACKS[ui_lang];
+  const own = pack ? lookUp(pack, path) : null;
+  const en = lookUp(TEXT, path);
+  // A group asked for whole (a key list such as schedule.colors) gets English for the keys the pack leaves out
+  const v = own == null ? en : (own && typeof own === 'object' && !Array.isArray(own) && en && typeof en === 'object' ? { ...en, ...own } : own);
   if (v == null) { console.error('Missing TEXT key: ' + path); return path; }
   if (typeof v !== 'string') return v;
   return vars ? v.replace(/\{(\w+)\}/g, (_, k) => (vars[k] != null ? vars[k] : '{' + k + '}')) : v;

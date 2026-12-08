@@ -4,7 +4,7 @@
    Closing the tab forgets it, and an old or another user's place is not used. */
 const KEY = 'psa.reload.place';
 const MAX_AGE_MS = 10 * 60 * 1000;   // a reload is quick; an older place is stale
-export const PLACE_SCREENS = ['home', 'scriptStudio', 'practice', 'schedule', 'guide', 'profile', 'report'];
+export const PLACE_SCREENS = ['home', 'scriptStudio', 'practice', 'schedule', 'guide', 'profile', 'settings', 'report'];
 
 /* What to keep for this state, or null when there is nothing worth coming back to */
 export function placeOf(state, scrollY, now) {

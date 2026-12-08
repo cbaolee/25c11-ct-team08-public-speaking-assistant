@@ -1,5 +1,5 @@
 import { api, readJson } from '../api.js';
-import { T } from '../i18n.js';
+import { T, valueText } from '../i18n.js';
 import { localCache } from '../local_cache.js';
 import { applyProfile, userName } from '../modals/auth_panel.js';
 import { pendingBaseline, sendBaseline } from '../modals/baseline_gate.js';
@@ -105,9 +105,9 @@ function renderProfileRows(focusFirst = false) {
   const base = savedSnapshot(), ns = T('profile.rowNotSet');
   const rows = [
     { key: 'displayName', label: T('profile.rowName'), display: draft.displayName || userName(null, S.user.email), empty: !draft.displayName },
-    { key: 'gender', label: T('profile.rowGender'), display: draft.gender || ns, empty: !draft.gender },
+    { key: 'gender', label: T('profile.rowGender'), display: draft.gender ? valueText(draft.gender) : ns, empty: !draft.gender },
     { key: 'age', label: T('profile.rowAge'), display: draft.age != null ? String(draft.age) : ns, empty: draft.age == null },
-    { key: 'accent', label: T('profile.rowAccent'), display: draft.accent || ns, empty: !draft.accent },
+    { key: 'accent', label: T('profile.rowAccent'), display: draft.accent ? valueText(draft.accent) : ns, empty: !draft.accent },
   ];
   tbody.replaceChildren();
   let firstControl = null;
@@ -146,7 +146,7 @@ function renderProfileRows(focusFirst = false) {
       sel.className = 'pf-inline-select';
       sel.id = 'pfInputGender';
       sel.setAttribute('aria-label', r.label);
-      sel.innerHTML = '<option value="">' + esc(T('pm.genderPh')) + '</option>' + T('pm.genders').map(g => '<option value="' + esc(g) + '">' + esc(g) + '</option>').join('');
+      sel.innerHTML = '<option value="">' + esc(T('pm.genderPh')) + '</option>' + T('pm.genders').map(g => '<option value="' + esc(g) + '">' + esc(valueText(g)) + '</option>').join('');
       sel.value = draft.gender || '';
       sel.onchange = () => {
         draft.gender = sel.value || null;
@@ -187,11 +187,12 @@ function renderProfileRows(focusFirst = false) {
         b.setAttribute('role', 'radio');
         b.setAttribute('aria-checked', String(draft.accent === a));
         b.className = 'pf-pill-opt' + (draft.accent === a ? ' is-selected' : '');
-        b.textContent = a;
+        b.textContent = valueText(a);
+        b.dataset.value = a;
         b.onclick = () => {
           draft.accent = a;
           wrap.querySelectorAll('.pf-pill-opt').forEach(btn => {
-            const on = btn.textContent === a;
+            const on = btn.dataset.value === a;
             btn.classList.toggle('is-selected', on);
             btn.setAttribute('aria-checked', String(on));
           });

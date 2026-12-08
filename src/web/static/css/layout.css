@@ -44,6 +44,22 @@ header.top.hero .brand .lk-dark { display: block; }
 /* Same line icons as the main nav (Home / Script / Practice) */
 .menu button svg, .menu a svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
+/* Landing Gear: cream so it shows on the dark Landing Stage; opens a two-item language menu */
+.lang-gear { position: relative; display: flex; }
+.lang-gear-btn { width: 36px; height: 36px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #F2E3B6; cursor: pointer; transition: background .15s, transform .3s; }
+.lang-gear-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lang-gear-btn:hover, .lang-gear-btn[aria-expanded="true"] { background: rgba(242, 227, 182, .14); }
+.lang-gear-btn[aria-expanded="true"] svg { transform: rotate(45deg); transition: transform .3s; }
+.lang-gear-btn:focus-visible { outline: 2px solid #F2E3B6; outline-offset: 2px; }
+/* Scrolled past the Landing Stage the top bar turns ivory: a deeper gold keeps the gear visible there */
+header.top:not(.hero) .lang-gear-btn { color: #8A6A1F; }
+header.top:not(.hero) .lang-gear-btn:hover, header.top:not(.hero) .lang-gear-btn[aria-expanded="true"] { background: rgba(138, 106, 31, .12); }
+header.top:not(.hero) .lang-gear-btn:focus-visible { outline-color: #8A6A1F; }
+.lang-gear-menu { min-width: 156px; }
+.lang-gear-title { margin: 4px 12px 6px; font: 600 12px var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.lang-gear-menu button[aria-checked="true"] { color: var(--accent); font-weight: 600; }
+.lang-gear-menu button[aria-checked="true"]::after { content: "✓"; margin-left: auto; }
+@media (prefers-reduced-motion: reduce) { .lang-gear-btn, .lang-gear-btn svg { transition: none; } }
 /* Five nav buttons: narrower buttons first, then icons only, so the top bar stays on one line */
 .nav button { padding: 0 16px; }
 .userbtn .uname { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

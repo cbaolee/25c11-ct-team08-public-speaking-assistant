@@ -52,6 +52,15 @@
       <div class="row" id="guestBtns">
         <button class="btn btn-sm" type="button" id="hLogin" data-t="top.login"></button>
         <button class="btn btn-primary btn-sm" type="button" id="hSignup" data-t="top.signup"></button>
+        <!-- Landing Gear: language choice for visitors who are not logged in -->
+        <div class="lang-gear">
+          <button class="lang-gear-btn" type="button" id="langGearBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="langGearMenu" data-t-aria="lang.gear" data-t-title="lang.gear"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+          <div class="menu lang-gear-menu" id="langGearMenu" role="menu" hidden>
+            <p class="lang-gear-title" data-t="lang.title"></p>
+            <button type="button" role="menuitemradio" data-ui-lang="en" lang="en" aria-checked="true"><span data-t="lang.en"></span></button>
+            <button type="button" role="menuitemradio" data-ui-lang="vi" lang="vi" aria-checked="false"><span data-t="lang.vi"></span></button>
+          </div>
+        </div>
       </div>
       <button class="userbtn" type="button" id="userBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="userMenu" hidden>
         <span class="avatar" id="avTop" aria-hidden="true"></span>
@@ -729,6 +738,14 @@
       <section id="settingsPermissions" data-pane="permissions" role="tabpanel">
         <h2 data-t="settings.generalPerms"></h2>
         <p class="note" data-t="settings.generalPermsSub"></p>
+        <div class="settings-block settings-lang">
+          <div class="lbl" id="langLabel" data-t="lang.title"></div>
+          <p class="note" id="langNote" data-t="lang.sub"></p>
+          <div class="seg lang-seg" id="langSeg" role="tablist" aria-labelledby="langLabel" aria-describedby="langNote">
+            <button type="button" role="tab" data-ui-lang="en" lang="en" aria-selected="true" data-t="lang.en"></button>
+            <button type="button" role="tab" data-ui-lang="vi" lang="vi" aria-selected="false" data-t="lang.vi"></button>
+          </div>
+        </div>
         <div class="settings-block">
           <div class="switch settings-pref"><input type="checkbox" id="emailReminders" aria-describedby="emailRemindersNote"><div><label for="emailReminders" data-t="settings.emailReminders"></label><div class="note" id="emailRemindersNote" data-t="settings.emailRemindersHelp"></div></div></div>
           <div class="switch settings-pref"><input type="checkbox" id="emailWeekly" aria-describedby="emailWeeklyNote"><div><label for="emailWeekly" data-t="settings.emailWeekly"></label><div class="note" id="emailWeeklyNote" data-t="settings.emailWeeklyHelp"></div></div></div>

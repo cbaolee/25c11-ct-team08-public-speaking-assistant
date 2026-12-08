@@ -1,6 +1,6 @@
 import { api, readJson } from './api.js';
 import { HELP_ACTIONS } from './help_actions.js';
-import { setupHelpBubble, syncHelpBubble } from './help_bubble.js';
+import { homeHelpBubble, liftHelpBubble, setupHelpBubble, syncHelpBubble } from './help_bubble.js';
 import { T } from './i18n.js';
 import { isPhone } from './mobile_ui.js';
 import { CONFIG, S } from './state.js';
@@ -117,19 +117,31 @@ function send(text) {
   });
 }
 
-/* Beside the bubble, on the side with more room, kept inside the window. Phones: 2/3 of the screen wide and
-   half as tall (CSS .phone), placed the same way; it follows the bubble while the bubble is dragged. */
-function placePanel() {
-  const p = panel(), b = $('#helpBubble');
-  p.classList.toggle('phone', isPhone());
-  const r = b.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
+/* Beside the bubble, on the side with more room, kept inside the window. Phones: 2/3 of the screen wide and half
+   the screen tall (the height without the keyboard, so it does not shrink when the keyboard opens). When the
+   keyboard would cover part of it, the panel and the bubble move up together; they shrink only when the screen
+   left above the keyboard is too short. It follows the bubble while the bubble is dragged.
+   opts.home: the bubble first goes back to its saved place (open, resize, keyboard), not while it is dragged. */
+let fullHeight = 0;   // window height with the keyboard closed
+function placePanel(opts = {}) {
+  const p = panel(), b = $('#helpBubble'), phone = isPhone();
+  p.classList.toggle('phone', phone);
   const hh = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hh')) || 61) + GAP;
+  const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb')) || 0;   // keyboard over the page (0 when the page itself shrinks)
+  const bottom = window.innerHeight - kb - GAP;   // lowest line the panel may reach
+  if (phone) {
+    if (!fullHeight || !document.body.classList.contains('kb-open')) fullHeight = window.innerHeight;   // measured only while no keyboard is up
+    p.style.height = Math.round(Math.min(fullHeight / 2, bottom - hh)) + 'px';
+    if (opts.home) homeHelpBubble();
+  } else p.style.height = '';
+  const r = b.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
   let x = r.left + r.width / 2 > window.innerWidth / 2 ? r.left - w - GAP : r.right + GAP;
   if (b.dataset.edge === 'top' || b.dataset.edge === 'bottom') x = r.left + r.width / 2 - w / 2;
   let y = b.dataset.edge === 'top' ? r.bottom + GAP : b.dataset.edge === 'bottom' ? r.top - h - GAP : r.top + r.height - h;
   x = Math.min(Math.max(GAP, x), window.innerWidth - w - GAP);
-  const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb')) || 0;   // stays above the on-screen keyboard
-  y = Math.min(Math.max(hh, y), window.innerHeight - kb - h - GAP);
+  const lift = phone ? Math.max(0, y + h - bottom, b.dataset.edge === 'top' ? 0 : r.bottom - bottom) : 0;
+  if (lift > 0) { y -= lift; liftHelpBubble(r.top - lift); }
+  y = Math.min(Math.max(hh, y), bottom - h);
   p.style.left = x + 'px'; p.style.top = y + 'px';
 }
 
@@ -139,7 +151,7 @@ export function openHelp(opts) {
   const p = panel();
   p.hidden = false;
   $('#helpBubble').setAttribute('aria-expanded', 'true');
-  placePanel();
+  placePanel({ home: true });
   syncHelpBubble();
   paintFeed(); paintQuota(); paintComposer();
   if (chat.quotaLeft == null) loadQuota();
@@ -155,6 +167,7 @@ export function closeHelp(focusBubble = true) {
   p.classList.remove('open');
   p.hidden = true;
   $('#helpBubble').setAttribute('aria-expanded', 'false');
+  if (isPhone()) homeHelpBubble();   // down from above the keyboard
   syncHelpBubble();
   if (focusBubble && !$('#helpBubble').hidden) $('#helpBubble').focus({ preventScroll: true });
 }
@@ -186,6 +199,6 @@ export function setupHelpPanel() {
   document.addEventListener('help:dragging', () => { if (isOpen()) placePanel(); });
   // the bubble went away (recording, log out, overlay): the panel goes too
   document.addEventListener('help:bubble', e => { if (!e.detail.allowed && isOpen()) closeHelp(false); });
-  window.addEventListener('resize', () => { if (isOpen()) placePanel(); });
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => setTimeout(() => { if (isOpen()) placePanel(); }, 0));   // the on-screen keyboard opened or closed
+  window.addEventListener('resize', () => { if (isOpen()) placePanel({ home: true }); });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => setTimeout(() => { if (isOpen()) placePanel({ home: true }); }, 0));   // the on-screen keyboard opened or closed
 }

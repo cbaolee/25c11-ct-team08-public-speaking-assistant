@@ -8,10 +8,10 @@ import { $ } from './utils.js';
    edge, like the Rec Float and the Eval Dock. Its place is kept per user in localStorage.
    It hides while recording, while the Evaluating Overlay, App Loader or Busy Overlay is shown, and
    it moves out of the way of the Rec Float, Eval Dock and Write Queue Notice. */
-const EDGE_GAP = 12, DRAG_START_PX = 6, SNAP_MS = 300;
-const DRAG_CLICK_MS = 400;   // a click this soon after a drag ends came from the drag
+const EDGE_GAP = 12, DRAG_START_PX = 6, DRAG_START_TOUCH_PX = 10, SNAP_MS = 300;
+const TAP_CLICK_MS = 600;   // the click a browser sends after a tap or a drag comes within this time: it is not a new tap
 const OTHERS = ['#recFloat', '#evDock', '#writeQueueNote'];   // floating parts the bubble must not cover
-let wasShown = false, onOpen = () => {};
+let wasShown = false, onOpen = () => {}, ignoreClickUntil = 0;
 
 const storeKey = () => 'psa.helpBubble.v1.' + (S.user ? S.user.id : 'anon');
 const topLimit = () => (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hh')) || 61) + EDGE_GAP;
@@ -62,6 +62,20 @@ function restore(el) {
   snap(el, false);
 }
 
+/* Back to its saved place (after the Help Panel lifted it above the on-screen keyboard) */
+export function homeHelpBubble() {
+  const el = $('#helpBubble');
+  if (el && !el.hidden && !el.classList.contains('dragging')) restore(el);
+}
+/* Moves it up to top y for now, without saving: the Help Panel lifts it with itself above the keyboard */
+export function liftHelpBubble(y) {
+  const el = $('#helpBubble');
+  if (!el || el.hidden) return;
+  el.classList.add('snap');
+  place(el, parseFloat(el.style.left) || 0, Math.max(topLimit(), y));
+  setTimeout(() => el.classList.remove('snap'), SNAP_MS);
+}
+
 /* Whether the bubble may show now */
 function allowed() {
   if (!S.user || $('#viewApp').hidden) return false;
@@ -91,29 +105,29 @@ function makeDraggable(el) {
   el.addEventListener('pointerdown', e => {
     if (e.button > 0) return;
     const r = el.getBoundingClientRect();
-    start = { x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId };
+    start = { x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId, slop: e.pointerType === 'mouse' ? DRAG_START_PX : DRAG_START_TOUCH_PX };
+    // touch: no emulated mousedown after the tap, or it would focus the bubble and take focus from the opened panel
+    if (e.pointerType !== 'mouse') e.preventDefault();
     moved = false;
   });
   el.addEventListener('pointermove', e => {
     if (!start || e.pointerId !== start.id) return;
-    if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < DRAG_START_PX) return;
+    if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < start.slop) return;
     if (!moved) { moved = true; try { el.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ } el.classList.add('dragging'); }
     place(el, ...clamp(el, e.clientX - start.dx, e.clientY - start.dy));
     document.dispatchEvent(new CustomEvent('help:dragging'));   // an open Help Panel goes along
     e.preventDefault();
   });
+  /* A tap opens the panel on pointerup. The click that the browser may (or may not) send after a tap or a drag
+     is ignored for a moment: touch browsers differ here, so the open never waits for that click. */
   const end = e => {
     if (!start || e.pointerId !== start.id) return;
     start = null;
-    if (!moved) return;
+    ignoreClickUntil = Date.now() + TAP_CLICK_MS;
+    if (!moved) { if (e.type === 'pointerup') onOpen(); return; }
     el.classList.remove('dragging');
     snap(el);
     document.dispatchEvent(new CustomEvent('help:moved'));
-    // the click that follows a drag is not a tap; touch browsers often send no click after a drag,
-    // so the blocker only waits a moment, or it would eat the next real tap
-    const eat = ev => { ev.stopPropagation(); ev.preventDefault(); };
-    el.addEventListener('click', eat, { capture: true, once: true });
-    setTimeout(() => el.removeEventListener('click', eat, { capture: true }), DRAG_CLICK_MS);
     setTimeout(() => { moved = false; }, 0);
   };
   el.addEventListener('pointerup', end);
@@ -135,11 +149,12 @@ export function setupHelpBubble(open) {
   if (!el) return;
   if (open) onOpen = open;
   makeDraggable(el);
-  el.addEventListener('click', () => onOpen());
+  // keyboard (Enter, Space) and a click with no pointer before it; a pointer tap was handled on pointerup
+  el.addEventListener('click', () => { if (Date.now() >= ignoreClickUntil) onOpen(); });
   const watch = new MutationObserver(syncHelpBubble);
   [['#viewApp', ['hidden']], ['#appLoader', ['hidden']], ['#busyOverlay', ['hidden']], ['#recPause', ['hidden']], ['#evaluatingOverlay', ['class']],
     ['#recFloat', ['hidden', 'style']], ['#evDock', ['hidden', 'class', 'style']], ['#writeQueueNote', ['hidden']]]
     .forEach(([sel, attrs]) => { const t = $(sel); if (t) watch.observe(t, { attributes: true, attributeFilter: attrs }); });
-  window.addEventListener('resize', () => { if (!el.hidden) snap(el, false); });
+  window.addEventListener('resize', () => { if (!el.hidden && !el.classList.contains('dragging')) restore(el); });   // saved place, also when the keyboard closes
   syncHelpBubble();
 }
