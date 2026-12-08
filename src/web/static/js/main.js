@@ -31,9 +31,9 @@ import './modals/settings_modal.js';
 import { api, dropOldStoredTokens, refreshAuth } from './api.js';
 import { T, TOPICS, applyText } from './i18n.js';
 import { localCache } from './local_cache.js';
-import { applyProfile, onAuthSubmit, openAuth, setAuthMode, showAppLoader, startSession, updateSignupButton } from './modals/auth_panel.js';
+import { applyProfile, markPasswordTouched, onAuthSubmit, openAuth, setAuthMode, showAppLoader, startSession, updateSignupButton } from './modals/auth_panel.js';
 import { openResetStep } from './modals/reset_panel.js';
-import { logout, onGateAgree, onGatePause } from './modals/baseline_gate.js';
+import { logout, onGateAgree, onGateDiscard, onGatePause } from './modals/baseline_gate.js';
 import { openConfirmDialog } from './modals/confirm.js';
 import { saveConsent } from './modals/profile_modal.js';
 import { openSettings, setupSettings } from './modals/settings_modal.js';
@@ -43,7 +43,7 @@ import { kickFollow, setStageAuth, syncHero, syncStage } from './screens/landing
 import { minimizeEval, cancelEval, discardPracticeReport, dropRecording, practiceAgain, recordAgainUnscored, togglePause, onSheetClick, toggleMineEdit, goStep, loadFollowWpm, onAudioFile, onFollowWpm, paintFollowWpm, pickSample, renderPractice, runEval, saveMineEdit, saveOwn, setupMineTitle, toggleMineList, selectPickerTab, toggleEvalDock, toggleRecording, updateOwnCount, useScript, userCancelEval } from './screens/practice.js';
 import { closeStudioSavedMenu, confirmScriptName, onSavedListClick, paintNameCount, toggleStudioSavedMenu } from './screens/saved_scripts.js';
 import { closeReader, onMenuClick, reopenLastDraft, saveEdit, setupReaderTitle, setupStudioResizer, toggleEdit, toggleMenu } from './screens/script_reader.js';
-import { closeAvatarMenu, listenBaseline, onBaselineAudioError, openBaselineRecorder, setupProfileInline, toggleBaseline } from './screens/profile.js';
+import { closeAvatarMenu, discardBaseline, listenBaseline, onBaselineAudioError, openBaselineRecorder, pauseBaseline, setupBaselinePlayer, setupProfileInline, toggleBaseline } from './screens/profile.js';
 import { bindTxTips, closePartDetail, onTxClick, openDetails, openPart, seekTo, seekWord, setTxFilter, startPlayback, stopPlayback, togglePlaySpeed } from './screens/report.js';
 import { fitComposer, onChatAction, onComposerFile, renderChatFile, sendChat, toggleComposerFold } from './screens/script_studio.js';
 import { CONFIG, RENDER, S } from './state.js';
@@ -212,6 +212,10 @@ export function init() {
   $('#authLoginTab').onclick = () => setAuthMode('in'); $('#authSignupTab').onclick = () => setAuthMode('up');
   $('#authForm').addEventListener('submit', onAuthSubmit);
   ['input', 'change'].forEach(type => $('#authForm').addEventListener(type, updateSignupButton));
+  ['input', 'blur'].forEach(type => {
+    $('#authPassword').addEventListener(type, () => markPasswordTouched('pw'));
+    $('#authPassword2').addEventListener(type, () => markPasswordTouched('pw2'));
+  });
   $('#forgotLink').onclick = openResetStep;
   setupPwEyes();
   setupSelects();
@@ -239,7 +243,7 @@ export function init() {
   $('#composerFold').onclick = toggleComposerFold;
   window.addEventListener('resize', () => { if (S.screen === 'scriptStudio') fitComposer(); });
   fitComposer();
-  $('#composerInput').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendChat(); } });
+  $('#composerInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); } });
   $('#chatFeed').addEventListener('click', onChatAction);
   $('#studioSavedButton').onclick = toggleStudioSavedMenu;
   $('#studioSavedList').addEventListener('click', e => onSavedListClick(e, 'studio'));
@@ -303,7 +307,6 @@ export function init() {
   $('#seek').addEventListener('input', e => seekTo(+e.target.value / 10, false));
 
   // history (bottom of Home) / profile
-  // Delete all recordings
   $('#delAll').onclick = () => openConfirmDialog(T('history.delAllT'), T('history.delAllD'), T('history.delAllOk'), () => {
     // One DELETE per session, sent in the background (at most max_parallel_writes at once).
     const ids = S.sessions.map(x => x.id);
@@ -344,13 +347,17 @@ export function init() {
     });
   };
   $('#profileBaselineStart').onclick = toggleBaseline;
+  if ($('#profileBaselinePause')) $('#profileBaselinePause').onclick = pauseBaseline;
+  if ($('#profileBaselineDiscard')) $('#profileBaselineDiscard').onclick = discardBaseline;
   $('#profileBaselineAgain').onclick = openBaselineRecorder;
   $('#profileBaselineListen').onclick = listenBaseline;
   $('#profileBaselineAudio').addEventListener('error', onBaselineAudioError);
+  setupBaselinePlayer();
 
   // baseline window (after log in)
   $('#baselineGateAgree').onclick = onGateAgree;
   $('#baselineGatePause').onclick = onGatePause;
+  if ($('#baselineGateDiscard')) $('#baselineGateDiscard').onclick = onGateDiscard;
   $('#baselineGateLogout').onclick = () => logout();
 
   // report: hover notes, score details

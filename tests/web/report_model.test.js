@@ -81,19 +81,32 @@ test('an old report gets its trend from the sessions', async () => {
 });
 
 
-test('report links select the Home report card', () => {
+test('report links open the exact period and report missing periods', async () => {
   const fs = require('node:fs');
   const vm = require('node:vm');
   const source = fs.readFileSync('src/web/static/js/screens/report_card.js', 'utf8');
-  const code = source.slice(source.indexOf('export function openReportLink('), source.indexOf('/* ---- the browser', source.indexOf('export function openReportLink('))).replace('export ', '');
-  const state = {}, picker = {}, calls = [];
-  const ctx = { reports: () => state, $: () => picker, renderReportCard: () => calls.push('render'), go: (screen, opts) => calls.push([screen, opts.scrollTo]) };
+  const start = source.indexOf('export async function openReportLink(');
+  const code = source.slice(start, source.indexOf('/* ---- the browser', start)).replace('export ', '');
+  const state = {}, calls = [], saved = [], notices = [];
+  let response = { ok: true, j: { report: { id: 'exact' } } };
+  const ctx = { reports: () => state, LIST_URL: { weekly: '/weekly', monthly: '/monthly' }, KIND_KEY: 'kind',
+    localStorage: { setItem: (...args) => saved.push(args) }, renderReportCard: () => calls.push('render'),
+    go: (screen, opts) => calls.push([screen, opts.scrollTo]), api: async url => { calls.push(url); return response; },
+    readJson: value => value, T: key => key, toast: value => notices.push(value) };
   vm.createContext(ctx); vm.runInContext(code, ctx);
   for (const kind of ['weekly', 'monthly']) {
-    ctx.openReportLink({ kind, start: '2026-11-01' });
-    assert.equal(state.kind, kind); assert.equal(picker.value, kind);
+    await ctx.openReportLink({ kind, start: '2026-11-01' });
+    assert.equal(state.kind, kind);
+    assert.equal(state[kind].report.id, 'exact');
+    assert.ok(calls.includes('/' + kind + '/2026-11-01'));
   }
-  assert.deepEqual(calls, ['render', ['home', 'reportCard'], 'render', ['home', 'reportCard']]);
+  response = { ok: false };
+  await ctx.openReportLink({ kind: 'weekly', start: '2026-11-23' });
+  assert.deepEqual(notices, ['reportCard.linkGone']);
+  assert.equal(saved.length, 3);
+  const before = calls.filter(x => typeof x === 'string' && x.startsWith('/')).length;
+  await ctx.openReportLink({ kind: 'weekly' });
+  assert.equal(calls.filter(x => typeof x === 'string' && x.startsWith('/')).length, before);
 });
 
 test('History contains the sessions table and no report picker', () => {

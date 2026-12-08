@@ -192,9 +192,10 @@
 .sch-cell { position: relative; min-width: 0; min-height: 0; }
 .sch-day { width: 100%; height: 100%; box-sizing: border-box; overflow: hidden; }
 .sch-add { position: absolute; top: 6px; right: 6px; z-index: 2; width: 30px; height: 30px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: 600 20px/1 var(--sans); cursor: pointer; opacity: 0; transform: scale(.6); transition: transform 180ms ease-out, opacity 180ms ease-out; }
-.sch-cell:hover .sch-add, .sch-cell:focus-within .sch-add { opacity: 1; transform: scale(1); }
+/* :focus-visible, not :focus-within: closing a window puts focus back on the day, which must not stay highlighted after a click */
+.sch-cell:hover .sch-add, .sch-cell:has(:focus-visible) .sch-add { opacity: 1; transform: scale(1); }
 .sch-can-add .sch-day::before { content: ""; position: absolute; inset: 3px; border-radius: var(--r-ctl); background: var(--accent-soft); transform: scale(.92); opacity: 0; transition: transform 180ms ease-out, opacity 180ms ease-out; }
-.sch-can-add:hover .sch-day::before, .sch-can-add:focus-within .sch-day::before { transform: scale(1); opacity: 1; }
+.sch-can-add:hover .sch-day::before, .sch-can-add:has(:focus-visible) .sch-day::before { transform: scale(1); opacity: 1; }
 .sch-can-add .sch-day > :not(.sr-only) { position: relative; z-index: 1; }
 .sch-add:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 @media (hover: none) { .sch-add { display: none; } }

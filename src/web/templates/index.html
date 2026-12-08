@@ -111,12 +111,20 @@
       <input type="email" id="authEmail" autocomplete="email" autocapitalize="none" spellcheck="false">
       <label for="authPassword" data-t="auth.password"></label>
       <div class="pwwrap">
-        <input type="password" id="authPassword" maxlength="72" autocomplete="current-password">
+        <input type="password" id="authPassword" maxlength="72" autocomplete="current-password" aria-describedby="signupPwRules">
+      </div>
+      <div class="pw-rules" id="signupPwRules" data-state="idle" aria-live="polite" hidden>
+        <p class="pw-rules-title" data-t="auth.pwRulesTitle"></p>
+        <ul class="pw-rules-list">
+          <li class="pw-rule" id="pwRuleLen" data-state="idle"><span class="pw-rule-ic" aria-hidden="true"></span><span id="pwRuleLenText"></span></li>
+          <li class="pw-rule" id="pwRuleMatch" data-state="idle"><span class="pw-rule-ic" aria-hidden="true"></span><span data-t="auth.pwRuleMatch"></span></li>
+        </ul>
       </div>
       <button class="linkbtn forgot-link" type="button" id="forgotLink" data-t="reset.forgotLink"></button>
       <div id="pass2Wrap" hidden>
         <label for="authPassword2" data-t="auth.password2"></label>
-        <input type="password" id="authPassword2" maxlength="72" autocomplete="new-password">
+        <input type="password" id="authPassword2" maxlength="72" autocomplete="new-password" aria-describedby="authPassword2Err">
+        <div class="ferr" id="authPassword2Err" role="alert" data-t="auth.errMismatch"></div>
       </div>
       <div id="signupExtra" hidden>
         <label for="signupExtraDisplayName" data-t="pm.displayName"></label>
@@ -304,7 +312,7 @@
         <div class="row composer-input-row">
           <button class="btn iconbtn" type="button" id="attachBtn" data-t-aria="script.attach" data-t-title="script.fileHint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg></button>
           <input type="file" id="composerFileInput" accept=".pdf,.md,.txt,application/pdf,text/markdown,text/plain" hidden>
-          <div class="sc-editor" id="composerEditor"><div class="sc-backdrop" id="composerBackdrop" aria-hidden="true"></div><textarea id="composerInput" rows="1" data-t-aria="script.inputLabel" data-t-ph="script.placeholder"></textarea></div>
+          <div class="sc-editor" id="composerEditor"><div class="sc-backdrop" id="composerBackdrop" aria-hidden="true"></div><textarea id="composerInput" rows="1" enterkeyhint="send" data-t-aria="script.inputLabel" data-t-ph="script.placeholder"></textarea></div>
           <button class="btn btn-primary iconbtn composer-send send-btn" type="button" id="composerSend" data-t-aria="script.send" data-t-title="script.send"><svg class="ic-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/></svg><svg class="ic-regen" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8M21 3v5h-5"/></svg><span class="lbl-regen" data-t="script.regenerate"></span></button>
         </div>
         <div class="ferr" id="composerError" role="alert"></div>
@@ -681,7 +689,13 @@
               </span>
             </div>
             <span class="pill warn" id="profileBaselineListenMessage" role="status" hidden></span>
-            <audio id="profileBaselineAudio" controls preload="none" hidden data-t-aria="profile.listenAria" style="margin-top:10px;width:100%"></audio>
+            <div class="player bl-player" id="profileBaselinePlayer" hidden>
+              <button class="btn btn-primary iconbtn" type="button" id="profileBaselinePlayBtn" data-t-aria="common.play"></button>
+              <input type="range" id="profileBaselineSeek" min="0" max="100" value="0" step="1" data-t-aria="report.seek">
+              <span class="t" id="profileBaselinePlayTime">0:00 / 0:00</span>
+              <button class="btn btn-sm player-speed" type="button" id="profileBaselineSpeed" data-t-aria="report.speedAria">1x</button>
+            </div>
+            <audio id="profileBaselineAudio" preload="auto" hidden data-t-aria="profile.listenAria"></audio>
           </td>
         </tr>
       </tbody>
@@ -925,7 +939,11 @@
   <div class="timer" id="profileBaselineTimer" role="timer" aria-live="off"></div>
   <div class="lvl" id="profileBaselineLevel" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="profileBaselineBarWrap" data-t-aria="profile.progress"><i id="profileBaselineBar"></i></div>
-  <div class="blbtns"><button class="btn btn-record" type="button" id="profileBaselineStart"></button></div>
+  <div class="blbtns">
+    <button class="btn btn-record" type="button" id="profileBaselineStart"></button>
+    <button class="btn" type="button" id="profileBaselinePause" hidden></button>
+    <button class="btn btn-danger-ghost" type="button" id="profileBaselineDiscard" data-t="profile.discard" hidden></button>
+  </div>
   <div class="blmsgs"><span class="pill" id="profileBaselineStatus" role="status"></span></div>
   <div class="actions"><button class="btn" type="button" id="baselineRecorderClose" data-close data-t="common.close"></button></div>
 </div></div>
@@ -939,7 +957,7 @@
   <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="baselineGateBarWrap" data-t-aria="profile.progress"><i id="baselineGateBar"></i></div>
   <div class="row" style="margin-top:12px"><span class="pill" id="baselineGateStatus" role="status"></span></div>
   <p class="note" style="margin-top:12px" data-t="gate.note"></p>
-  <div class="actions"><button class="btn btn-danger" type="button" id="baselineGateLogout" data-t="gate.logout"></button><button class="btn" type="button" id="baselineGatePause" hidden></button><button class="btn btn-primary" type="button" id="baselineGateAgree"></button></div>
+  <div class="actions"><button class="btn btn-danger" type="button" id="baselineGateLogout" data-t="gate.logout"></button><button class="btn btn-danger-ghost" type="button" id="baselineGateDiscard" data-t="profile.discard" hidden></button><button class="btn" type="button" id="baselineGatePause" hidden></button><button class="btn btn-primary" type="button" id="baselineGateAgree"></button></div>
 </div></div>
 
 <!-- Detail Page (phones only): View details opens the score details as a page sliding in from the right -->

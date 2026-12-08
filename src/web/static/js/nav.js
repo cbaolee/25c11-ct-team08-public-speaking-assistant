@@ -162,6 +162,7 @@ export function go(name, opts) {
       return;
     }
     resetProfileDraft();
+    const ba = $('#profileBaselineAudio'); if (ba && !ba.paused) ba.pause();
   }
   if (S.screen === 'settings' && name !== 'settings') leaveSettings();
   if (name !== 'practice' && S.evaluation && !S.evaluation.background) minimizeEval();

@@ -253,7 +253,7 @@ RENDER.report = function () {
   if (!s) { go('home'); return; }
   if ($('#repMain').parentElement === $('#practiceReportHost')) { endLeaving(); delete $('#practiceReportHost').dataset.sid; }
   mountReport($('#screenReport'));
-  $('#repMeta').textContent = T('report.meta', { title: s.title, accent: s.accent ? T('report.accentPart', { accent: s.accent }) : '' });
+  $('#repMeta').textContent = s.title || '';
   $('#repHeadActions').hidden = false;
   renderReportBody(s);
 };

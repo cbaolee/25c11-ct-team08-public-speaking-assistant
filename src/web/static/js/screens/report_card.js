@@ -20,6 +20,7 @@ import { dayLabel, markNumbers, monthLabel, practiceKeys, trendFromSessions, tre
 
 export const REPORT_KINDS = ['weekly', 'monthly', 'overview'];
 const LATEST_URL = { weekly: '/api/weekly-reports/latest', monthly: '/api/monthly-reports/latest', overview: '/api/overview-report' };
+const LIST_URL = { weekly: '/api/weekly-reports', monthly: '/api/monthly-reports' };
 const KIND_KEY = 'psa.report.kind.v1';   // the Report Card's last choice
 const ADDED_KEY = id => 'psa.weekly.added.v1.' + id;   // reports whose plan was added, per user
 const PLAN_COLOR = 'lime';
@@ -199,18 +200,26 @@ async function addPlan(button) {
   renderReportCard();
 }
 
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ICON_DEL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 /* Delete button of a History row (the row itself opens): an icon on a phone, a word on a PC (CSS .btn-ict) */
 export function deleteButton(delAttr, label) {
   return '<button class="btn btn-danger-ghost btn-sm btn-ict" type="button" ' + delAttr + ' aria-label="' + esc(T('history.delete') + ': ' + label) + '">' + ICON_DEL + '<span class="bt">' + esc(T('history.delete')) + '</span></button>';
 }
-export function openReportLink(link) {
+
+/* ---- Report link (?weekly=<Monday> or ?monthly=<day 1>, from the report emails): open that report in Report Card ---- */
+export async function openReportLink(link) {
+  const kind = link.kind === 'monthly' ? 'monthly' : 'weekly';
   const all = reports();
-  all.kind = link.kind === 'monthly' ? 'monthly' : 'weekly';
-  const pick = $('#reportKind');
-  if (pick) pick.value = all.kind;
-  renderReportCard();
+  all.kind = kind;
+  try { localStorage.setItem(KIND_KEY, kind); } catch (_) { /* storage blocked */ }
   go('home', { scrollTo: 'reportCard' });
+  renderReportCard();
+  if (!link.start) return;
+  const res = await api(LIST_URL[kind] + '/' + encodeURIComponent(link.start)).then(readJson).catch(() => null);
+  if (!res || !res.ok || !res.j || !res.j.report) { toast(T('reportCard.linkGone')); return; }
+  all[kind] = { loaded: true, report: res.j.report, failed: false };
+  renderReportCard();
 }
 
 /* ---- the browser's time zone, kept in the profile so the server knows the user's week and month ---- */

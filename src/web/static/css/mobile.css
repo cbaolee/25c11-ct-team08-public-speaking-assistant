@@ -45,6 +45,10 @@
   .settings-detail .back-btn { position: sticky; flex: none; margin: 0 0 -40px; }
   .settings-detail section > h3 { min-height: 40px; display: flex; align-items: center; padding-left: 52px; padding-right: 44px; margin-top: 0; }
   .l-auth .back-btn { float: none; position: static; }
+  .l-auth .pw-rules { margin-top: 8px; padding: 8px 10px; }
+  .l-auth .pw-rules-title { font-size: 12.5px; margin-bottom: 4px; }
+  .l-auth .pw-rule { font-size: 13px; }
+  #authPassword2Err { margin-top: 6px; }
   .help-x { width: 40px; height: 40px; padding: 0; justify-content: center; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); color: var(--accent); }
   .help-x svg { display: block; }
   .help-x span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -56,6 +60,10 @@
   #wordCoach .wc-close { width: 36px; height: 36px; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); color: var(--accent); font-size: 22px; }
 
   /* ---- Report ---- */
+  #screenReport > .head { display: block; margin-bottom: 16px; }
+  #screenReport > .head h1 { min-height: 40px; display: flex; align-items: center; }
+  #repMeta { clear: both; margin-top: 8px; max-width: none; width: 100%; }
+  #repHeadActions { margin-top: 10px; }
   #screenReport .rep-actions, #screenPractice.is-report .rep-actions, #repHeadActions .btn[data-scroll] { display: none; }
   /* Order on phones: Overview (AI Coach), Key numbers, Score card (with inline sliding details), Transcript & Volume */
   .rep { display: flex; flex-direction: column; gap: 16px; }
@@ -64,8 +72,26 @@
   #repKeyNumbers { order: 2; }
   #repScoreCard { order: 3; }
   .rep-left > :not(#repOverview):not(#repKeyNumbers) { order: 4; }
-  #player { top: calc(var(--hh, 61px) + 56px); }
+  #player { top: calc(var(--hh, 61px) + 8px); gap: 8px; padding: 8px 10px; }
+  #player .t { min-width: 70px; font-size: 12px; }
   #volBox { margin-top: 0 !important; }
+
+  /* ---- Profile & Baseline ---- */
+  .profile-card { padding: 20px 16px; }
+  .pf-kvt .bl-tr { display: block; }
+  .pf-kvt .bl-tr th, .pf-kvt .bl-tr td { display: block; width: 100%; padding: 6px 0; }
+  .pf-kvt .bl-tr th { padding-top: 10px; padding-bottom: 4px; }
+  .player.bl-player { gap: 8px; padding: 8px 10px; }
+  .player.bl-player .t { min-width: 70px; font-size: 12px; }
+  #baselineRecorder .blbtns { display: flex; flex-wrap: wrap; gap: 8px; }
+  #baselineRecorder .blbtns #profileBaselineStart { flex: 1 0 100%; justify-content: center; }
+  #baselineRecorder .blbtns #profileBaselinePause,
+  #baselineRecorder .blbtns #profileBaselineDiscard { flex: 1 1 calc(50% - 4px); justify-content: center; }
+  #baselineGate .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  #baselineGate .actions #baselineGateAgree { order: 1; flex: 1 0 100%; justify-content: center; }
+  #baselineGate .actions #baselineGatePause { order: 2; flex: 1 1 calc(50% - 4px); justify-content: center; }
+  #baselineGate .actions #baselineGateDiscard { order: 3; flex: 1 1 calc(50% - 4px); justify-content: center; }
+  #baselineGate .actions #baselineGateLogout { order: 4; flex: 1 0 100%; justify-content: center; }
 
   /* Detail Page: full page under the top bar, slides in from the right; the Back Icon is pinned at its top left */
   .dpage { position: fixed; top: var(--hh, 61px); left: 0; right: 0; bottom: 0; z-index: 45; overflow-y: auto; overscroll-behavior: contain;

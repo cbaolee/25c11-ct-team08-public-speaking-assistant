@@ -29,7 +29,20 @@
       return d && d.type === 'string_too_long' && Array.isArray(d.loc) && d.loc.some(function (k) { return /password/i.test(String(k)); });
     });
   }
-  const api = { MAX_PASSWORD_LENGTH, isValidAge, isSignupReady, isPasswordTooLongError };
+  function evaluateSignupPassword(password, password2, minPassword, maxPassword, touched) {
+    const pw = String(password ?? '');
+    const pw2 = String(password2 ?? '');
+    const max = maxPassword == null ? MAX_PASSWORD_LENGTH : maxPassword;
+    const t = touched || {};
+    const lenOk = pw.length >= minPassword && pw.length <= max;
+    const lenState = lenOk ? 'ok' : (t.pw || pw.length > 0 ? 'err' : 'idle');
+    const matchOk = pw.length > 0 && pw2.length > 0 && pw === pw2;
+    const matchErr = (pw2.length > 0 && pw2 !== pw) || (!!t.pw2 && pw2 !== pw);
+    const matchState = matchOk ? 'ok' : (matchErr ? 'err' : 'idle');
+    const boxState = (lenState === 'err' || matchState === 'err') ? 'err' : (lenState === 'ok' && matchState === 'ok' ? 'ok' : 'idle');
+    return { lenState, matchState, boxState };
+  }
+  const api = { MAX_PASSWORD_LENGTH, isValidAge, isSignupReady, isPasswordTooLongError, evaluateSignupPassword };
   root.SignupForm = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

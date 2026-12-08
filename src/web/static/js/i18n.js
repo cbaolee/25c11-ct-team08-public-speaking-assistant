@@ -40,15 +40,16 @@ export const TEXT = {
     okSignup: 'Account created. Please log in.', okLogin: 'Signed in.',
     consentLabel: 'I agree that the app records my voice to analyse my speaking. Recording is required to use the app.',
     consentNote: 'You cannot create an account without agreeing to recording.', errConsent: 'Tick the recording box to create an account.',
-    errTaken: 'An account with this email already exists. Log in instead.', password2: 'Repeat password', errMismatch: 'The two passwords do not match.', errRepeat: 'Repeat your password.', hintSignedUp: 'Account created. Log in to continue.'
+    errTaken: 'An account with this email already exists. Log in instead.', password2: 'Repeat password', errMismatch: 'The two passwords do not match.', errRepeat: 'Repeat your password.', hintSignedUp: 'Account created. Log in to continue.',
+    pwRulesTitle: 'Password requirements', pwRuleLen: '{min}–{max} characters', pwRuleMatch: 'Matches repeated password'
   },
 
   home: {
     guideHint: 'Click here', guideHintHover: 'Click here to see the Guide',
     greetMorning: 'Good morning, {name}', greetAfternoon: 'Good afternoon, {name}', greetEvening: 'Good evening, {name}',
-    summaryNew: 'Pick a script, read it aloud and get your first report.',
+    summaryNew: '0 sessions this week · latest score 0',
     summaryWeek: '{n} sessions this week · latest score {score}', summaryWeekOne: '1 session this week · latest score {score}', summaryIdle: 'No practice this week yet · latest score {score}',
-    ctaFirst: 'Start your first practice', ctaFocus: 'Practice', ctaScript: 'Create a script',
+    ctaFirst: 'Practice', ctaFocus: 'Practice', ctaScript: 'Create a script',
     more: 'Your progress and history', moreNew: 'Your progress will appear below',
     later: 'Your charts and practice history will appear here after your first practice.',
     progressTitle: 'Your progress',
@@ -76,7 +77,7 @@ export const TEXT = {
     trendTitle: 'Trend', trendAria: '{name} by day', axisDay: 'Day', axisPick: 'Score shown in the trend', overall: 'Overall score',
     planTitle: 'Recommended plan', practice: 'Practice now',
     empty: { weekly: 'Your first weekly report comes on Monday, after a week with practice.', monthly: 'Your first monthly report comes when a month with practice ends.', overview: 'Your overview report comes at the end of the month, after your first practice.' },
-    loadErr: 'The report could not be loaded.'
+    loadErr: 'The report could not be loaded.', linkGone: 'That report is no longer available.'
   },
 
   script: {
@@ -367,7 +368,7 @@ export const TEXT = {
     discardT: 'Discard unsaved changes?', discardD: 'You have unsaved changes to your profile details. Leave without saving?', discardOk: 'Discard',
     rowName: 'Name', rowGender: 'Gender', rowAge: 'Age', rowAccent: 'Target accent', rowBaseline: 'Baseline voice', rowBaselineDone: 'Recorded on {date}', rowNotSet: 'Not set',
     baselineTitle: 'Baseline voice', baselineNote: 'Read the passage naturally, as in a normal conversation. Your pitch and pauses are compared with this recording.',
-    start: 'Start recording', stop: 'Stop recording', again: 'Record again', recording: 'Recording...',
+    start: 'Start recording', stop: 'Stop recording', again: 'Record again', discard: 'Discard & restart', recording: 'Recording...',
     saved: 'Baseline saved on {date}', none: 'No baseline yet', tooShort: 'Too short: record at least {n} s',
     analysing: 'Analysing your baseline...',
     listen: 'Listen to my baseline', listenAria: 'Your baseline recording',
