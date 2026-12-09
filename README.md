@@ -126,7 +126,7 @@ Code layout, data model and design decisions: [architecture.md](architecture.md)
 | Document | Content |
 | --- | --- |
 | [Architecture](architecture.md) | Parts, pipelines, data, security, configuration, operations |
-| [Decision records](docs/adr/) | ADR-001 … ADR-024 (ADR-019 and ADR-023 are reserved) |
+| [Decision records](docs/adr/) | ADR-001 … ADR-027 (ADR-019 and ADR-023 are reserved) |
 | [Technical challenge analysis](docs/challenge_analysis.md) | The three technical challenges and how they are solved |
 | [Naming conventions](docs/conventions/naming_conventions.md) | Code, branch, commit and PR names |
 | [Naming glossary](docs/conventions/naming_glossary.md) | Names of UI parts |

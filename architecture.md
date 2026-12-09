@@ -114,7 +114,8 @@ src/audio_processing/         Evaluate and Baseline Pipeline (5)
 ├── evaluate_jobs.py          Background evaluate jobs, cancel, one per user, server-wide line (ADR-021)
 ├── progress.py               Stage weights to a percent
 ├── probe.py, decode.py       Format and length checks; FFmpeg to 16 kHz mono master WAV
-├── vad.py                    Silero VAD: speech segments, pauses, pause classes
+├── vad.py                    Silero VAD: speech segments, pauses, pause classes; VAD Model Pools
+├── cpu_gate.py               CPU Gate: CPU slots of Evaluate jobs, lent out during STT requests
 ├── stt.py                    Deepgram, then Gladia, over the key pool
 ├── text_norm.py              Script and transcript normalisation, fillers, sentences
 ├── alignment.py              Two-level word alignment (ADR-005)
@@ -373,7 +374,9 @@ Scores are shown with one decimal, rounded half-up after removing float noise.
 | --- | --- |
 | Practice recording | 1,920 s (32 min); the browser stops itself at `max_audio_seconds` and keeps the take |
 | Upload | 100 MB; a too-large file gets a hint to send MP3 or M4A |
-| Jobs at once | `max_running_global` 1 on the server, `max_running_per_user` 1; others wait in line ([ADR-021](docs/adr/ADR-021.md)) |
+| Jobs at once | `max_running_global` 3 on the server, `max_running_per_user` 1; others wait in line ([ADR-021](docs/adr/ADR-021.md)) |
+| CPU slots | `cpu_slots` 2 (`max_running_global` 3): running jobs doing CPU-heavy work at once. A job lends its slot while it waits for the STT service; the job sent first gets the next free slot (`cpu_gate.py`, [ADR-027](docs/adr/ADR-027.md)) |
+| VAD models | One Silero model may run one analysis at a time: two at once killed the server process. VAD Model Pools: `[vad] baseline_models` (1) for baseline uploads, one Evaluate model per CPU slot; callers wait in arrival order |
 | Timeouts | `decode_timeout_s` 90, `stt_connect_timeout_s` 30, `stt_read_timeout_s` 120, client wait `max_wait_s` 360 from the start of the run |
 | Measured (32-min recording, 4,000-word script) | 138 s with Deepgram, 118 s with Gladia, then 29 s Opus encoding before saving |
 
@@ -868,6 +871,7 @@ CI (`.github/workflows/ci.yml`) runs `uv sync --locked`, Ruff, pytest and the no
 | [ADR-017](docs/adr/ADR-017.md) | Gibberish guard, category guard and Generate at Turn 1 |
 | [ADR-018](docs/adr/ADR-018.md) | Script check on Use this script (superseded by ADR-026, D7 stays) |
 | [ADR-026](docs/adr/ADR-026.md) | No check on Use this script, OpenAI Moderation removed |
+| [ADR-027](docs/adr/ADR-027.md) | VAD Model Pools (one analysis per Silero model) and CPU slots for Evaluate jobs |
 | [ADR-020](docs/adr/ADR-020.md) | Client cache and write outbox |
 | [ADR-021](docs/adr/ADR-021.md) | Evaluate queue and thread limit |
 | [ADR-022](docs/adr/ADR-022.md) | Report a problem goes to Discord through the server |
