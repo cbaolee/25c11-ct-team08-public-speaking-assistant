@@ -67,8 +67,47 @@ def test_detect_speech_converts_samples_to_seconds_and_passes_params(tmp_path, m
     assert not seen.get("return_seconds", False)
 
 
-def test_model_is_loaded_only_once():
-    vad_module._load_model.cache_clear()
-    first = vad_module._load_model()
-    second = vad_module._load_model()
-    assert first is second
+def test_pool_reuses_its_model_and_loads_lazily(monkeypatch):
+    made = []
+    monkeypatch.setattr(vad_module, "_new_model", lambda: made.append(object()) or made[-1])
+    pool = vad_module.VadModelPool(1)
+    assert made == []
+    with pool.borrow() as first:
+        pass
+    with pool.borrow() as second:
+        pass
+    assert first is second and len(made) == 1
+
+
+def test_pool_never_lends_one_model_to_two_threads(monkeypatch):
+    """Two analyses on one Silero model at once killed the server process: never allow it."""
+    import threading
+    import time
+
+    monkeypatch.setattr(vad_module, "_new_model", object)
+    pool = vad_module.VadModelPool(1)
+    busy, overlaps = set(), []
+
+    def work():
+        with pool.borrow() as model:
+            if id(model) in busy:
+                overlaps.append(model)
+            busy.add(id(model))
+            time.sleep(0.02)
+            busy.discard(id(model))
+
+    threads = [threading.Thread(target=work) for _ in range(6)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert overlaps == []
+
+
+def test_pool_of_two_gives_two_different_models(monkeypatch):
+    monkeypatch.setattr(vad_module, "_new_model", object)
+    pool = vad_module.VadModelPool(2)
+    with pool.borrow() as a, pool.borrow() as b:
+        assert a is not b
+
+
+def test_baseline_and_evaluate_lanes_have_separate_pools():
+    assert vad_module.VAD_POOLS["baseline"] is not vad_module.VAD_POOLS["evaluate"]

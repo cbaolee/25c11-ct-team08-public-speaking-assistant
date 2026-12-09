@@ -1,9 +1,12 @@
+import queue
+import threading
 import wave
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
 
+from src.app.constants import CONSTANTS
 from src.audio_processing.alignment import AlignedItem
 from src.audio_processing.contracts import (
     MASTER_SAMPLE_RATE,
@@ -45,11 +48,45 @@ def find_pauses(segments: list[SpeechSegment], *, min_pause_s: float) -> list[Pa
     return pauses
 
 
-@lru_cache(maxsize=1)
-def _load_model():
+def _new_model():
     from silero_vad import load_silero_vad
 
-    return load_silero_vad()
+    return load_silero_vad()   # a new, independent model object on every call
+
+
+class VadModelPool:
+    """A fixed number of Silero models for one lane. A Silero model keeps state while it runs and
+    is not safe to call from two threads at once (two calls together killed the server process),
+    so each call borrows a model of its own. Callers that find no free model wait in arrival
+    order. Models are loaded on first need, one at a time."""
+
+    def __init__(self, size: int):
+        if size < 1:
+            raise ValueError("A VAD model pool needs at least one model")
+        self.size = size
+        self._free: queue.Queue = queue.Queue()
+        self._made = 0
+        self._load_lock = threading.Lock()
+
+    @contextmanager
+    def borrow(self) -> Iterator[object]:
+        with self._load_lock:
+            if self._free.empty() and self._made < self.size:
+                self._free.put(_new_model())
+                self._made += 1
+        model = self._free.get()   # blocks while every model of the lane is in use
+        try:
+            yield model
+        finally:
+            self._free.put(model)
+
+
+# Baseline uploads and Evaluate jobs never share a model. Evaluate has one model per CPU slot
+# ([evaluate_job] cpu_slots): VAD only runs while a job holds a slot, so it never waits there.
+VAD_POOLS = {
+    "baseline": VadModelPool(CONSTANTS["vad"]["baseline_models"]),
+    "evaluate": VadModelPool(CONSTANTS["evaluate_job"]["cpu_slots"]),
+}
 
 
 def _read_samples(path: Path):
@@ -67,19 +104,23 @@ def _read_samples(path: Path):
     return torch.from_numpy(samples)
 
 
-def detect_speech(master: MasterAudio, *, params: VadParams) -> list[SpeechSegment]:
+def detect_speech(
+    master: MasterAudio, *, params: VadParams, lane: str = "evaluate"
+) -> list[SpeechSegment]:
+    """lane: "baseline" or "evaluate", the VAD model pool to borrow from (see VAD_POOLS)."""
     from silero_vad import get_speech_timestamps
 
     samples = _read_samples(master.path)
-    raw = get_speech_timestamps(
-        samples,
-        _load_model(),
-        threshold=params.threshold,
-        sampling_rate=MASTER_SAMPLE_RATE,
-        min_speech_duration_ms=params.min_speech_duration_ms,
-        min_silence_duration_ms=params.min_silence_duration_ms,
-        speech_pad_ms=params.speech_pad_ms,
-    )
+    with VAD_POOLS[lane].borrow() as model:
+        raw = get_speech_timestamps(
+            samples,
+            model,
+            threshold=params.threshold,
+            sampling_rate=MASTER_SAMPLE_RATE,
+            min_speech_duration_ms=params.min_speech_duration_ms,
+            min_silence_duration_ms=params.min_silence_duration_ms,
+            speech_pad_ms=params.speech_pad_ms,
+        )
     return [
         SpeechSegment(
             start_s=item["start"] / MASTER_SAMPLE_RATE, end_s=item["end"] / MASTER_SAMPLE_RATE

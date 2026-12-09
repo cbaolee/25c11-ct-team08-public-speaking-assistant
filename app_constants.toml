@@ -288,10 +288,14 @@ threadpool_tokens = 100
 # about 170 s plus a Deepgram failure, the coach note and the storage upload.
 job_ttl_s = 900
 max_running_per_user = 1
-# Jobs running at once on the whole server. One job uses most of a CPU core for minutes, so
-# more jobs wait in a first-in, first-out line ("Waiting · #n in line"). max_wait_s on the
-# client counts from when a job starts running, not from when it joins the line.
+# x: jobs running at once on the whole server; the others wait in a first-in, first-out line
+# ("Waiting · #n in line"). max_wait_s on the client counts from when a job starts running.
 max_running_global = 1
+# y: running jobs doing CPU-heavy work at once (decode, VAD, Opus encode, align, pitch, semantic).
+# A job gives its CPU slot back while it waits for the speech-to-text service and takes one again
+# afterwards; the job that was sent first gets the next free slot. Each slot has its own Evaluate
+# VAD model, so y also sets how many of those models are loaded. Keep y <= max_running_global.
+cpu_slots = 1
 poll_interval_ms = 700
 max_wait_s = 360  # must equal EVAL_JOB.maxWaitS in state.js
 stt_estimate_tau_s = 20  # client-side estimate inside the stt stage (not measured progress)
@@ -468,3 +472,9 @@ free_topic_turn1_ready_words = 40
 
 [idempotency]
 pending_lease_s = 30 # provisional, not measured (08/12/2026)
+
+[vad]
+# Silero VAD models kept for baseline uploads (separate from the Evaluate models, see
+# [evaluate_job] cpu_slots). Baseline uploads borrow them one at a time in arrival order:
+# one model must never run two analyses at once.
+baseline_models = 1

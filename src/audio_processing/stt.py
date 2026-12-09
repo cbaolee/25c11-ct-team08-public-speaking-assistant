@@ -17,6 +17,7 @@ from src.audio_processing.contracts import (
     SttUnavailable,
     WordTimestamp,
 )
+from src.audio_processing.cpu_gate import waiting_on_network
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,8 @@ def call_deepgram(master: MasterAudio, *, api_key: str, model: str = "nova-2") -
     url = f"https://api.deepgram.com/v1/listen?model={model}&filler_words=true&punctuate=true&utterances=false"
     headers = {"Authorization": f"Token {api_key}", "Content-Type": _mime_of(master.path)}
 
-    with open(master.path, "rb") as f:
+    # Only waiting for Deepgram here: an Evaluate job lends its CPU slot to the next job
+    with waiting_on_network(), open(master.path, "rb") as f:
         response = requests.post(url, headers=headers, data=f, timeout=STT_TIMEOUT)
     response.raise_for_status()
 
@@ -71,7 +73,7 @@ def call_gladia(master: MasterAudio, *, api_key: str) -> SttResult:
     url = "https://api.gladia.io/audio/text/audio-transcription/"
     headers = {"x-gladia-key": api_key}
 
-    with open(master.path, "rb") as f:
+    with waiting_on_network(), open(master.path, "rb") as f:
         files = {"audio": (master.path.name, f, _mime_of(master.path))}
         response = requests.post(url, headers=headers, files=files, timeout=STT_TIMEOUT)
 

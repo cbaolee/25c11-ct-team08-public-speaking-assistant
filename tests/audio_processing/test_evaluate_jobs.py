@@ -336,3 +336,18 @@ def test_api_done_progress(monkeypatch, tmp_path):
     state = TestClient(main.app).get(f"/api/evaluate/{job.job_id}").json()
     assert state["status"] == "done"
     assert state["progress"] == 100
+
+
+def test_cpu_slots_must_be_between_one_and_the_running_limit():
+    with pytest.raises(ValueError):
+        EvaluateJobStore(global_limit=1, cpu_slots=2)
+    with pytest.raises(ValueError):
+        EvaluateJobStore(global_limit=2, cpu_slots=0)
+    assert EvaluateJobStore(global_limit=3, cpu_slots=2).cpu_gate.slots == 2
+
+
+def test_jobs_are_numbered_in_sending_order(tmp_path):
+    store = EvaluateJobStore(limit=5)
+    first = store.create_job("u1", tmp_path)
+    second = store.create_job("u2", tmp_path)
+    assert first.seq < second.seq
