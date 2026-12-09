@@ -198,7 +198,7 @@ def _start_blocking_job(store, user, tmp_path, name):
 
 
 def test_second_job_waits_first_in_line_then_runs(tmp_path):
-    store = EvaluateJobStore(global_limit=1)
+    store = EvaluateJobStore(global_limit=1, cpu_slots=1)
     job1, started1, release1, worker1 = _start_blocking_job(store, "user-a", tmp_path, "a")
     assert started1.wait(WAIT_S)
     job2, started2, release2, worker2 = _start_blocking_job(store, "user-b", tmp_path, "b")
@@ -219,7 +219,7 @@ def test_second_job_waits_first_in_line_then_runs(tmp_path):
 
 
 def test_line_keeps_arrival_order_and_positions(tmp_path):
-    store = EvaluateJobStore(global_limit=1)
+    store = EvaluateJobStore(global_limit=1, cpu_slots=1)
     job1, started1, release1, worker1 = _start_blocking_job(store, "user-a", tmp_path, "a")
     assert started1.wait(WAIT_S)
     job2, _, release2, worker2 = _start_blocking_job(store, "user-b", tmp_path, "b")
@@ -238,7 +238,7 @@ def test_line_keeps_arrival_order_and_positions(tmp_path):
 
 
 def test_cancel_waiting_job_leaves_the_line(tmp_path):
-    store = EvaluateJobStore(global_limit=1)
+    store = EvaluateJobStore(global_limit=1, cpu_slots=1)
     job1, started1, release1, worker1 = _start_blocking_job(store, "user-a", tmp_path, "a")
     assert started1.wait(WAIT_S)
     job2, started2, _, worker2 = _start_blocking_job(store, "user-b", tmp_path, "b")
@@ -258,7 +258,7 @@ def test_cancel_waiting_job_leaves_the_line(tmp_path):
 
 
 def test_each_user_still_has_one_job_while_waiting(tmp_path):
-    store = EvaluateJobStore(limit=1, global_limit=1)
+    store = EvaluateJobStore(limit=1, global_limit=1, cpu_slots=1)
     job1, started1, release1, worker1 = _start_blocking_job(store, "user-a", tmp_path, "a")
     assert started1.wait(WAIT_S)
     job2, _, release2, worker2 = _start_blocking_job(store, "user-b", tmp_path, "b")

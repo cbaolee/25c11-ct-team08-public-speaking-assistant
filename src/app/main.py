@@ -115,6 +115,7 @@ from src.app.write_safety import (
     idempotent_write,
 )
 from src.audio_processing.contracts import AudioRejected, SttUnavailable, VadParams
+from src.audio_processing.cpu_gate import waiting_on_network
 from src.audio_processing.evaluate_jobs import EvaluateJobStore, RateLimited, run_evaluate_job
 from src.audio_processing.pipeline import evaluate_session
 from src.text_processing.category_guard import warm_category_prototypes
@@ -480,28 +481,29 @@ def _save_result_to_history(
             encode_opus(source_audio_path, encoded_path)
             audio_path = build_object_path(user_id, session_id, ".webm")
             audio_bytes = encoded_path.read_bytes()
-            repos.files.upload_file(
-                user_id,
-                settings.audio_bucket,
-                audio_path,
-                audio_bytes,
-                "audio/webm",
-                upsert=True,
-            )
-            uploaded_paths.append((settings.audio_bucket, audio_path))
-
             result_json = result.model_dump(mode="json")
             result_without_series, series_json = split_series(result_json)
             series_path = build_object_path(user_id, session_id, ".series.json")
-            repos.files.upload_file(
-                user_id,
-                settings.series_bucket,
-                series_path,
-                json.dumps(series_json, separators=(",", ":")).encode("utf-8"),
-                "application/json",
-                upsert=True,
-            )
-            uploaded_paths.append((settings.series_bucket, series_path))
+            # Uploads only wait for Supabase: an Evaluate job lends its CPU slot meanwhile
+            with waiting_on_network():
+                repos.files.upload_file(
+                    user_id,
+                    settings.audio_bucket,
+                    audio_path,
+                    audio_bytes,
+                    "audio/webm",
+                    upsert=True,
+                )
+                uploaded_paths.append((settings.audio_bucket, audio_path))
+                repos.files.upload_file(
+                    user_id,
+                    settings.series_bucket,
+                    series_path,
+                    json.dumps(series_json, separators=(",", ":")).encode("utf-8"),
+                    "application/json",
+                    upsert=True,
+                )
+                uploaded_paths.append((settings.series_bucket, series_path))
         else:
             result_without_series = result.model_dump(mode="json")
             series_path = None
@@ -531,11 +533,12 @@ def _save_result_to_history(
             baseline_id=baseline_id,
             script_id=script_id,
         )
-        repos.sessions.create_session(user_id, session_row)
-        try:
-            _prune_old_sessions(repos, user_id)
-        except Exception:
-            logger.exception("Could not prune old sessions for user %s", user_id)
+        with waiting_on_network():
+            repos.sessions.create_session(user_id, session_row)
+            try:
+                _prune_old_sessions(repos, user_id)
+            except Exception:
+                logger.exception("Could not prune old sessions for user %s", user_id)
         return str(session_id)
     except Exception:
         for bucket, path in uploaded_paths:
