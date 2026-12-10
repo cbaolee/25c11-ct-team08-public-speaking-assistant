@@ -47,6 +47,21 @@ context_window_max_entries = _script["context_window_max_entries"]
 context_compaction_keep_recent = _script["context_compaction_keep_recent"]
 context_compaction_max_summary_chars = _script["context_compaction_max_summary_chars"]
 default_compaction_model = str(_script["groq_compaction_model"])
+groq_prompt_guard_models: tuple[str, ...] = tuple(
+    str(m).strip()
+    for m in _script.get(
+        "groq_prompt_guard_models",
+        ["meta-llama/llama-prompt-guard-2-86m", "meta-llama/llama-prompt-guard-2-22m"],
+    )
+    if str(m).strip()
+)
+groq_prompt_guard_timeout_s = float(_script.get("groq_prompt_guard_timeout_s", 4.0))
+groq_prompt_guard_max_chars = int(_script.get("groq_prompt_guard_max_chars", 1800))
+groq_prompt_guard_threshold = float(_script.get("groq_prompt_guard_threshold", 0.85))
+default_safeguard_model = str(_script.get("groq_safeguard_model", "")).strip()
+edit_guard_timeout_s = float(_script.get("edit_guard_timeout_s", 2.0))
+edit_guard_max_tokens = int(_script.get("edit_guard_max_tokens", 48))
+edit_guard_max_wait_s = float(_script.get("edit_guard_max_wait_s", 1.0))
 chat_session_store_capacity = int(_script["chat_session_store_capacity"])
 chat_session_ttl_s = float(_script["chat_session_ttl_s"])
 slot_coverage_min_score = float(_script["slot_coverage_min_score"])
@@ -207,6 +222,12 @@ class Settings(BaseSettings):
     groq_llm_fallback_model_2: str = ""
     groq_compaction_model: str = Field(
         default_factory=_from_toml_optional("script", "groq_compaction_model", "openai/gpt-oss-20b")
+    )
+    groq_safeguard_model: str = Field(
+        default_factory=_from_toml_optional("script", "groq_safeguard_model", "")
+    )
+    groq_edit_guard_model: str = Field(
+        default_factory=_from_toml_optional("script", "groq_edit_guard_model", "qwen/qwen3.8-27b")
     )
     help_model: str = Field(
         default_factory=_from_toml_optional("help", "help_model", "openai/gpt-oss-20b")

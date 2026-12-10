@@ -348,6 +348,11 @@ class ChatSessionState:
     last_active_at: float = field(default_factory=time.time)
     initial_prompt_msg_id: str | None = None
     user_note_msg_ids: dict[str, str] = field(default_factory=dict)
+    last_generated_script: str | None = None
+    last_script_title: str | None = None
+    last_script_source: Literal["template", "llm"] | None = None
+    last_template_id: str | None = None
+    rewrite_count: int = 0
 
     def touch(self) -> None:
         """Update last active timestamp for sliding TTL."""

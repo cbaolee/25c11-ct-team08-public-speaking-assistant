@@ -610,7 +610,32 @@ body:has(#screenScriptStudio.active .studio.has-draft) main { max-width: min(152
 #screenScriptStudio .composer .row.composer-setup { margin-bottom: 10px; gap: 8px; align-items: center; padding-right: 78px; }
 #screenScriptStudio .composer.is-locked .composer-setup { display: none !important; }
 #screenScriptStudio .composer-input-row { align-items: flex-end; gap: 8px; flex-wrap: nowrap; }
-#screenScriptStudio .composer-hint { margin: 7px 0 0; font-size: 12.5px; line-height: 1.4; }
+#screenScriptStudio .composer-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 7px; }
+#screenScriptStudio .composer-hint { margin: 0; font-size: 12.5px; line-height: 1.4; flex: 1 1 160px; min-width: 0; }
+#screenScriptStudio .composer-new-ver { position: relative; min-height: 30px; padding: 4px 10px; font-size: 12.5px; white-space: nowrap; flex: none; }
+#screenScriptStudio .composer-new-ver[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #0F172A;
+  color: #F8FAFC;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, .24);
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity .15s ease, transform .15s ease;
+  z-index: 30;
+}
+#screenScriptStudio .composer-new-ver[data-tooltip]:hover::after,
+#screenScriptStudio .composer-new-ver[data-tooltip]:focus-visible::after { opacity: 1; transform: translateY(0); }
+@media (pointer: coarse) { #screenScriptStudio .composer-new-ver[data-tooltip]::after { display: none; } }
 #screenScriptStudio .composer.is-locked .composer-meta-row { padding-right: 78px; }
 @media (max-width: 720px) {
   #screenScriptStudio .studio-bar .studio-saved-btn { width: 34px; height: 34px; min-height: 34px; padding: 0; justify-content: center; border-radius: 50%; }

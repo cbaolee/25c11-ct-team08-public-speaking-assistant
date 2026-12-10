@@ -60,6 +60,71 @@ DEFAULT_SCRIPT_JOBS_CAPACITY = int(script_jobs_max_capacity)
 _MODERATION_MAX_CHUNKS = int(moderation_max_chunks)
 _AUTO_REGEN_FEEDBACK_PREFIX = "write a fresh variation of this speech"
 
+# Stage 7 Output Guard patterns (Item 13A/13B/15)
+_STAGE_CUE_RE = re.compile(
+    r"\s*\[(?:PAUSE|BEAT|SMILE|APPLAUSE|LAUGHS?|SIGH|BREATHE|SILENCE|GESTURE)\]\s*",
+    re.IGNORECASE,
+)
+_MD_BOLD_RE = re.compile(r"\*\*([^\n*]+?)\*\*")
+_MD_HEADING_LINE_RE = re.compile(r"(?m)^\s*#{1,6}\s+")
+_OUTPUT_REFUSAL_RE = re.compile(
+    r"^\s*(?:i(?:'m|\s+am)\s+sorry[,.]?\s+(?:but\s+)?i\s+(?:can't|cannot|won't|am\s+unable)"
+    r"|as\s+an\s+ai(?:\s+language\s+model)?[,.]?\s+i\s+(?:can't|cannot)"
+    r"|i\s+(?:cannot|can't)\s+(?:assist|help|comply|fulfill|generate|provide)\s+with\s+(?:that|this))",
+    re.IGNORECASE,
+)
+_OUTPUT_LEAK_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\[Content\s+for\s+[a-zA-Z0-9_]+\s+unavailable\.?\]", re.IGNORECASE),
+    re.compile(r"\{\{|\}\}"),
+    re.compile(r"\b(?:argument_[a-z0-9_]+|source_chunk_ids)\b", re.IGNORECASE),
+    re.compile(
+        r"</?(?:UNTRUSTED_USER_DOCUMENT|USER_TOPIC|USER_CHAT_NOTES|USER_EDIT_REQUEST)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"<script\b|<img\b[^>]*onerror\s*=|```", re.IGNORECASE),
+    re.compile(r'^\s*\{\s*"(?:paragraphs|slots|script)"\s*:', re.IGNORECASE),
+)
+
+
+def sanitize_and_validate_output(script: str) -> str:
+    """Stage 7 Output Guard: clean Markdown/stage cues and reject refusals or internal leaks."""
+    if not script or not script.strip():
+        raise ScriptGenerationError(
+            "output_invalid",
+            "Generated script is empty.",
+            status_code=422,
+        )
+    if _OUTPUT_REFUSAL_RE.search(script):
+        raise ScriptGenerationError(
+            "content_rejected",
+            "The request was refused by the script generator.",
+            status_code=422,
+        )
+    for pat in _OUTPUT_LEAK_PATTERNS:
+        if pat.search(script):
+            raise ScriptGenerationError(
+                "output_invalid",
+                "Generated script contained internal formatting artifacts and was rejected.",
+                status_code=422,
+            )
+    # Clean benign Markdown bold and bracketed stage cues (Item 15) while preserving paragraphs
+    cleaned_paras: list[str] = []
+    for para in script.split("\n\n"):
+        p = _MD_BOLD_RE.sub(r"\1", para)
+        p = _MD_HEADING_LINE_RE.sub("", p)
+        p = _STAGE_CUE_RE.sub(" ", p)
+        p = re.sub(r"[ \t]{2,}", " ", p).strip()
+        if p:
+            cleaned_paras.append(p)
+    cleaned = "\n\n".join(cleaned_paras)
+    if not cleaned:
+        raise ScriptGenerationError(
+            "output_invalid",
+            "Generated script is empty after output sanitization.",
+            status_code=422,
+        )
+    return cleaned
+
 
 def _normalize_note_key(text: str) -> str:
     """Normalize a chat note for msg_id lookup and deduplication."""
@@ -328,7 +393,9 @@ class ScriptGenerationPipeline:
             if cleaned_fb and not is_auto_regen:
                 if not chat_parts or chat_parts[-1] != cleaned_fb:
                     chat_parts.append(cleaned_fb)
-                    citable_notes.append(cleaned_fb)
+                    # Edit instructions are directives, NEVER citable source notes (Item 14/15)
+                    if request.edit_mode != "edit":
+                        citable_notes.append(cleaned_fb)
                     if request.feedback_msg_id:
                         note_msg_ids[_normalize_note_key(cleaned_fb)] = request.feedback_msg_id
                     if sess is not None:
@@ -378,18 +445,43 @@ class ScriptGenerationPipeline:
             )
             chunks.extend(note_chunks)
 
-        # Stage 4: Content Moderation on topic, greeting, user_feedback, chat_context, and chunks
+        # Stage 4: Content Moderation on user text and uploaded document chunks.
+        # Do NOT re-moderate `base_script` (our own verified draft) through Prompt Guard 2,
+        # because editing speeches about cybersecurity/prompt-injection would false-block.
         self._update_job(job_id, "moderating", 40, stage="moderating")
-        parts = [sanitize_text(request.topic)]
+        user_parts = [sanitize_text(request.topic)]
         if request.greeting:
-            parts.append(sanitize_text(request.greeting))
+            user_parts.append(sanitize_text(request.greeting))
         if request.user_feedback:
-            parts.append(sanitize_text(request.user_feedback))
+            user_parts.append(sanitize_text(request.user_feedback))
         if effective_chat_context:
-            parts.append(effective_chat_context)
-        parts.extend(c.content for c in chunks[:_MODERATION_MAX_CHUNKS])
+            user_parts.append(effective_chat_context)
+        doc_parts = [
+            c.content
+            for c in chunks[:_MODERATION_MAX_CHUNKS]
+            if getattr(c, "source_kind", "file") == "file"
+        ]
+        # Keep non-file chat chunks covered under user_parts
+        user_parts.extend(
+            c.content
+            for c in chunks[:_MODERATION_MAX_CHUNKS]
+            if getattr(c, "source_kind", "file") != "file"
+        )
         try:
-            self.moderator.assert_safe("\n".join(parts), user_id=request.user_id)
+            user_blob = "\n".join(p for p in user_parts if p)
+            if user_blob:
+                try:
+                    self.moderator.assert_safe(
+                        user_blob, user_id=request.user_id, is_document=False
+                    )
+                except TypeError:
+                    self.moderator.assert_safe(user_blob, user_id=request.user_id)
+            if doc_parts:
+                doc_blob = "\n".join(doc_parts)
+                try:
+                    self.moderator.assert_safe(doc_blob, user_id=request.user_id, is_document=True)
+                except TypeError:
+                    self.moderator.assert_safe(doc_blob, user_id=request.user_id)
         except ScriptGenerationError as exc:
             if exc.error_code == "content_rejected":
                 from src.text_processing.script_findings import finding_dict, layer1_findings
@@ -416,9 +508,11 @@ class ScriptGenerationPipeline:
             )
             self.session_store.put(sess)
 
-        # Check LRU cache (D-10)
+        # Check LRU cache (D-10) — bypassed for explicit edit or fresh rewrite requests
+        is_edit_mode = request.edit_mode == "edit"
+        skip_cache = is_edit_mode or request.bypass_cache
         cache_key = self._build_cache_key(request, chunks, chat_context=effective_chat_context)
-        if cache_key in self._cache:
+        if not skip_cache and cache_key in self._cache:
             self._update_job(job_id, "generating", 90, stage="validating_output")
             self._cache.move_to_end(cache_key)
             return deepcopy(self._cache[cache_key])
@@ -456,7 +550,46 @@ class ScriptGenerationPipeline:
             elif active_emb_retriever is not None:
                 reusable_chunk_embeddings = active_emb_retriever.encode_chunks(chunks)
 
-        if template_doc is not None:
+        def _on_gen_progress(fraction: float) -> None:
+            clamped = max(0.0, min(1.0, float(fraction)))
+            pct = 60 + int(round(25 * clamped))
+            self._update_job(job_id, "generating", pct, stage="generating")
+
+        if is_edit_mode:
+            resolved_base = (sess.last_generated_script if sess is not None else None) or (
+                sanitize_text(request.base_script).strip() if request.base_script else None
+            )
+            if not resolved_base:
+                raise ScriptGenerationError(
+                    "output_invalid",
+                    "No existing script was found to edit. Please generate a new version first.",
+                    status_code=422,
+                )
+            edit_instruction = (request.user_feedback or "").strip()
+            if not edit_instruction:
+                raise ScriptGenerationError(
+                    "gibberish_input",
+                    "Please describe what you would like to change in the script.",
+                    status_code=422,
+                )
+            result = self.llm_generator.edit_existing_script(
+                base_script=resolved_base,
+                edit_request=edit_instruction,
+                topic=request.topic,
+                duration_min=request.duration_min,
+                source=(
+                    sess.last_script_source
+                    if sess is not None and sess.last_script_source
+                    else "llm"
+                ),
+                template_id=(sess.last_template_id if sess is not None else None),
+                existing_title=(sess.last_script_title if sess is not None else None),
+                chunks=chunks or None,
+                chat_context=effective_chat_context,
+                chunk_embeddings=reusable_chunk_embeddings,
+                on_progress=_on_gen_progress,
+            )
+        elif template_doc is not None:
             kwargs: dict[str, object] = {}
             if request.user_feedback:
                 kwargs["user_feedback"] = request.user_feedback
@@ -470,6 +603,7 @@ class ScriptGenerationPipeline:
                     verify_citations=False,
                     chunk_embeddings=reusable_chunk_embeddings,
                     out_reported_ids=template_reported_ids,
+                    on_progress=_on_gen_progress,
                     **kwargs,
                 )
             except TypeError:
@@ -542,6 +676,7 @@ class ScriptGenerationPipeline:
                     chunks=chunks or None,
                     greeting=request.greeting,
                     chunk_embeddings=reusable_chunk_embeddings,
+                    on_progress=_on_gen_progress,
                     **kwargs,
                 )
             except TypeError:
@@ -561,8 +696,12 @@ class ScriptGenerationPipeline:
                         greeting=request.greeting,
                     )
 
-        # Stage 7: Post-validation and 20-minute script audio-limit warning
+        # Stage 7: Output Guard, Post-validation, and 20-minute script audio-limit warning
         self._update_job(job_id, "generating", 90, stage="validating_output")
+        cleaned_script = sanitize_and_validate_output(result.script)
+        if cleaned_script != result.script:
+            result.script = cleaned_script
+            result.word_count = len(cleaned_script.split())
         eff_duration = result.duration_min or request.duration_min
         issues = validate_assembled_script(result.script, eff_duration)
         if "unresolved_slots" in issues:
@@ -584,10 +723,19 @@ class ScriptGenerationPipeline:
                 "20-minute scripts read slowly may approach the 32-minute evaluation audio limit."
             )
 
-        # Stage 8: Store in LRU cache and return
-        self._cache[cache_key] = deepcopy(result)
-        if len(self._cache) > self.max_cache_size:
-            self._cache.popitem(last=False)
+        # Stage 8: Store in LRU cache + update session's last_generated_script and return
+        if sess is not None:
+            sess.last_generated_script = result.script
+            sess.last_script_title = result.title
+            sess.last_script_source = result.source
+            sess.last_template_id = result.template_id
+            if not is_edit_mode and request.bypass_cache:
+                sess.rewrite_count += 1
+            self.session_store.put(sess)
+        if not skip_cache:
+            self._cache[cache_key] = deepcopy(result)
+            if len(self._cache) > self.max_cache_size:
+                self._cache.popitem(last=False)
         return result
 
     def run_job(

@@ -144,6 +144,17 @@ _EDITING_IMPERATIVE_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+# Structural rubric / outline directive markers (e.g., "Mandatory Structure (must clearly include
+# all 4 sections): 1. Introduction & Hook... 2. Body Paragraph 1...") — these are speech-writing
+# instructions, NEVER citable source material (Item 15).
+_STRUCTURAL_RUBRIC_PATTERN = re.compile(
+    r"\b(?:mandatory\s+structure|speech\s+structure|must\s+(?:clearly\s+)?include\s+(?:all\s+)?\d+\s+sections?"
+    r"|body\s+paragraph\s+\d+|introduction\s*&\s*hook|actionable\s+strategies\s+to\s+adapt"
+    r"|word\s+count\s+requirement|strict\s+structure|required\s+sections?)\b"
+    r"|^(?:structure|outline|requirements|format|rubric|instructions)\s*:",
+    re.IGNORECASE | re.MULTILINE,
+)
+
 # Leading directive prefix that may introduce a real fact in a mixed sentence:
 # e.g. "Also mention that the Saola was discovered in 1992..."
 _FACT_INTRO_WRAPPER = re.compile(
@@ -279,9 +290,10 @@ def _count_factual_signals(text: str) -> int:
         signals += 2
     if _QUOTE_FACT_RE.search(text):
         signals += 1
-    # Multi-line structured note (e.g. heading + bullets / enumerated facts)
+    # Multi-line structured note (e.g. heading + bullets / enumerated facts),
+    # excluding structural prompt rubrics ("Mandatory Structure: 1. Introduction & Hook...")
     non_empty_lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-    if len(non_empty_lines) >= 3:
+    if len(non_empty_lines) >= 3 and not _STRUCTURAL_RUBRIC_PATTERN.search(text):
         signals += 1
     return signals
 
@@ -422,6 +434,14 @@ def classify_user_message(
     was_fact_wrapper = unwrapped != cleaned and (
         len(unwrapped_words) >= min_words or unwrapped_facts >= 1
     )
+
+    if not was_fact_wrapper and _STRUCTURAL_RUBRIC_PATTERN.search(cleaned):
+        return SourceClassification(
+            category="editing_instruction",
+            citable=False,
+            layer="deterministic",
+            reason="structural_rubric_directive",
+        )
 
     if not was_fact_wrapper and _EDITING_IMPERATIVE_PATTERN.match(cleaned):
         if factual_signals == 0 or word_count <= 12:
