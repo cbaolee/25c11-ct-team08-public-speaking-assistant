@@ -107,9 +107,11 @@ export function classifyRegenerateInput(input) {
     return { ok: true, reason: null };
   }
   if (!trimmed) return { ok: false, reason: 'empty' };
-  if (!/[\p{L}\p{N}]/u.test(trimmed)) return { ok: false, reason: 'no_request' };
-  if (!validateMeaningfulText(trimmed, { hasFile: false }).ok) return { ok: false, reason: 'gibberish' };
-  const words = trimmed.split(GIB_SPACE_RE).filter(Boolean);
+  const stripped = trimmed.replace(HTML_TAG_RE, ' ').trim();
+  if (!stripped) return { ok: false, reason: 'gibberish' };
+  if (!/[\p{L}\p{N}]/u.test(stripped)) return { ok: false, reason: 'no_request' };
+  if (!validateMeaningfulText(stripped, { hasFile: false }).ok) return { ok: false, reason: 'gibberish' };
+  const words = stripped.split(GIB_SPACE_RE).filter(Boolean);
   const norm = words.join(' ').toLowerCase().replace(/[.,!?;:\s]+$/g, '');
   if (norm.startsWith('write a fresh variation of this speech')) return { ok: true, reason: null };
   if (VALID_SHORT_EDIT_COMMANDS.has(norm)) return { ok: true, reason: null };
@@ -185,13 +187,43 @@ function escapeHtml(raw) {
   return String(raw).replace(/[&<>"']/g, ch => HTML_ESC_MAP[ch]);
 }
 
+const BIDI_CONTROL_RE = /[\u202a-\u202e\u2066-\u2069]/g;
+
 /* Safely render inline **bold** key requests as <strong class="key-req">...</strong>.
    All raw text is HTML-escaped BEFORE replacing **...** spans, so untrusted text can never inject markup.
    Unmatched '*', empty '****', whitespace-only '**  **', or spans crossing a newline remain literal text. */
 export function formatReplyMarkup(raw) {
   if (typeof raw !== 'string' || !raw) return '';
-  const safe = escapeHtml(raw);
+  const normalized = raw.replace(BIDI_CONTROL_RE, '').replace(/\r\n?/g, '\n');
+  const safe = escapeHtml(normalized);
   return safe.replace(/\*{4,}|\*\*([^\s*](?:[^*\r\n]*?[^\s*])?)\*\*/g, (match, inner) => (inner ? '<strong class="key-req">' + inner + '</strong>' : match));
+}
+
+/* Split script text into clean non-empty paragraphs regardless of CRLF/LF line endings or stray blank lines. */
+export function splitScriptParagraphs(text) {
+  if (typeof text !== 'string' || !text.trim()) return [];
+  return text
+    .replace(BIDI_CONTROL_RE, '')
+    .replace(/\r\n?/g, '\n')
+    .split(/\n\s*\n+/)
+    .map(p => p.trim())
+    .filter(Boolean);
+}
+
+/* Return sentence-level citations only when they match the rendered paragraph text verbatim
+   (after whitespace normalization), preventing stale or uncleaned citation text from overriding
+   a sanitized script paragraph in Script Review. */
+export function alignParagraphSentences(paraText, citation) {
+  if (!citation || !Array.isArray(citation.sentences) || !citation.sentences.length) return null;
+  if (typeof paraText !== 'string' || !paraText.trim()) return null;
+  const normPara = paraText.replace(/\s+/g, ' ').trim();
+  const texts = citation.sentences
+    .map(s => (s && typeof s.text === 'string' ? s.text.replace(/\s+/g, ' ').trim() : ''))
+    .filter(Boolean);
+  if (!texts.length) return null;
+  const joined = texts.join(' ').replace(/\s+/g, ' ').trim();
+  if (joined !== normPara) return null;
+  return citation.sentences;
 }
 
 /* Show Generate when the session has no script yet and the backend allows it (`canGenerate === true`,

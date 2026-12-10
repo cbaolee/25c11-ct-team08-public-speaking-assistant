@@ -19,6 +19,7 @@ import re
 import tempfile
 import threading
 import time
+import unicodedata
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -967,11 +968,123 @@ def _clean_entity_label(entity_name: str) -> str:
     return entity_name.removeprefix("entity_").replace("_", " ").strip()
 
 
+_COACH_BR_RE = re.compile(r"(?:<\s*br\s*/?\s*>|&lt;\s*br\s*/?\s*&gt;)", re.IGNORECASE)
+_COACH_PARA_BREAK_RE = re.compile(r"</\s*p\s*>\s*<\s*p(?:\s+[^<>]*)?>", re.IGNORECASE)
+_COACH_LI_OPEN_RE = re.compile(r"<\s*li(?:\s+[^<>]*)?>", re.IGNORECASE)
+_COACH_LI_CLOSE_RE = re.compile(r"</\s*li\s*>", re.IGNORECASE)
+_COACH_HEADING_TAG_RE = re.compile(
+    r"<\s*h[1-6]\b[^>]*>\s*([^<>\r\n]+?)\s*</\s*h[1-6]\s*>",
+    re.IGNORECASE,
+)
+_COACH_BOLD_TAG_RE = re.compile(
+    r"<\s*(?:b|strong)\b[^>]*>\s*([^<>\r\n]+?)\s*</\s*(?:b|strong)\s*>",
+    re.IGNORECASE,
+)
+_COACH_STRAY_HTML_TAG_RE = re.compile(
+    r"</?\s*[a-z][a-z0-9]{0,12}(?:\s+[^<>]{0,120})?/?>", re.IGNORECASE
+)
+_COACH_CODE_FENCE_RE = re.compile(r"```[a-zA-Z0-9_-]*\s*\n?", re.IGNORECASE)
+_COACH_INLINE_CODE_RE = re.compile(r"`([^`\r\n]+)`")
+_COACH_MD_HEADING_RE = re.compile(r"(?m)^\s*#{1,6}\s+")
+_COACH_MD_QUOTE_RE = re.compile(r"(?m)^\s*>\s+")
+_COACH_MD_BULLET_STAR_RE = re.compile(r"(?m)^(\s*)\*\s+")
+_COACH_MD_TRIPLE_STAR_RE = re.compile(r"\*\*\*([^\s*](?:[^*\r\n]*?[^\s*])?)\*\*\*")
+_COACH_MD_DOUBLE_UNDER_RE = re.compile(r"__([^\s_](?:[^_\r\n]*?[^\s_])?)__")
+_COACH_MD_STRIKE_RE = re.compile(r"~~([^~\r\n]+)~~")
+_COACH_MD_SINGLE_ITALIC_RE = re.compile(r"(?<!\*)\*([^\s*](?:[^*\r\n]*?[^\s*])?)\*(?!\*)")
+_COACH_BIDI_ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200d\u202a-\u202e\u2060\u2066-\u2069\ufeff]")
+_COACH_ESCAPED_NL_RE = re.compile(r"(?<!\\)\\n")
+_SAFE_HTML_ENTITIES: tuple[tuple[str, str], ...] = (
+    ("&nbsp;", " "),
+    ("&amp;", "&"),
+    ("&quot;", '"'),
+    ("&#39;", "'"),
+    ("&apos;", "'"),
+    ("&rsquo;", "'"),
+    ("&lsquo;", "'"),
+    ("&rdquo;", '"'),
+    ("&ldquo;", '"'),
+    ("&mdash;", "—"),
+    ("&ndash;", "–"),
+    ("&hellip;", "..."),
+)
+
+
+def _replace_safe_entities(text: str) -> str:
+    out = text
+    for ent, rep in _SAFE_HTML_ENTITIES:
+        if ent in out or ent.upper() in out:
+            out = re.sub(re.escape(ent), rep, out, flags=re.IGNORECASE)
+    return out
+
+
+def _strip_unbalanced_bold_markers(line: str) -> str:
+    """Remove dangling `**` on a line when markers are unbalanced so raw `**` never leaks."""
+    if "**" not in line:
+        return line
+    if line.count("**") % 2 == 1:
+        idx = line.rfind("**")
+        line = line[:idx] + line[idx + 2 :]
+    return line
+
+
+def _sanitize_topic_for_reply(topic: str) -> str:
+    """Clean a user-supplied topic before interpolating it into deterministic coach messages."""
+    if not topic:
+        return "your speech"
+    text = unicodedata.normalize("NFC", topic)
+    text = _COACH_BIDI_ZERO_WIDTH_RE.sub("", text)
+    text = _COACH_BR_RE.sub(" ", text)
+    text = _COACH_STRAY_HTML_TAG_RE.sub(" ", text)
+    text = _replace_safe_entities(text)
+    text = re.sub(r"[*_`#<>]+", " ", text)
+    text = re.sub(r"\s+", " ", text).strip(" \"'.,;:")
+    if not text:
+        return "your speech"
+    return _truncate_cleanly(text, 100)
+
+
+def _normalize_coach_reply(raw: str) -> str:
+    """Normalize coach replies against HTML tags, Markdown clutter, entities, and dangling `**`."""
+    if not raw:
+        return ""
+    text = unicodedata.normalize("NFC", str(raw))
+    text = _COACH_BIDI_ZERO_WIDTH_RE.sub("", text)
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = _COACH_ESCAPED_NL_RE.sub("\n", text)
+    text = _COACH_CODE_FENCE_RE.sub("", text)
+    text = _COACH_PARA_BREAK_RE.sub("\n\n", text)
+    text = _COACH_BR_RE.sub("\n", text)
+    text = _COACH_LI_OPEN_RE.sub("\n- ", text)
+    text = _COACH_LI_CLOSE_RE.sub("\n", text)
+    text = _COACH_HEADING_TAG_RE.sub(r"\n**\1**\n", text)
+    text = _COACH_BOLD_TAG_RE.sub(r"**\1**", text)
+    text = _COACH_STRAY_HTML_TAG_RE.sub("", text)
+    text = _replace_safe_entities(text)
+    text = _COACH_INLINE_CODE_RE.sub(r"\1", text)
+    text = _COACH_MD_HEADING_RE.sub("", text)
+    text = _COACH_MD_QUOTE_RE.sub("", text)
+    text = _COACH_MD_BULLET_STAR_RE.sub(r"\1- ", text)
+    text = _COACH_MD_TRIPLE_STAR_RE.sub(r"**\1**", text)
+    text = _COACH_MD_DOUBLE_UNDER_RE.sub(r"**\1**", text)
+    text = _COACH_MD_STRIKE_RE.sub(r"\1", text)
+    text = _COACH_MD_SINGLE_ITALIC_RE.sub(r"\1", text)
+    lines = [
+        _strip_unbalanced_bold_markers(re.sub(r"[ \t]{2,}", " ", line).strip())
+        for line in text.split("\n")
+    ]
+    cleaned = "\n".join(lines)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+    return cleaned
+
+
 def _ensure_bold_keys(reply: str, keys: list[str]) -> str:
     """Ensure key requested items appear wrapped in **bold** markers for UI scannability."""
+    reply = _normalize_coach_reply(reply)
     if "**" in reply or not keys:
         return reply
-    formatted_keys = ", ".join(f"**{k}**" for k in keys[:QA_MAX_MISSING_ITEMS_DISPLAY] if k)
+    clean_keys = [_sanitize_topic_for_reply(k) for k in keys[:QA_MAX_MISSING_ITEMS_DISPLAY] if k]
+    formatted_keys = ", ".join(f"**{k}**" for k in clean_keys if k and k != "your speech")
     if not formatted_keys:
         return reply
     return f"{reply.rstrip()} (Key focus: {formatted_keys})"
@@ -985,12 +1098,13 @@ def format_checklist_fallback(
     is_free_topic: bool = False,
 ) -> str:
     """Generate a deterministic 0-token follow-up with **bold** key requests."""
+    safe_topic = _sanitize_topic_for_reply(topic)
     if is_free_topic:
-        return (
-            f"To shape your speech on '{topic}', could you share your **central thesis**, "
+        return _normalize_coach_reply(
+            f"To shape your speech on '{safe_topic}', could you share your **central thesis**, "
             f"**target audience**, and any **supporting examples** or reference notes?"
         )
-    lines = [f"To help craft your speech on '{topic}', please share a bit more detail on:"]
+    lines = [f"To help craft your speech on '{safe_topic}', please share a bit more detail on:"]
     if missing_entities:
         clean_entities = [f"**{_clean_entity_label(e)}**" for e in missing_entities]
         lines.append(f"- Specific details: {', '.join(clean_entities)}")
@@ -1001,7 +1115,7 @@ def format_checklist_fallback(
         lines.append(
             "- Your **target audience**, **key examples**, and any specific **tone** preference."
         )
-    return "\n".join(lines)
+    return _normalize_coach_reply("\n".join(lines))
 
 
 def _get_qa_model_chain(model_chain: tuple[str, ...] | None = None) -> tuple[str, ...]:
@@ -1070,6 +1184,8 @@ _TURN1_COACH_PROMPT = (
     "already shared), then ask 1 natural, topic-specific opening question covering "
     "at most 1-2 helpful details (such as angle, audience, or tone). "
     "Wrap 1-2 key concepts in **bold** markdown (e.g. **target audience**). "
+    "Use plain text with **bold** and newlines only; never output HTML tags "
+    "like <br>, <b>, or <p>. "
     "Never recite a generic checklist (do not list 'main thesis, key points, examples, "
     "counter-arguments' together). Keep under 60 words. "
 )
@@ -1244,7 +1360,8 @@ def _build_turn1_file_excerpt(
 def _sanitize_inferred_topic(raw: Any) -> str | None:
     if not isinstance(raw, str):
         return None
-    cleaned = re.sub(r"\s+", " ", sanitize_text(raw)).strip().strip("\"'.,;:")
+    stripped_html = _COACH_STRAY_HTML_TAG_RE.sub(" ", _COACH_BR_RE.sub(" ", raw))
+    cleaned = re.sub(r"\s+", " ", sanitize_text(stripped_html)).strip().strip("\"'.,;:")
     if not cleaned or is_gibberish(cleaned, has_file=False):
         return None
     if len(cleaned) > _INFERRED_TOPIC_MAX_CHARS:
@@ -1395,9 +1512,10 @@ def build_turn1_decision(
             missing_entities=missing_entities or [],
             coverage_ratio=coverage_ratio,
         ):
+            safe_topic = _sanitize_topic_for_reply(topic)
             return Turn1Decision(
-                reply_message=(
-                    f"You already shared enough detail on **{topic}** to draft the speech. "
+                reply_message=_normalize_coach_reply(
+                    f"You already shared enough detail on **{safe_topic}** to draft the speech. "
                     "You can generate right now, or add any **extra examples** or "
                     "**tone preferences** first."
                 ),
@@ -1568,15 +1686,21 @@ def _turn1_fallback_question(
     is_free_topic: bool,
     can_generate: bool = False,
 ) -> str:
-    bold_items = [f"**{item}**" for item in missing_items[:QA_MAX_MISSING_ITEMS_DISPLAY]]
+    safe_topic = _sanitize_topic_for_reply(topic)
+    bold_items = [
+        f"**{_sanitize_topic_for_reply(item)}**"
+        for item in missing_items[:QA_MAX_MISSING_ITEMS_DISPLAY]
+        if item
+    ]
     joined = ", ".join(bold_items) if bold_items else "**target audience** and **key examples**"
     if is_free_topic:
-        base = f"Let's plan your speech on '{topic}'. To start, could you share your {joined}?"
+        base = f"Let's plan your speech on '{safe_topic}'. To start, could you share your {joined}?"
     else:
         base = (
-            f"Great choice on '{topic}'. Before drafting, could you share more about your {joined}?"
+            f"Great choice on '{safe_topic}'. Before drafting, could you share more about your "
+            f"{joined}?"
         )
-    return f"{base} {_GENERATE_HINT}" if can_generate else base
+    return _normalize_coach_reply(f"{base} {_GENERATE_HINT}" if can_generate else base)
 
 
 def _parse_bool_flag(value: Any, *, default: bool) -> bool:
@@ -1698,6 +1822,8 @@ def evaluate_and_build_followup(
             "4. Never recite a robotic checklist of 'main thesis, key points, examples, "
             "counter-arguments'. If sufficient, warmly confirm we are ready to draft and invite "
             "any optional **examples** or **details**.\n"
+            "Use plain text with **bold** and newlines only; never output HTML tags "
+            "like <br>, <b>, or <p>.\n"
             "Keep reply under 75 words.\n"
             'Return strict JSON: {"sufficient": bool, "missing_items": [str], '
             '"reply_message": str}.'
@@ -1750,7 +1876,7 @@ def evaluate_and_build_followup(
 
                 parsed = json.loads(raw)
                 if isinstance(parsed, dict):
-                    reply = str(parsed.get("reply_message", "")).strip()
+                    reply = _normalize_coach_reply(str(parsed.get("reply_message", "")).strip())
                     if reply:
                         sufficient = _parse_bool_flag(
                             parsed.get("sufficient"), default=fallback_sufficient
@@ -1772,29 +1898,32 @@ def evaluate_and_build_followup(
                 logger.warning("Groq Turn 2+ evaluation failed on %s (%s)", model_id, exc)
 
     # Deterministic rule-based fallback
+    safe_topic = _sanitize_topic_for_reply(topic)
     if fallback_sufficient:
         return FollowupDecision(
             sufficient=True,
             missing_items=[],
-            reply_message=(
-                f"We have strong context for **{topic}**! You can generate your script now, "
+            reply_message=_normalize_coach_reply(
+                f"We have strong context for **{safe_topic}**! You can generate your script now, "
                 f"or share any additional **examples** or **tone preferences**."
             ),
             used_llm=False,
         )
 
     reply = format_checklist_fallback(
-        topic=topic,
+        topic=safe_topic,
         missing_entities=missing_entities or [],
         missing_groups=missing_groups or [],
         is_free_topic=is_free_topic,
     )
     if is_free_topic and fallback_missing:
         bold_items = ", ".join(
-            f"**{item}**" for item in fallback_missing[:QA_MAX_MISSING_ITEMS_DISPLAY]
+            f"**{_sanitize_topic_for_reply(item)}**"
+            for item in fallback_missing[:QA_MAX_MISSING_ITEMS_DISPLAY]
+            if item
         )
-        reply = (
-            f"Thanks! To strengthen your speech on '{topic}', "
+        reply = _normalize_coach_reply(
+            f"Thanks! To strengthen your speech on '{safe_topic}', "
             f"could you provide more on {bold_items}?"
         )
     return FollowupDecision(
@@ -1850,7 +1979,7 @@ def build_followup_reply(
             temperature=FOLLOWUP_LEGACY_TEMPERATURE,
             max_tokens=FOLLOWUP_MAX_TOKENS,
         )
-        reply = resp.choices[0].message.content.strip()
+        reply = _normalize_coach_reply(resp.choices[0].message.content.strip())
         if reply:
             return reply
     except Exception as exc:

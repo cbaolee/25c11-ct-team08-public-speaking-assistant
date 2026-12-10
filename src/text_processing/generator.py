@@ -258,12 +258,19 @@ def _strip_trailing_punct(title: str) -> str:
     return stripped
 
 
+_TITLE_HTML_TAG_RE = re.compile(r"</?\s*[a-z][a-z0-9]{0,12}(?:\s+[^<>]{0,80})?/?>", re.IGNORECASE)
+
+
 def normalize_script_title(raw: object) -> str | None:
     """Clean an untrusted LLM title; return None when it is unusable (rejected, never cut)."""
     if not isinstance(raw, str):
         return None
     # Compose first so decomposed (NFD) text is not counted longer than it looks
     raw = unicodedata.normalize("NFC", raw)
+    # Strip stray HTML tags (`<br>`, `<b>`) and inline Markdown markers from LLM titles
+    raw = _TITLE_HTML_TAG_RE.sub(" ", raw)
+    raw = raw.replace("&amp;", "&").replace("&nbsp;", " ").replace("&quot;", '"')
+    raw = raw.replace("&#39;", "'").replace("**", "").replace("__", "")
     # Control/format characters (NUL, zero-width space...) can hide or spoof text in the UI
     cleaned = "".join(" " if unicodedata.category(ch).startswith("C") else ch for ch in raw)
     title = " ".join(cleaned.split())

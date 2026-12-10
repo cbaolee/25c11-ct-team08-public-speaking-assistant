@@ -135,7 +135,7 @@ export const TEXT = {
     errFileNoText: 'That file has no readable text.',
     errLong: 'The text is longer than {max} words. Shorten it and send again.',
     errLongChars: 'The text is longer than {max} characters. Shorten it and send again.',
-    errGibberish: 'Your message looks like random or repeated characters. Please enter a clear topic, details, or instructions.',
+    errGibberish: 'Your message looks like random or repeated characters. Please enter a clear **topic**, **details**, or **instructions**.',
     errCategoryMismatch: 'Your topic and material appear to be about **{suggested}** rather than **{selected}**. Start a **New chat** and choose the matching category.',
     errCategoryMismatchGeneric: 'Your topic and material appear to belong to a different category. Start a **New chat** and choose the matching category.',
     startNewChatCat: 'Start New chat with {suggested}',
@@ -187,6 +187,7 @@ export const TEXT = {
     placeholderEdit: 'Describe what to change in this script...',
     regenHint: 'Attach a file to add material. To change the topic, start a New chat.',
     editHint: 'Press Enter to edit this draft, or click New version to enter a new topic (same category & duration).',
+    editHintMobile: 'Edit this draft, or tap New version for a new topic (same category & duration).',
     tryAgain: 'Try again'
   },
   safety: { titleFlagged: 'the script name', more: 'and {n} more', marksHint: 'The blocked sentences are underlined in your text. Edit them and save again.', title: 'This material cannot be used', msg: 'It contains inappropriate or restricted language. Edit your text and try again.', ack: 'Edit my text' },

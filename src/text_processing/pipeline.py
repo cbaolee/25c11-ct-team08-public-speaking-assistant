@@ -7,9 +7,11 @@ import hashlib
 import logging
 import re
 import time
+import unicodedata
 import uuid
 from collections import OrderedDict
 from copy import deepcopy
+from dataclasses import replace
 
 from src.app.config import (
     citable_note_min_words,
@@ -27,9 +29,11 @@ from .contracts import (
     DocumentChunk,
     GeneratedScript,
     JobStatus,
+    ParagraphCitation,
     ScriptGenerationError,
     ScriptGenerationRequest,
     ScriptJobState,
+    SentenceCitation,
     compute_script_job_remaining_s,
     compute_script_job_total_s,
     default_script_job_steps,
@@ -62,11 +66,42 @@ _AUTO_REGEN_FEEDBACK_PREFIX = "write a fresh variation of this speech"
 
 # Stage 7 Output Guard patterns (Item 13A/13B/15)
 _STAGE_CUE_RE = re.compile(
-    r"\s*\[(?:PAUSE|BEAT|SMILE|APPLAUSE|LAUGHS?|SIGH|BREATHE|SILENCE|GESTURE)\]\s*",
+    r"\s*(?:\[(?:PAUSE|BEAT|SMILE|APPLAUSE|LAUGHS?|SIGH|BREATHE|SILENCE|GESTURE)\]"
+    r"|\((?:PAUSE|BEAT|SMILE|APPLAUSE|LAUGHS?|SIGH|BREATHE|SILENCE|GESTURE)\))\s*",
     re.IGNORECASE,
 )
+_MD_TRIPLE_STAR_RE = re.compile(r"\*\*\*([^\n*]+?)\*\*\*")
 _MD_BOLD_RE = re.compile(r"\*\*([^\n*]+?)\*\*")
+_MD_UNDER_BOLD_RE = re.compile(r"__([^\n_]+?)__")
+_MD_ITALIC_STAR_RE = re.compile(r"(?<!\*)\*([^\s*](?:[^*\n]*?[^\s*])?)\*(?!\*)")
+_MD_STRIKE_RE = re.compile(r"~~([^\n~]+?)~~")
+_MD_INLINE_CODE_RE = re.compile(r"`([^\n`]+?)`")
 _MD_HEADING_LINE_RE = re.compile(r"(?m)^\s*#{1,6}\s+")
+_MD_QUOTE_LINE_RE = re.compile(r"(?m)^\s*>\s+")
+_MD_BULLET_LINE_RE = re.compile(r"(?m)^\s*[-*•]\s+")
+_MD_HR_LINE_RE = re.compile(r"(?m)^\s*[-*_]{3,}\s*$")
+_BENIGN_BR_TAG_RE = re.compile(r"(?:<\s*br\s*/?\s*>|&lt;\s*br\s*/?\s*&gt;)", re.IGNORECASE)
+_BENIGN_PARA_BREAK_RE = re.compile(r"</\s*p\s*>\s*<\s*p(?:\s+[^<>]*)?>", re.IGNORECASE)
+_BENIGN_INLINE_HTML_RE = re.compile(
+    r"</?\s*(?:b|strong|i|em|u|p|span|div|li|ul|ol|hr|h[1-6]|blockquote)\b[^>]*>",
+    re.IGNORECASE,
+)
+_SCRIPT_BIDI_ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200d\u202a-\u202e\u2060\u2066-\u2069\ufeff]")
+_SCRIPT_ESCAPED_NL_RE = re.compile(r"(?<!\\)\\n")
+_SCRIPT_SAFE_ENTITIES: tuple[tuple[str, str], ...] = (
+    ("&nbsp;", " "),
+    ("&amp;", "&"),
+    ("&quot;", '"'),
+    ("&#39;", "'"),
+    ("&apos;", "'"),
+    ("&rsquo;", "'"),
+    ("&lsquo;", "'"),
+    ("&rdquo;", '"'),
+    ("&ldquo;", '"'),
+    ("&mdash;", "—"),
+    ("&ndash;", "–"),
+    ("&hellip;", "..."),
+)
 _OUTPUT_REFUSAL_RE = re.compile(
     r"^\s*(?:i(?:'m|\s+am)\s+sorry[,.]?\s+(?:but\s+)?i\s+(?:can't|cannot|won't|am\s+unable)"
     r"|as\s+an\s+ai(?:\s+language\s+model)?[,.]?\s+i\s+(?:can't|cannot)"
@@ -86,8 +121,34 @@ _OUTPUT_LEAK_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 
 
+def _clean_script_prose(text: str) -> str:
+    """Clean Markdown, benign HTML tags/entities, stage cues, and bidi chars from prose."""
+    if not text:
+        return ""
+    p = unicodedata.normalize("NFC", text)
+    p = _SCRIPT_BIDI_ZERO_WIDTH_RE.sub("", p)
+    p = _BENIGN_INLINE_HTML_RE.sub("", p)
+    for ent, rep in _SCRIPT_SAFE_ENTITIES:
+        if ent in p or ent.upper() in p:
+            p = re.sub(re.escape(ent), rep, p, flags=re.IGNORECASE)
+    p = _MD_HR_LINE_RE.sub("", p)
+    p = _MD_HEADING_LINE_RE.sub("", p)
+    p = _MD_QUOTE_LINE_RE.sub("", p)
+    p = _MD_BULLET_LINE_RE.sub("", p)
+    p = _MD_TRIPLE_STAR_RE.sub(r"\1", p)
+    p = _MD_BOLD_RE.sub(r"\1", p)
+    p = _MD_UNDER_BOLD_RE.sub(r"\1", p)
+    p = _MD_ITALIC_STAR_RE.sub(r"\1", p)
+    p = _MD_STRIKE_RE.sub(r"\1", p)
+    p = _MD_INLINE_CODE_RE.sub(r"\1", p)
+    p = p.replace("**", "")
+    p = _STAGE_CUE_RE.sub(" ", p)
+    p = re.sub(r"\s+", " ", p).strip()
+    return p
+
+
 def sanitize_and_validate_output(script: str) -> str:
-    """Stage 7 Output Guard: clean Markdown/stage cues and reject refusals or internal leaks."""
+    """Stage 7 Output Guard: clean Markdown/HTML/stage cues and reject refusals or leaks."""
     if not script or not script.strip():
         raise ScriptGenerationError(
             "output_invalid",
@@ -107,13 +168,13 @@ def sanitize_and_validate_output(script: str) -> str:
                 "Generated script contained internal formatting artifacts and was rejected.",
                 status_code=422,
             )
-    # Clean benign Markdown bold and bracketed stage cues (Item 15) while preserving paragraphs
+    normalized_script = script.replace("\r\n", "\n").replace("\r", "\n")
+    normalized_script = _SCRIPT_ESCAPED_NL_RE.sub("\n", normalized_script)
+    normalized_script = _BENIGN_PARA_BREAK_RE.sub("\n\n", normalized_script)
+    normalized_script = _BENIGN_BR_TAG_RE.sub("\n\n", normalized_script)
     cleaned_paras: list[str] = []
-    for para in script.split("\n\n"):
-        p = _MD_BOLD_RE.sub(r"\1", para)
-        p = _MD_HEADING_LINE_RE.sub("", p)
-        p = _STAGE_CUE_RE.sub(" ", p)
-        p = re.sub(r"[ \t]{2,}", " ", p).strip()
+    for para in re.split(r"\n\s*\n+", normalized_script):
+        p = _clean_script_prose(para)
         if p:
             cleaned_paras.append(p)
     cleaned = "\n\n".join(cleaned_paras)
@@ -124,6 +185,35 @@ def sanitize_and_validate_output(script: str) -> str:
             status_code=422,
         )
     return cleaned
+
+
+def _sync_citations_after_sanitize(
+    cleaned_script: str,
+    citations: list[ParagraphCitation],
+) -> list[ParagraphCitation]:
+    """Keep citation sentence text synchronized with Stage 7 sanitized script paragraphs."""
+    if not citations:
+        return citations
+    paras = [p.strip() for p in re.split(r"\n\s*\n+", cleaned_script) if p.strip()]
+    if len(paras) != len(citations):
+        return []
+    synced: list[ParagraphCitation] = []
+    for para_text, cite in zip(paras, citations, strict=False):
+        norm_para = re.sub(r"\s+", " ", para_text).strip()
+        if not cite.sentences:
+            synced.append(cite)
+            continue
+        cleaned_sents: list[SentenceCitation] = []
+        for s in cite.sentences:
+            ct = _clean_script_prose(_BENIGN_BR_TAG_RE.sub(" ", s.text))
+            if ct:
+                cleaned_sents.append(replace(s, text=ct))
+        joined = re.sub(r"\s+", " ", " ".join(s.text for s in cleaned_sents)).strip()
+        if cleaned_sents and joined == norm_para:
+            synced.append(replace(cite, sentences=cleaned_sents))
+        else:
+            synced.append(replace(cite, sentences=[]))
+    return synced
 
 
 def _normalize_note_key(text: str) -> str:
@@ -567,9 +657,11 @@ class ScriptGenerationPipeline:
                 )
             edit_instruction = (request.user_feedback or "").strip()
             if not edit_instruction:
+                from .input_guard import EDIT_FEEDBACK_INVALID_MESSAGE
+
                 raise ScriptGenerationError(
                     "gibberish_input",
-                    "Please describe what you would like to change in the script.",
+                    EDIT_FEEDBACK_INVALID_MESSAGE,
                     status_code=422,
                 )
             result = self.llm_generator.edit_existing_script(
@@ -702,6 +794,26 @@ class ScriptGenerationPipeline:
         if cleaned_script != result.script:
             result.script = cleaned_script
             result.word_count = len(cleaned_script.split())
+            if result.citations:
+                synced_cites = _sync_citations_after_sanitize(cleaned_script, result.citations)
+                if synced_cites or not chunks:
+                    result.citations = synced_cites
+                else:
+                    retriever = getattr(self.template_engine, "retriever", None) or getattr(
+                        self.llm_generator, "retriever", None
+                    )
+                    result.citations = align_script_citations(
+                        result.script,
+                        chunks,
+                        result.citations,
+                        retriever=retriever,
+                        chunk_embeddings=reusable_chunk_embeddings,
+                        min_support_score=_CITATION_MIN_SUPPORT_SCORE,
+                    )
+        if result.title:
+            from .generator import normalize_script_title
+
+            result.title = normalize_script_title(result.title)
         eff_duration = result.duration_min or request.duration_min
         issues = validate_assembled_script(result.script, eff_duration)
         if "unresolved_slots" in issues:

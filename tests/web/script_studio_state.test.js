@@ -712,7 +712,7 @@ test('Item 13B & Edit feedback: blocks XSS/SQLi even with file, blocks chitchat/
   assert.equal(classifyRegenerateInput({ text: xssPayload, hasFile: false }).ok, false);
   assert.equal(classifyRegenerateInput({ text: xssPayload, hasFile: true }).ok, false);
 
-  for (const bad of ['12345', 'asdasd', 'ok', 'hello', 'thanks', 'hahaha', 'test', 'a']) {
+  for (const bad of ['12345', 'asdasd', 'ok', 'hello', 'thanks', 'hahaha', 'test', 'a', '<br>', 'hello <br>', '12345 <br>']) {
     assert.equal(classifyRegenerateInput({ text: bad, hasFile: false }).ok, false, bad);
   }
   for (const good of ['shorter', 'ngắn hơn', 'Make the current script shorter', 'Add an example about AI']) {
@@ -748,6 +748,7 @@ test('New version asks for a new topic, resets prior session, and exposes catego
   assert.match(TEXT.script.newVersionTooltip, /duration/i);
   assert.match(TEXT.script.newVersionAskTopic, /\{category\}/);
   assert.match(TEXT.script.newVersionAskTopic, /\{duration\}/);
+  assert.ok(TEXT.script.editHintMobile.length > 0 && TEXT.script.editHintMobile.length <= TEXT.script.editHint.length);
   const studioSrc = fs.readFileSync(
     path.join(__dirname, '../../src/web/static/js/screens/script_studio.js'),
     'utf8'
@@ -755,4 +756,40 @@ test('New version asks for a new topic, resets prior session, and exposes catego
   assert.equal(studioSrc.includes("T('script.newVersionAskTopic'"), true);
   assert.equal(studioSrc.includes("T('script.newVersionTooltip')"), true);
   assert.equal(studioSrc.includes('S.chatSessionId = null;'), true);
+});
+
+test('formatReplyMarkup strips bidi overrides & normalizes CRLF; Script Review helpers prevent stale citation corruption', async () => {
+  const { formatReplyMarkup, splitScriptParagraphs, alignParagraphSentences } = await mod;
+
+  // Bidi override stripped, CRLF normalized, HTML still escaped
+  assert.equal(
+    formatReplyMarkup('Hello\u202e <br> **target audience**\r\nNext line'),
+    'Hello &lt;br&gt; <strong class="key-req">target audience</strong>\nNext line'
+  );
+
+  // CRLF & whitespace-only blank lines still split into clean paragraphs for Script Review
+  assert.deepEqual(
+    splitScriptParagraphs('First paragraph.\r\n\r\n   \r\nSecond paragraph.\u202e\n\nThird paragraph.'),
+    ['First paragraph.', 'Second paragraph.', 'Third paragraph.']
+  );
+
+  // Aligned sentence citations are kept; stale/uncleaned citations fall back to null so clean paragraph renders
+  const goodCite = {
+    paragraph: 1,
+    status: 'cited',
+    sentences: [
+      { text: 'First sentence.', status: 'cited', sources: [{ heading: 'Doc', page: 1 }] },
+      { text: 'Second sentence.', status: 'uncited', sources: [] },
+    ],
+  };
+  assert.equal(alignParagraphSentences('First sentence. Second sentence.', goodCite), goodCite.sentences);
+
+  const staleCite = {
+    paragraph: 1,
+    status: 'cited',
+    sentences: [
+      { text: '**First** sentence. [PAUSE]', status: 'cited', sources: [{ heading: 'Doc', page: 1 }] },
+    ],
+  };
+  assert.equal(alignParagraphSentences('First sentence.', staleCite), null);
 });

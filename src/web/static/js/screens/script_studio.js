@@ -145,11 +145,20 @@ function syncComposerAction() {
 /* The line under the Composer: a countdown while the next run of this mode is blocked, else the mode's own hint.
    It has no live region, so a screen reader does not read it every second. */
 function syncComposerHint(regen) {
-  const hint = $('#composerFileHint'), block = activeBlock(regen);
+  const hint = $('#composerFileHint');
+  if (!hint) return;
+  const block = activeBlock(regen);
+  const compact = typeof matchMedia === 'function' && matchMedia('(max-width: 720px)').matches;
   const text = block ? waitText(regen ? 'script.regenWaitHint' : 'script.generateWaitHint', block)
-    : T(regen ? 'script.editHint' : hint.getAttribute('data-t'));
+    : T(regen ? (compact ? 'script.editHintMobile' : 'script.editHint') : hint.getAttribute('data-t'));
   hint.style.minHeight = block ? hint.offsetHeight + 'px' : '';   // measured before the new text: the line never shrinks during a countdown
   if (hint.textContent !== text) hint.textContent = text;
+}
+if (typeof matchMedia === 'function') {
+  const _mobileHintMq = matchMedia('(max-width: 720px)');
+  if (typeof _mobileHintMq.addEventListener === 'function') {
+    _mobileHintMq.addEventListener('change', () => syncComposerHint(S.chatHasScript === true));
+  }
 }
 /* Removes all Turn 2+ Generate action buttons once the first script of the session finishes (Composer is now Regenerate). */
 function dropGenerateButton() {
@@ -335,7 +344,14 @@ function growFileBox(box, open) {
   a.oncancel = () => { box.style.overflow = ''; box._closing = false; };
 }
 export function titleFrom(txt, file, topic) {
-  if (txt) { const w = txt.split(/\s+/).slice(0, 4).join(' '); return w.charAt(0).toUpperCase() + w.slice(1) + (txt.split(/\s+/).length > 4 ? '…' : ''); }
+  if (txt) {
+    const clean = txt.replace(/<\/?\s*[a-z][a-z0-9]{0,12}(?:\s+[^<>]{0,80})?\/?>/gi, ' ').replace(/[*_`#]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (clean) {
+      const words = clean.split(/\s+/);
+      const w = words.slice(0, 4).join(' ');
+      return w.charAt(0).toUpperCase() + w.slice(1) + (words.length > 4 ? '…' : '');
+    }
+  }
   if (file) return file.name.replace(/\.(md|txt)$/i, '');
   return topicLabel(topic);
 }

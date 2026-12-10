@@ -1089,9 +1089,11 @@ async def generate_script_endpoint(
     # are refused BEFORE anything is counted against quota/cooldown.
     validate_generate_input(clean_topic, duration_min, clean_feedback)
     if normalized_edit_mode == "edit" and not clean_feedback:
+        from src.text_processing.input_guard import EDIT_FEEDBACK_INVALID_MESSAGE
+
         raise ScriptGenerationError(
             "gibberish_input",
-            "Please describe what you would like to change in the script.",
+            EDIT_FEEDBACK_INVALID_MESSAGE,
             status_code=422,
         )
     reject_gibberish(clean_topic, user_feedback, raw_text, has_file=False)

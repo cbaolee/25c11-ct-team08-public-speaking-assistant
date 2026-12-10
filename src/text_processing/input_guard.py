@@ -12,15 +12,15 @@ from collections.abc import Iterable
 
 GIBBERISH_MESSAGE = (
     "Your message looks like random or repeated characters. "
-    "Please enter a clear topic, details, or instructions."
+    "Please enter a clear **topic**, **details**, or **instructions**."
 )
 EDIT_FEEDBACK_INVALID_MESSAGE = (
     "Please describe what you would like to change in the script "
-    "(for example: 'make it shorter', 'add an example', or 'use a warmer tone')."
+    "(for example: **make it shorter**, **add an example**, or **use a warmer tone**)."
 )
 MEANINGLESS_FILE_MESSAGE = (
     "The uploaded file does not contain meaningful readable text. "
-    "Please upload a document with clear notes or content."
+    "Please upload a document with clear **notes** or **content**."
 )
 
 # High-precision HTML/XSS/SQLi attack payload detector (Item 13B): catches noisy code-injection
@@ -311,9 +311,12 @@ def is_invalid_edit_feedback(text: str) -> bool:
         return True
     if contains_code_injection_payload(text):
         return True
-    if is_gibberish(text, has_file=False):
+    cleaned = _HTML_TAG_RE.sub(" ", text).strip()
+    if not cleaned:
         return True
-    words = _split_words(text)
+    if is_gibberish(cleaned, has_file=False):
+        return True
+    words = _split_words(cleaned)
     if not words:
         return True
     norm = " ".join(words).lower().rstrip(".,!?;: ")
