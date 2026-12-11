@@ -37,6 +37,10 @@ from src.app.config import (
     chat_turn_jobs_max_capacity,
     composer_max_words,
     eta_buffer_s,
+    groq_prompt_guard_max_chars,
+    groq_prompt_guard_models,
+    groq_prompt_guard_threshold,
+    groq_prompt_guard_timeout_s,
     max_audio_seconds,
     max_list_page_size,
     max_request_bytes,
@@ -97,7 +101,9 @@ from src.app.script_guards import (
     guard_category_generate,
     guard_category_message_file,
     guard_category_suggest,
+    guard_edit_feedback_semantic,
     reject_gibberish,
+    reject_invalid_edit_feedback,
     reject_meaningless_file,
     remember_category_decision,
 )
@@ -176,7 +182,7 @@ def _warmup_script_pipeline() -> None:
             warm_category_prototypes(retriever)
     except Exception:
         logger.debug("Background script pipeline warm-up skipped.", exc_info=True)
-    warm_help_index()   # after MiniLM is loaded above, so both share the one model
+    warm_help_index()  # after MiniLM is loaded above, so both share the one model
 
 
 def set_threadpool_tokens(tokens: int) -> None:
@@ -274,11 +280,25 @@ def get_script_pipeline() -> ScriptGenerationPipeline:
     """Return the process-wide `ScriptGenerationPipeline` singleton."""
     global _script_pipeline
     if _script_pipeline is None:
+        from src.text_processing.groq_pool import make_groq_client
+
+        pg_client = (
+            make_groq_client(max_retries=0, timeout=groq_prompt_guard_timeout_s)
+            if settings.groq_api_keys
+            else None
+        )
         moderator = ContentModerator(
             enable_llama_guard=bool(settings.ollama_host),
             ollama_url=settings.ollama_host or None,
             ollama_api_key=settings.ollama_api_key or None,
             llama_guard_model=settings.guard_model or DEFAULT_LLAMA_GUARD_MODEL,
+            enable_prompt_guard=bool(pg_client and groq_prompt_guard_models),
+            prompt_guard_client=pg_client,
+            prompt_guard_models=groq_prompt_guard_models,
+            prompt_guard_timeout_s=groq_prompt_guard_timeout_s,
+            prompt_guard_max_chars=groq_prompt_guard_max_chars,
+            prompt_guard_threshold=groq_prompt_guard_threshold,
+            safeguard_model=settings.groq_safeguard_model or None,
         )
         _script_pipeline = ScriptGenerationPipeline(moderator=moderator)
     return _script_pipeline
@@ -346,18 +366,34 @@ async def web_config() -> dict[str, Any]:
         "retention": {"insufficient_days": CONSTANTS["retention"]["insufficient_days"]},
         "feedback": {
             key: CONSTANTS["feedback"][key]
-            for key in ("message_min_chars", "message_max_chars", "sends_per_hour",
-                        "send_cooldown_s", "send_timeout_ms")
+            for key in (
+                "message_min_chars",
+                "message_max_chars",
+                "sends_per_hour",
+                "send_cooldown_s",
+                "send_timeout_ms",
+            )
         },
         "help": {
             key: CONSTANTS["help"][key]
-            for key in ("messages_per_day", "messages_per_minute", "message_max_chars",
-                        "history_turns", "history_message_max_chars")
+            for key in (
+                "messages_per_day",
+                "messages_per_minute",
+                "message_max_chars",
+                "history_turns",
+                "history_message_max_chars",
+            )
         },
         "weekly_report": {
             key: CONSTANTS["weekly_report"][key]
-            for key in ("min_sessions_last_week", "max_recent_sessions", "max_practice_next",
-                        "plan_max_sessions", "keep_weeks", "page_size")
+            for key in (
+                "min_sessions_last_week",
+                "max_recent_sessions",
+                "max_practice_next",
+                "plan_max_sessions",
+                "keep_weeks",
+                "page_size",
+            )
         },
         "monthly_report": {
             key: CONSTANTS["monthly_report"][key] for key in ("keep_months", "page_size")
@@ -631,7 +667,7 @@ async def get_session(
     )
 
     if not row.is_compact and row.series_path:
-        if row.series_path != series_path:   # stored under another path: fetch that one instead
+        if row.series_path != series_path:  # stored under another path: fetch that one instead
             series_result = await _run_or_error(
                 repos.files.download_file, user.id, settings.series_bucket, row.series_path
             )
@@ -1010,6 +1046,8 @@ async def generate_script_endpoint(
     session_id: Annotated[str, Form()] = "",
     user_feedback: Annotated[str, Form()] = "",
     client_msg_id: Annotated[str, Form()] = "",
+    edit_mode: Annotated[str, Form()] = "",
+    base_script: Annotated[str, Form()] = "",
 ) -> dict[str, Any] | JSONResponse:
     """Queue a background script generation job and return `202 {job_id, status}` (Brief §5.5).
 
@@ -1026,6 +1064,14 @@ async def generate_script_endpoint(
     clean_session_id = session_id.strip() or None
     clean_feedback = user_feedback.strip() or None
     clean_msg_id = _sanitize_client_msg_id(client_msg_id)
+    normalized_edit_mode = "edit" if edit_mode.strip().lower() == "edit" else "rewrite"
+    clean_base_script = base_script.strip() or None
+    if clean_base_script and len(clean_base_script) > max_script_chars:
+        raise ScriptGenerationError(
+            "output_invalid",
+            f"Base script exceeds maximum allowed length ({max_script_chars} characters).",
+            status_code=422,
+        )
 
     store = getattr(pipeline, "session_store", chat_session_store)
     sess = None
@@ -1039,10 +1085,21 @@ async def generate_script_endpoint(
             if duration_min == 5 and sess.duration_min:
                 duration_min = sess.duration_min
 
-    # Order matters (ADR-015): bad input and a busy user are refused before anything is counted,
-    # and the limits are counted before an upload is written to disk.
+    # Order matters (ADR-015): bad input, junk edit feedback, category guard, and a busy user
+    # are refused BEFORE anything is counted against quota/cooldown.
     validate_generate_input(clean_topic, duration_min, clean_feedback)
-    reject_gibberish(user_feedback, raw_text, has_file=False)
+    if normalized_edit_mode == "edit" and not clean_feedback:
+        from src.text_processing.input_guard import EDIT_FEEDBACK_INVALID_MESSAGE
+
+        raise ScriptGenerationError(
+            "gibberish_input",
+            EDIT_FEEDBACK_INVALID_MESSAGE,
+            status_code=422,
+        )
+    reject_gibberish(clean_topic, user_feedback, raw_text, has_file=False)
+    reject_invalid_edit_feedback(clean_feedback)
+    if normalized_edit_mode == "edit" and clean_feedback:
+        await run_in_threadpool(guard_edit_feedback_semantic, pipeline, clean_feedback)
     await run_in_threadpool(
         guard_category_generate,
         pipeline,
@@ -1053,11 +1110,16 @@ async def generate_script_endpoint(
     )
     if pipeline.has_active_job(user_id):
         return rate_limited_response(job_running_block())
+    is_explicit_rewrite = edit_mode.strip().lower() == "rewrite" or (
+        normalized_edit_mode == "rewrite"
+        and sess is not None
+        and bool(getattr(sess, "last_generated_script", None))
+    )
     block = await run_in_threadpool(
         check_generate_limits,
         repos.rate_limits,
         user_id,
-        is_regenerate=clean_feedback is not None,
+        is_regenerate=(normalized_edit_mode == "edit") or (clean_feedback is not None),
         duration_min=duration_min,
     )
     if block is not None:
@@ -1073,6 +1135,9 @@ async def generate_script_endpoint(
         session_id=clean_session_id,
         user_feedback=clean_feedback,
         feedback_msg_id=clean_msg_id,
+        edit_mode=normalized_edit_mode,
+        base_script=clean_base_script,
+        bypass_cache=is_explicit_rewrite,
     )
     # Checked again: another request of this user may have created a job during the awaits above.
     # Nothing is awaited between this check and create_job, so two requests cannot both pass.
@@ -1108,6 +1173,58 @@ def _resolve_groq_client(pipeline: ScriptGenerationPipeline) -> Any | None:
 
 
 _CLIENT_MSG_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+
+
+_EXPLICIT_TOPIC_SWITCH_RE = re.compile(
+    r"^\s*(?:"
+    r"(?:actually[,\s]+|instead[,\s]+|now[,\s]+|please[,\s]+)*"
+    r"(?:i(?:'d|\s+would)?\s+(?:want|like)\s+to\s+(?:talk|speak|present|write(?:\s+a\s+speech)?)\s+about"
+    r"|let(?:'s|\s+us)\s+(?:talk|speak|switch)\s+(?:about|to)"
+    r"|(?:change|switch)\s+(?:the\s+)?topic\s+to"
+    r"|(?:write|make|create|draft)\s+(?:a\s+)?(?:new\s+)?(?:speech|script|talk)\s+(?:about|on)"
+    r"|(?:talk|speak)\s+about"
+    r"|(?:tôi|mình|em)\s+muốn\s+(?:nói|thuyết\s+trình|viết(?:\s+bài)?)\s+về"
+    r"|(?:đổi|chuyển)\s+(?:chủ\s+đề|topic)\s+(?:sang|thành|về)"
+    r")\s+"
+    r")(.+?)\s*[.!?]*\s*$",
+    re.IGNORECASE,
+)
+
+
+def _extract_explicit_topic_switch(text: str | None) -> str | None:
+    """Extract a newly requested topic when the user explicitly redirects the subject."""
+    if not text or not text.strip():
+        return None
+    m = _EXPLICIT_TOPIC_SWITCH_RE.match(text.strip())
+    if not m:
+        return None
+    candidate = re.sub(r"\s+", " ", m.group(1)).strip(" \"'“”.,;:-")
+    if len(candidate) < 2 or len(candidate) > 160:
+        return None
+    return candidate
+
+
+def _reset_session_for_new_topic(session: ChatSessionState) -> None:
+    """Clear stale topic, template, notes, and prior draft when starting a fresh topic."""
+    session.topic = None
+    session.selected_template_id = None
+    session.gather_turns = 0
+    session.assistant_turn = 0
+    session.ready_to_generate = False
+    session.last_question = ""
+    session.missing_items = []
+    session.coverage_ratio = 0.0
+    session.missing_entities = []
+    session.missing_groups = []
+    session.user_notes.clear()
+    session.context_window.clear()
+    session.compacted_summary = ""
+    session.compaction_count = 0
+    session.user_note_msg_ids.clear()
+    session.last_generated_script = None
+    session.last_script_title = None
+    session.last_script_source = None
+    session.last_template_id = None
 
 
 def _sanitize_client_msg_id(raw: str | None) -> str | None:
@@ -1205,7 +1322,10 @@ def _create_chat_turn_job(user_id: str, tracker: TurnStepTracker) -> str:
 
 def _assert_chat_safe(moderator: Any, text: str, user_id: str, source: str) -> None:
     try:
-        moderator.assert_safe(text, user_id=user_id)
+        try:
+            moderator.assert_safe(text, user_id=user_id, is_document=(source == "file"))
+        except TypeError:
+            moderator.assert_safe(text, user_id=user_id)
     except ScriptGenerationError as exc:
         if exc.error_code == "content_rejected":
             exc.extra = {
@@ -1308,6 +1428,11 @@ async def script_chat_suggest_endpoint(
 
         tracker.start("matching_templates")
         # Ranked and checked before the session is created or changed.
+        is_post_script_reset = session is not None and (
+            bool(session.last_generated_script)
+            or session.selected_template_id is not None
+            or session.gather_turns > 0
+        )
         target_category = category or (session.category if session else "")
         chunks = [*(session.chunks if session else []), *file_chunks]
 
@@ -1323,7 +1448,7 @@ async def script_chat_suggest_endpoint(
         )
         category_record = guard_category_suggest(
             pipeline,
-            session=session,
+            session=None if (is_post_script_reset and clean_prompt) else session,
             category=target_category,
             prompt=clean_prompt,
             file_chunks=file_chunks,
@@ -1342,6 +1467,8 @@ async def script_chat_suggest_endpoint(
                 initial_prompt_msg_id=clean_msg_id if clean_prompt else None,
             )
         else:
+            if is_post_script_reset:
+                _reset_session_for_new_topic(session)
             if category:
                 session.category = category
             if duration_min:
@@ -1349,6 +1476,7 @@ async def script_chat_suggest_endpoint(
             if clean_prompt:
                 session.initial_prompt = clean_prompt
                 session.initial_prompt_msg_id = clean_msg_id
+                session.topic = None
 
         if file_chunks:
             session.files_loaded.append(filename)
@@ -1412,7 +1540,8 @@ async def script_chat_select_topic_endpoint(
                         status_code=404,
                     )
 
-            was_template = session.selected_template_id is not None
+            if session.last_generated_script:
+                _reset_session_for_new_topic(session)
             session.selected_template_id = payload.template_id
             session.gather_turns = 0
             session.assistant_turn = 1
@@ -1434,8 +1563,9 @@ async def script_chat_select_topic_endpoint(
                 session.missing_groups = missing_groups
             else:
                 session.selected_template_id = None
-                if was_template or not session.topic:
-                    session.topic = session.initial_prompt or session.category or "Custom Speech"
+                session.topic = (
+                    session.initial_prompt or session.topic or session.category or "Custom Speech"
+                )
                 session.missing_entities = []
                 session.missing_groups = []
                 session.coverage_ratio = 0.0
@@ -1574,6 +1704,19 @@ def _execute_chat_message_locked(
         _sync_chat_turn_job(job_id, tracker)
 
     context_compacted = False
+    updated_topic: str | None = None
+    if clean_msg and session.selected_template_id is None:
+        switched_topic = _extract_explicit_topic_switch(clean_msg)
+        if switched_topic:
+            session.topic = switched_topic
+            session.initial_prompt = clean_msg
+            session.initial_prompt_msg_id = clean_msg_id
+            session.user_notes.clear()
+            session.context_window.clear()
+            session.compacted_summary = ""
+            session.compaction_count = 0
+            session.user_note_msg_ids.clear()
+            updated_topic = switched_topic
     if clean_msg:
         _, context_compacted = append_to_context_window(
             session,
@@ -1663,6 +1806,7 @@ def _execute_chat_message_locked(
         "compaction_count": session.compaction_count,
         "gather_turns": session.gather_turns,
         "files_loaded": list(session.files_loaded),
+        **({"updated_topic": updated_topic} if updated_topic else {}),
         **tracker.to_telemetry(),
     }
     _sync_chat_turn_job(job_id, tracker, status="completed", result=result)

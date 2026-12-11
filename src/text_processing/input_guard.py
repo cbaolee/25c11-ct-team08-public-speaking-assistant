@@ -5,6 +5,7 @@ The web client is expected to implement the same rules (not there yet);
 are part of the rules, not settings to tune.
 """
 
+import re
 import unicodedata
 from collections import Counter
 from collections.abc import Iterable
@@ -13,9 +14,115 @@ GIBBERISH_MESSAGE = (
     "Your message looks like random or repeated characters. "
     "Please enter a clear topic, details, or instructions."
 )
+EDIT_FEEDBACK_INVALID_MESSAGE = (
+    "Please describe what you would like to change in the script "
+    "(for example: **make it shorter**, **add an example**, or **use a warmer tone**)."
+)
 MEANINGLESS_FILE_MESSAGE = (
     "The uploaded file does not contain meaningful readable text. "
     "Please upload a document with clear notes or content."
+)
+
+# High-precision HTML/XSS/SQLi attack payload detector (Item 13B): catches noisy code-injection
+# payloads even when mixed with ordinary words like "Hello!" or attached alongside a file.
+_CODE_INJECTION_PAYLOAD_RE = re.compile(
+    r"<\s*script\b|</\s*script\s*>|<\s*(?:img|svg|iframe|object|embed|body)\b[^>]*\bon\w+\s*="
+    r"|\bon(?:error|load|click|mouseover)\s*=\s*['\"]"
+    r"|javascript\s*:"
+    r"|['\";]\s*(?:drop|delete|truncate|alter)\s+(?:table|database|users)\b"
+    r"|\bdrop\s+table\s+\w+\s*;"
+    r"|\bunion\s+(?:all\s+)?select\b",
+    re.IGNORECASE,
+)
+_HTML_TAG_RE = re.compile(r"</?\s*[a-z][a-z0-9]{0,12}(?:\s+[^<>]{0,80})?/?>", re.IGNORECASE)
+
+_EDIT_NON_ACTIONABLE = frozenset(
+    {
+        "ok",
+        "okay",
+        "k",
+        "kk",
+        "yes",
+        "yep",
+        "yeah",
+        "no",
+        "nope",
+        "hi",
+        "hello",
+        "hey",
+        "yo",
+        "thanks",
+        "thank you",
+        "thx",
+        "ty",
+        "haha",
+        "hahaha",
+        "hihi",
+        "hehe",
+        "lol",
+        "lmao",
+        "test",
+        "testing",
+        "blah",
+        "blah blah",
+        "whatever",
+        "idk",
+        "nothing",
+        "done",
+        "xong",
+        "nice",
+        "good",
+        "great",
+        "cool",
+        "fine",
+        "sure",
+        "bye",
+        "goodbye",
+        "ha ha",
+    }
+)
+_VALID_SHORT_EDIT_COMMANDS = frozenset(
+    {
+        "shorter",
+        "longer",
+        "simpler",
+        "formal",
+        "casual",
+        "funnier",
+        "warmer",
+        "punchier",
+        "concise",
+        "detailed",
+        "slower",
+        "faster",
+        "dramatic",
+        "inspiring",
+        "polish",
+        "simplify",
+        "shorten",
+        "expand",
+        "rewrite",
+        "retry",
+        "ngắn hơn",
+        "dài hơn",
+        "đơn giản hơn",
+        "trang trọng hơn",
+        "tự nhiên hơn",
+        "hài hước hơn",
+        "viết lại",
+    }
+)
+_AUTO_REGEN_PREFIX = "write a fresh variation of this speech"
+_CLEAR_EDIT_INTENT_RE = re.compile(
+    r"\b(?:shorter|shorten|longer|lengthen|simpler|simplify|formal|informal|casual|warmer|"
+    r"funnier|punchier|concise|detailed|dramatic|inspiring|tone|style|pacing|polish|"
+    r"add|remove|drop|delete|change|make|rewrite|revise|edit|update|replace|expand|"
+    r"condense|trim|cut|focus|mention|include|keep|more|less|paragraph|section|intro|"
+    r"introduction|opening|hook|conclusion|closing|ending|example|examples|story|data|"
+    r"stat|stats|statistic|joke|humor|pause|transition|audience|greeting|takeaway|"
+    r"explain|clarify|emphasize|highlight|speak|talk|write)\b|"
+    r"(?:sửa|thêm|bỏ|xóa|đổi|viết|làm|ngắn|dài|đoạn|mở\s+bài|kết\s+bài|ví\s+dụ|giọng|dẫn\s+chứng)",
+    re.IGNORECASE,
 )
 
 KEYBOARD_ROWS = ("qwertyuiop", "asdfghjkl", "zxcvbnm")
@@ -132,6 +239,19 @@ def _is_keyboard_run(lowered: str, letters: str) -> bool:
     )
 
 
+def _has_repeating_unit(letters: str) -> bool:
+    """T5: a token >= 6 letters formed by repeating a 2-3 char unit (e.g. 'asdasd', 'xyzxyz')."""
+    n = len(letters)
+    if n < 6:
+        return False
+    for unit_len in (2, 3):
+        if n % unit_len == 0:
+            unit = letters[:unit_len]
+            if unit * (n // unit_len) == letters:
+                return True
+    return False
+
+
 def _is_junk(core: str) -> bool:
     lowered = core.lower()
     letters = "".join(filter(_is_letter, lowered))
@@ -140,7 +260,20 @@ def _is_junk(core: str) -> bool:
         or _has_low_variety(letters)
         or _lacks_vowels(core, letters)
         or _is_keyboard_run(lowered, letters)
+        or _has_repeating_unit(letters)
     )
+
+
+def contains_code_injection_payload(text: str) -> bool:
+    """True when text carries HTML/XSS/SQLi attack payloads (Item 13B)."""
+    if not text or not text.strip():
+        return False
+    if _CODE_INJECTION_PAYLOAD_RE.search(text):
+        return True
+    # Dense markup (>= 2 distinct HTML tags in a short non-document prompt)
+    if len(text) <= 400 and len(_HTML_TAG_RE.findall(text)) >= 3:
+        return True
+    return False
 
 
 def content_words(text: str) -> list[str]:
@@ -154,7 +287,9 @@ def content_word_count(text: str) -> int:
 
 
 def is_gibberish(text: str, *, has_file: bool = False) -> bool:
-    """Whether the whole message is junk; an attached file or empty text always passes."""
+    """Whether the whole message is junk; empty text passes, code-injection payloads never pass."""
+    if contains_code_injection_payload(text):
+        return True
     if has_file:
         return False
     words = _split_words(text)
@@ -168,6 +303,65 @@ def is_gibberish(text: str, *, has_file: bool = False) -> bool:
         return True
     lettered = [core for core in cores if _has_letter(core)]
     return bool(lettered) and all(map(_is_junk, lettered))
+
+
+def is_invalid_edit_feedback(text: str) -> bool:
+    """Strict 0-token Edit/Regenerate feedback validator (rejects chitchat, digits, junk)."""
+    if not text or not text.strip():
+        return True
+    if contains_code_injection_payload(text):
+        return True
+    cleaned = _HTML_TAG_RE.sub(" ", text).strip()
+    if not cleaned:
+        return True
+    if is_gibberish(cleaned, has_file=False):
+        return True
+    words = _split_words(cleaned)
+    if not words:
+        return True
+    norm = " ".join(words).lower().rstrip(".,!?;: ")
+    if norm.startswith(_AUTO_REGEN_PREFIX):
+        return False
+    if norm in _VALID_SHORT_EDIT_COMMANDS:
+        return False
+    if norm in _EDIT_NON_ACTIONABLE:
+        return True
+    cores = _cores(words)
+    lettered = [c for c in cores if _has_letter(c)]
+    # Digits-only ("12345", "9999") is never a valid edit instruction
+    if not lettered:
+        return True
+    # Single very short token (e.g. "a", "ab", "zz") — allow uppercase acronyms like "AI"
+    if len(lettered) == 1:
+        tok = lettered[0]
+        letters_only = "".join(ch for ch in tok if _is_letter(ch))
+        if len(letters_only) <= 2 and not (len(letters_only) == 2 and tok.isupper()):
+            return True
+    # Mixed junk where >= 50% of tokens are junk and fewer than 2 real words exist
+    junk_count = sum(1 for c in lettered if _is_junk(c))
+    meaningful_count = len(lettered) - junk_count
+    if junk_count > 0 and meaningful_count < 2 and (junk_count / len(lettered)) >= 0.5:
+        return True
+    return False
+
+
+def is_gray_zone_edit_feedback(text: str) -> bool:
+    """True only for short ambiguous edit prompts (1-8 words without clear edit-intent keywords).
+
+    Clear instructions like 'make it shorter' or 'add an example about AI' return False so they
+    bypass the Layer 2 semantic guard with 0 latency and 0 API tokens.
+    """
+    if not text or not text.strip() or is_invalid_edit_feedback(text):
+        return False
+    words = _split_words(text)
+    if not words or len(words) > 8:
+        return False
+    norm = " ".join(words).lower().rstrip(".,!?;: ")
+    if norm.startswith(_AUTO_REGEN_PREFIX) or norm in _VALID_SHORT_EDIT_COMMANDS:
+        return False
+    if _CLEAR_EDIT_INTENT_RE.search(text):
+        return False
+    return True
 
 
 # Meaningless-file detection constants (rules F1-F5)

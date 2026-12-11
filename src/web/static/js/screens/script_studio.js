@@ -7,7 +7,6 @@ import {
   canTriggerGenerateKeyword,
   classifyRegenerateInput,
   composerActionState,
-  computeBufferedRemainingS,
   formatReplyMarkup,
   formatRetryWait,
   normalizeTelemetrySteps,
@@ -56,8 +55,6 @@ const FILE_ERR_TEXT = { unsupported_file_type: 'script.errFileType', file_too_la
 /* Chat endpoints (Member 2 contract + PR 1 async step/ETA job routes). */
 const URL_SUGGEST = '/api/script-chat/suggest', URL_SELECT = '/api/script-chat/select-topic', URL_MESSAGE = '/api/script-chat/message';
 const URL_MESSAGE_JOBS = '/api/script-chat/message/jobs', URL_CHAT_JOBS = '/api/script-chat/jobs/';
-const STEPS_SUGGEST = ['validating_input', 'moderating', 'matching_templates'];
-const STEPS_SELECT = ['validating_input', 'analyzing_slots', 'analyzing_with_llm'];
 const STEPS_MESSAGE = ['validating_input', 'moderating', 'updating_context', 'compacting_context', 'analyzing_with_llm'];
 const STEPS_GENERATE = ['validating_input', 'extracting', 'moderating', 'generating', 'validating_output'];
 const TOPIC_MAX_CHARS = 120;                                           // longest free-topic text sent as `topic`
@@ -108,27 +105,60 @@ const setComposerBusy = on => {
    Compares with the last state kept on the button first: only a mode change rewrites the label and placeholder (static text
    from T(), never user text) and refits the text box once. The disabled flag and the hint line also follow a rate limit wait.
    Called from setComposerBusy, paintBlocks and wherever chatHasScript changes (startNewChat reaches it through setComposerBusy(false)). */
+function latestChatScriptText() {
+  if (S.readerScript && typeof S.readerScript.text === 'string' && S.readerScript.text.trim()) {
+    return S.readerScript.text;
+  }
+  const hist = S.chatHistory || [];
+  for (let i = hist.length - 1; i >= 0; i -= 1) {
+    const sc = hist[i] && hist[i].script;
+    if (sc && typeof sc.text === 'string' && sc.text.trim()) return sc.text;
+  }
+  return '';
+}
 function syncComposerAction() {
   const btn = $('#composerSend'), prev = btn._state || { mode: 'send', disabled: false }, block = activeBlock(true);
   const next = composerActionState({ busy: S.chatBusy, hasScript: S.chatHasScript, cooldownLeftS: block ? block.left : 0 });
+  const regen = next.mode === 'regenerate';
   if (next.mode !== prev.mode) {
-    const regen = next.mode === 'regenerate', label = T(regen ? 'script.regenerate' : 'script.send'), input = $('#composerInput');
+    const label = T(regen ? 'script.editScript' : 'script.send'), input = $('#composerInput');
     btn.classList.toggle('is-regen', regen);
     btn.setAttribute('aria-label', label); btn.title = label;
-    input.setAttribute('placeholder', T(regen ? 'script.placeholderRegen' : input.getAttribute('data-t-ph')));
+    const lblSpan = $('.lbl-regen', btn);
+    if (lblSpan) lblSpan.textContent = T('script.editScript');
+    input.setAttribute('placeholder', T(regen ? 'script.placeholderEdit' : input.getAttribute('data-t-ph')));
     fitComposer();
   }
   btn._state = next; btn.disabled = next.disabled;
-  syncComposerHint(next.mode === 'regenerate');
+  const newVerBtn = $('#composerNewVersion');
+  if (newVerBtn) {
+    newVerBtn.hidden = !regen;
+    newVerBtn.disabled = !!S.chatBusy || !!activeBlock(false);
+    const nvAria = T('script.newVersionAria');
+    const nvTip = T('script.newVersionTooltip');
+    newVerBtn.setAttribute('aria-label', nvAria);
+    newVerBtn.setAttribute('data-tooltip', nvTip);
+    newVerBtn.title = nvTip;
+  }
+  syncComposerHint(regen);
 }
 /* The line under the Composer: a countdown while the next run of this mode is blocked, else the mode's own hint.
    It has no live region, so a screen reader does not read it every second. */
 function syncComposerHint(regen) {
-  const hint = $('#composerFileHint'), block = activeBlock(regen);
+  const hint = $('#composerFileHint');
+  if (!hint) return;
+  const block = activeBlock(regen);
+  const compact = typeof matchMedia === 'function' && matchMedia('(max-width: 720px)').matches;
   const text = block ? waitText(regen ? 'script.regenWaitHint' : 'script.generateWaitHint', block)
-    : T(regen ? 'script.regenHint' : hint.getAttribute('data-t'));
+    : T(regen ? (compact ? 'script.editHintMobile' : 'script.editHint') : hint.getAttribute('data-t'));
   hint.style.minHeight = block ? hint.offsetHeight + 'px' : '';   // measured before the new text: the line never shrinks during a countdown
   if (hint.textContent !== text) hint.textContent = text;
+}
+if (typeof matchMedia === 'function') {
+  const _mobileHintMq = matchMedia('(max-width: 720px)');
+  if (typeof _mobileHintMq.addEventListener === 'function') {
+    _mobileHintMq.addEventListener('change', () => syncComposerHint(S.chatHasScript === true));
+  }
 }
 /* Removes all Turn 2+ Generate action buttons once the first script of the session finishes (Composer is now Regenerate). */
 function dropGenerateButton() {
@@ -314,7 +344,14 @@ function growFileBox(box, open) {
   a.oncancel = () => { box.style.overflow = ''; box._closing = false; };
 }
 export function titleFrom(txt, file, topic) {
-  if (txt) { const w = txt.split(/\s+/).slice(0, 4).join(' '); return w.charAt(0).toUpperCase() + w.slice(1) + (txt.split(/\s+/).length > 4 ? '…' : ''); }
+  if (txt) {
+    const clean = txt.replace(/<\/?\s*[a-z][a-z0-9]{0,12}(?:\s+[^<>]{0,80})?\/?>/gi, ' ').replace(/[*_`#]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (clean) {
+      const words = clean.split(/\s+/);
+      const w = words.slice(0, 4).join(' ');
+      return w.charAt(0).toUpperCase() + w.slice(1) + (words.length > 4 ? '…' : '');
+    }
+  }
   if (file) return file.name.replace(/\.(md|txt)$/i, '');
   return topicLabel(topic);
 }
@@ -752,7 +789,10 @@ export function handleChatError(ai, code, message, status, limit, extra) {
   if (kind === 'gibberish') {
     removePendingUserMsg(ai);
     giveBackDraft(ai);
-    renderErrorBubble(ai, message || T('script.errGibberish'), { rich: true, allowRetry: false });
+    const richMsg = (message && message.includes('**'))
+      ? message
+      : (/random or repeated characters/i.test(message || '') ? T('script.errGibberish') : (message || T('script.errGibberish')));
+    renderErrorBubble(ai, richMsg, { rich: true, allowRetry: false });
     return;
   }
   if (kind === 'category') {
@@ -815,45 +855,32 @@ function renderStepItems(listEl, steps) {
     listEl.appendChild(li);
   });
 }
-function refreshEtaBadge(ai) {
-  const etaEl = ai && $('.turn-eta', ai);
-  if (!etaEl || !ai._telemetry) return;
-  const elapsed = ai._syncedAt ? (Date.now() - ai._syncedAt) / 1000 : 0;
-  const teleCfg = CONFIG.SCRIPT_TELEMETRY || {};
-  const durs = ai._isScriptGen ? teleCfg.generateStageDurationsS : teleCfg.chatStepDurationsS;
-  const buf = Number.isFinite(teleCfg.etaBufferS) ? teleCfg.etaBufferS : CONFIG.ETA_BUFFER_S;
-  const rem = computeBufferedRemainingS(ai._telemetry, elapsed, durs, buf);
-  if (rem > 0) {
-    etaEl.hidden = false;
-    etaEl.textContent = T('script.etaRemaining', { s: rem });
-  } else {
-    etaEl.hidden = true;
-    etaEl.textContent = '';
-  }
-}
 function updateLoadingBubble(ai, telemetry, headline) {
   if (!ai) return;
   const statusEl = $('.turn-status', ai), listEl = $('.turn-steps', ai);
   if (headline && statusEl && statusEl.textContent !== headline) statusEl.textContent = headline;
+  if (!ai._fallbackSteps || !ai._fallbackSteps.length) {
+    if (listEl) { listEl.replaceChildren(); listEl.hidden = true; }
+    ai._telemetry = Object.assign({}, telemetry || {}, { steps: [] });
+    return;
+  }
   const steps = normalizeTelemetrySteps(telemetry && telemetry.steps, ai._fallbackSteps);
   ai._telemetry = Object.assign({}, telemetry || {}, { steps });
-  ai._syncedAt = Date.now();
+  if (listEl) listEl.hidden = false;
   renderStepItems(listEl, steps);
-  refreshEtaBadge(ai);
 }
-/* Live processing-step & +10s-buffered ETA bubble shown while a chat turn or script generation job runs. */
+/* Live processing-step bubble shown while a chat turn or script generation job runs (no fake ETA countdown). */
 function loadingBubble(text, sent, file, fallbackSteps = STEPS_MESSAGE, isScriptGen = false) {
   const ai = addBubble(
     'ai',
-    '<div class="turn-head"><p class="note turn-status" role="status"></p><span class="pill num turn-eta" hidden></span></div>' +
+    '<div class="turn-head"><p class="note turn-status" role="status"></p></div>' +
     '<ol class="turn-steps"></ol>' +
     '<div class="skel" style="width:88%"></div><div class="skel" style="width:62%"></div>'
   );
   const rawRemove = ai.remove;
   ai.remove = () => { stopLoadingTicker(ai); rawRemove(); };
   ai._sent = sent; ai._file = file; ai._fallbackSteps = fallbackSteps; ai._isScriptGen = isScriptGen;
-  updateLoadingBubble(ai, { steps: normalizeTelemetrySteps(null, fallbackSteps) }, text);
-  ai._etaTimer = setInterval(() => refreshEtaBadge(ai), 1000);
+  updateLoadingBubble(ai, { steps: fallbackSteps && fallbackSteps.length ? normalizeTelemetrySteps(null, fallbackSteps) : [] }, text);
   activeLoadingBubbles.add(ai);
   return ai;
 }
@@ -894,9 +921,11 @@ export function generateScript(req, again, userMsg = null) {
      logout), so comparing the reference also catches logout then login of the same account. */
   const stale = () => ep !== S.chatEpoch || S.user !== owner;
   S.chatAbort = ctl; setComposerBusy(true);
-  if (again === true) setReaderUpdating(true, T('script.regenerating'));
-  /* `sent` is what a session error gives back to the text box: for Regenerate the feedback the person typed (blank: nothing), else the first prompt */
-  const ai = loadingBubble(again ? T('script.regenerating') : T('script.generating'), again ? (typeof req.feedback === 'string' ? req.feedback : '') : req.txt, null, STEPS_GENERATE, true);
+  const editMode = req.editMode === 'edit' ? 'edit' : (req.editMode === 'rewrite' ? 'rewrite' : (again ? 'edit' : 'rewrite'));
+  const workingLabel = editMode === 'edit' ? T('script.editing') : (again ? T('script.regenerating') : T('script.generating'));
+  if (again === true) setReaderUpdating(true, workingLabel);
+  /* `sent` is what a session error gives back to the text box: for Regenerate/Edit the feedback the person typed (blank: nothing), else the first prompt */
+  const ai = loadingBubble(workingLabel, again ? (typeof req.feedback === 'string' ? req.feedback : '') : req.txt, null, STEPS_GENERATE, true);
   ai._script = { req, again: again === true, userMsg };   // kept on the bubble so Try again repeats this same mode with the same user message
   ai._userMsg = userMsg || null;
   /* req: sid = chat session, topic = category slug, tplId / tplTitle = picked template (empty when writing freely),
@@ -906,8 +935,16 @@ export function generateScript(req, again, userMsg = null) {
   fd.append('topic', req.genTopic);
   fd.append('category', req.tplId ? req.topic : 'free');
   fd.append('duration_min', String(req.dur || 5));
-  const feedback = again ? regenerateFeedback(req.feedback, req.attempt) : '';   // req.attempt stays fixed, so Retry sends the same text
+  if (again || req.editMode) fd.append('edit_mode', editMode);
+  const typedFeedback = typeof req.feedback === 'string' ? req.feedback.trim() : '';
+  const feedback = editMode === 'edit'
+    ? typedFeedback
+    : (typedFeedback || (again && !req.editMode ? regenerateFeedback('', req.attempt) : ''));
   if (feedback) fd.append('user_feedback', feedback);
+  if (editMode === 'edit') {
+    const baseText = typeof req.baseScript === 'string' && req.baseScript.trim() ? req.baseScript : latestChatScriptText();
+    if (baseText) fd.append('base_script', baseText);
+  }
   if (req.msgId) fd.append('client_msg_id', req.msgId);
   /* A stale turn (New chat / other account) stays silent: no render, no busy flag. */
   const fail = (code, msg, httpStatus, limit, extra) => { if (!stale()) { setReaderUpdating(false); setComposerBusy(false); handleChatError(ai, code, msg, httpStatus, limit, extra); } };
@@ -920,7 +957,7 @@ export function generateScript(req, again, userMsg = null) {
     if (stale()) return;
     if (!ok || !j || j.status === 'failed') { failFrom(j, httpStatus); return; }
     if (j.status !== 'completed') {
-      const stageTxt = (j.status === 'extracting' ? T('script.extracting') : j.status === 'moderating' ? T('script.checking') : (again ? T('script.regenerating') : T('script.generating'))) + ' (' + (j.progress || 0) + '%)';
+      const stageTxt = (j.status === 'extracting' ? T('script.extracting') : j.status === 'moderating' ? T('script.checking') : workingLabel) + ' (' + (j.progress || 0) + '%)';
       updateLoadingBubble(ai, j, stageTxt);
       S.chatPollTimer = setTimeout(() => poll(id), pollIntervalMs()); return;
     }
@@ -1061,7 +1098,7 @@ export function onComposerFile(e) {
    depends on Member 2 confirming what session_id does on /suggest: the one line that sends it is marked below, so
    switching to another rule (for example dropping it) is a one-line change. */
 function sendSuggest(txt, file, msgId, userMsg = null) {
-  const fd = new FormData(), ai = loadingBubble(T('script.extracting'), txt, file, STEPS_SUGGEST, false);
+  const fd = new FormData(), ai = loadingBubble(T('script.analyzingTopic'), txt, file, null, false);
   ai._userMsg = userMsg;
   fd.append('category', $('#composerTopic').value); fd.append('duration_min', $('#composerDuration').value);
   if (txt) fd.append('prompt', txt);
@@ -1069,13 +1106,14 @@ function sendSuggest(txt, file, msgId, userMsg = null) {
   if (msgId) fd.append('client_msg_id', msgId);
   if (S.chatSessionId) fd.append('session_id', S.chatSessionId);   // <- the session_id decision (Q11a)
   lockSetup(true);   // locked from the moment the values are read, so they cannot change while /suggest runs
-  const unlock = () => { if (!S.chatSessionId) lockSetup(false); };   // a failed first /suggest leaves no session: unlock again
+  const keepLocked = (S.chatHistory || []).some(m => m && m.script);
+  const unlock = () => { if (!S.chatSessionId && !keepLocked) lockSetup(false); };   // a failed first /suggest leaves no session: unlock again unless continuing New version
   chatTurn(URL_SUGGEST, { method: 'POST', body: fd }, ai, j => {
     if (!j.session_id) { unlock(); handleChatError(ai, 'bad_response', null); return; }
     const old = S.chatSeed || {}, list = Array.isArray(j.suggestions) ? j.suggestions.filter(t => t && t.template_id && t.topic) : [];
     S.chatSessionId = j.session_id; S.chatStage = 'picking_topic'; S.assistantTurn = 0; S.canGenerateNow = false;
     lockSetup(true); setSessionFiles(j.files_loaded);
-    S.chatSeed = { prompt: txt || old.prompt || '', fileName: file ? file.name : old.fileName || '' };
+    S.chatSeed = { prompt: txt || old.prompt || '', fileName: file ? file.name : old.fileName || '', needsTopic: false };
     if (S.chatCards) {
       const oldCards = S.chatCards;
       S.chatHistory = S.chatHistory.filter(m => m.bubble !== oldCards);
@@ -1131,7 +1169,7 @@ function renderTopicCards(ai, list, recommendFree, opts = {}) {
 function pickTopic(btn) {
   if (S.chatBusy || S.chatStage !== 'picking_topic') return;
   const cardsBubble = btn.closest('.bubble');
-  const all = $$('[data-a=topic]', btn.closest('.tcards')), tpl = btn._tpl, ai = loadingBubble(T('script.thinking'), '', null, STEPS_SELECT, false);
+  const all = $$('[data-a=topic]', btn.closest('.tcards')), tpl = btn._tpl, ai = loadingBubble(T('script.preparingCoach'), '', null, null, false);
   all.forEach(x => { x.disabled = true; }); btn.classList.add('picked'); btn.setAttribute('aria-pressed', 'true');
   chatTurn(URL_SELECT, { method: 'POST', json: { session_id: S.chatSessionId, template_id: tpl.template_id } }, ai, j => {
     const topicItem = S.chatHistory.find(m => m.topics && (m.bubble === cardsBubble || m.bubble === S.chatCards));
@@ -1196,7 +1234,7 @@ function renderGatherBubble(ai, j, opts = {}) {
    and poll `GET /api/script-chat/jobs/{id}` so live steps (including `compacting_context`) and +10s-buffered ETA update smoothly.
    When `regenFeedback` is a string (the hidden file step right before a Regenerate), synchronous `/message` runs and chains
    straight into `startGenerate(regenFeedback)` with the same busy Composer. */
-function sendMessage(txt, file, regenFeedback, msgId, userMsg = null) {
+function sendMessage(txt, file, regenFeedback, msgId, userMsg = null, editMode = 'edit') {
   const regen = typeof regenFeedback === 'string';
   const fd = new FormData(), ai = loadingBubble(file ? T('script.extracting') : T('script.thinking'), regen ? regenFeedback : txt, file, STEPS_MESSAGE, false);
   ai._userMsg = userMsg;   // on this /message bubble only: once the file is accepted, the script run after it keeps the user bubble
@@ -1209,7 +1247,7 @@ function sendMessage(txt, file, regenFeedback, msgId, userMsg = null) {
       setSessionFiles(j.files_loaded);
       persistChatSession();
       ai.remove();
-    }, null, () => startGenerate(regenFeedback, null, msgId));
+    }, null, () => startGenerate(regenFeedback, null, msgId, editMode));
     return;
   }
   fd.append('session_id', S.chatSessionId);
@@ -1223,7 +1261,12 @@ function sendMessage(txt, file, regenFeedback, msgId, userMsg = null) {
   const finishTurn = res => {
     if (!res || res.session_id !== S.chatSessionId) { fail('session_mismatch', null); return; }
     if (S.chatHasScript !== true) S.chatStage = 'gathering';
-    if (txt && S.chatSeed && S.chatSeed.needsTopic === true) {
+    if (typeof res.updated_topic === 'string' && res.updated_topic.trim()) {
+      S.chatSeed = Object.assign({}, S.chatSeed || { prompt: '', fileName: '' }, {
+        prompt: res.updated_topic.trim(),
+        needsTopic: false,
+      });
+    } else if (txt && S.chatSeed && S.chatSeed.needsTopic === true) {
       S.chatSeed = Object.assign({}, S.chatSeed, { prompt: txt, needsTopic: false });
     }
     setSessionFiles(res.files_loaded);
@@ -1240,7 +1283,8 @@ function sendMessage(txt, file, regenFeedback, msgId, userMsg = null) {
       netRetries = 0;
       if (!ok || !j || j.status === 'failed') { fail(errCode(j), j && j.message, httpStatus, j); return; }
       if (j.status !== 'completed') {
-        updateLoadingBubble(ai, j, stepLabel(j.stage || 'analyzing_with_llm') + '...');
+        const pct = Number.isFinite(Number(j.progress)) ? ' (' + Math.round(Number(j.progress)) + '%)' : '';
+        updateLoadingBubble(ai, j, stepLabel(j.stage || 'analyzing_with_llm') + '...' + pct);
         S.chatPollTimer = setTimeout(() => poll(id), pollIntervalMs());
         return;
       }
@@ -1272,32 +1316,37 @@ const canGenerate = () => !S.chatBusy && ((S.chatStage === 'gathering' && S.canG
 /* Step 4: Generate Script button (in the reply bubble) or keyword; after a script, the Composer's Regenerate button. Once the session
    has a script this is a Regenerate and `feedback` (text typed in the Composer, may be blank) goes to the backend; the first run ignores it. Each Regenerate gets its own attempt number, so a
    blank one still writes a new version (the backend caches by feedback text; typed text that repeats an old one may return the old script). */
-function startGenerate(feedback, userMsg = null, msgId = null) {
+function startGenerate(feedback, userMsg = null, msgId = null, editMode = null) {
   if (!canGenerate()) return;
   const req = buildGenerateReq();
   if (S.chatHasScript !== true) { generateScript(req, false); return; }
   S.chatRegenCount += 1;
   persistChatSession();
   const effectiveMsgId = msgId || (userMsg && userMsg.id) || null;
+  const resolvedMode = editMode === 'rewrite' ? 'rewrite' : 'edit';
   generateScript(
-    Object.assign(req, { feedback: typeof feedback === 'string' ? feedback.trim() : '', attempt: S.chatRegenCount, msgId: effectiveMsgId }),
+    Object.assign(req, {
+      feedback: typeof feedback === 'string' ? feedback.trim() : '',
+      attempt: S.chatRegenCount,
+      msgId: effectiveMsgId,
+      editMode: resolvedMode,
+      baseScript: resolvedMode === 'edit' ? latestChatScriptText() : '',
+    }),
     true,
     userMsg
   );
 }
-/* Regenerate once the session has a script (sendChat routes here: button and Ctrl/Cmd+Enter): the Composer text is the feedback,
-   every word included ('done', 'generate'... are not keywords any more). Nothing runs (and nothing is cleared) when the text is too long.
-   Typed text and/or a File Chip show as ONE user bubble like any sent message; a blank box with no file just rewrites.
-   With a File Chip the file goes to /message first (sendMessage), then the Regenerate runs by itself.
-   Rate limit waits are checked here and by the other callers, not in startGenerate: after the file step an early return there
-   would leave the Composer disabled. */
+/* Edit the current script once the session has a draft (button `#composerSend` and Enter):
+   requires a valid edit instruction (or attached file) and preserves unchanged sections. */
 function regenerateFromComposer() {
   if (!canGenerate() || rejectBlocked(true)) return;
   const input = $('#composerInput'), err = $('#composerError'), txt = input.value.trim(), file = S.chatFile;
   const inputCheck = classifyRegenerateInput({ text: txt, hasFile: !!file });
   if (!inputCheck.ok) {
-    const reply = T(inputCheck.reason === 'no_request' ? 'script.regenRefuseNoRequest' : 'script.regenRefuseEmpty');
-    renderCoachNoticeBubble(reply);
+    const key = inputCheck.reason === 'gibberish'
+      ? 'script.regenRefuseGibberish'
+      : (inputCheck.reason === 'no_request' ? 'script.regenRefuseNoRequest' : 'script.regenRefuseEmpty');
+    renderCoachNoticeBubble(T(key));
     return;
   }
   if (rejectLong(txt, err, { asCoachReply: true })) return;
@@ -1313,9 +1362,57 @@ function regenerateFromComposer() {
     recordChatMessage(message);
     input.value = ''; S.chatFile = null; renderChatFile(); S.composerFolded = false; fitComposer();
   }
-  if (file) sendMessage('', file, txt, message && message.id, message);
-  else startGenerate(txt, message, message && message.id);
+  if (file) sendMessage('', file, txt, message && message.id, message, 'edit');
+  else startGenerate(txt, message, message && message.id, 'edit');
 }
+/* Secondary action (`#composerNewVersion`): start a fresh script on a new topic while keeping
+   the current Category and Duration locked. Resets the previous session completely, asks the user
+   for their new topic (or immediately runs `/suggest` if they already typed one), and then suggests
+   templates / Write Freely purely from the new prompt. */
+export function startNewVersion() {
+  if (S.chatBusy || S.chatHasScript !== true || rejectBlocked(false)) return;
+  const input = $('#composerInput'), err = $('#composerError'), txt = input ? input.value.trim() : '', file = S.chatFile;
+  if (txt) {
+    if (rejectLong(txt, err, { asCoachReply: true })) return;
+    if (!validateMeaningfulText(txt, { hasFile: !!file }).ok) {
+      renderCoachNoticeBubble(T('script.errGibberish'));
+      return;
+    }
+  }
+  clearErr(err);
+
+  // Drop the prior session completely so zero old topic/notes/draft can leak, while keeping Category + Duration locked.
+  S.chatSessionId = null;
+  S.chatHasScript = false;
+  S.chatStage = 'idle';
+  S.selectedTemplate = null;
+  S.canGenerateNow = false;
+  S.assistantTurn = 0;
+  S.chatRegenCount = 0;
+  S.chatCards = null;
+  S.chatSeed = { prompt: '', fileName: '', needsTopic: false };
+  setSessionFiles([]);
+  clearChatSession(S.user && S.user.id);
+  syncComposerAction();
+  lockSetup(true);
+
+  if (txt || file) {
+    const msg = { id: makeClientMsgId(), role: 'me', text: txt, topic: $('#composerTopic').value, duration_min: +$('#composerDuration').value || 5, file_name: file ? file.name : null };
+    msg.bubble = renderUserMessage(msg, true);
+    recordChatMessage(msg);
+    if (input) input.value = '';
+    S.chatFile = null; renderChatFile(); S.composerFolded = false; fitComposer();
+    sendSuggest(txt, file, msg.id, msg);
+    return;
+  }
+
+  const catName = topicLabel($('#composerTopic').value);
+  const durMin = $('#composerDuration').value || '5';
+  renderCoachNoticeBubble(T('script.newVersionAskTopic', { category: catName, duration: durMin }));
+  if (input) input.focus();
+}
+const _newVerBtn = $('#composerNewVersion');
+if (_newVerBtn) _newVerBtn.onclick = startNewVersion;
 /* Shows the too-long error (NFC character limit or word limit) and returns true without clearing the user's draft. */
 function rejectLong(txt, err, opts = {}) {
   const check = validateTurnText(txt, { maxWords: CONFIG.COMPOSER_MAX_WORDS, maxChars: CONFIG.MAX_TURN_TEXT_CHARS });
