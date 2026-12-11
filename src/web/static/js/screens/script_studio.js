@@ -789,7 +789,10 @@ export function handleChatError(ai, code, message, status, limit, extra) {
   if (kind === 'gibberish') {
     removePendingUserMsg(ai);
     giveBackDraft(ai);
-    renderErrorBubble(ai, message || T('script.errGibberish'), { rich: true, allowRetry: false });
+    const richMsg = (message && message.includes('**'))
+      ? message
+      : (/random or repeated characters/i.test(message || '') ? T('script.errGibberish') : (message || T('script.errGibberish')));
+    renderErrorBubble(ai, richMsg, { rich: true, allowRetry: false });
     return;
   }
   if (kind === 'category') {

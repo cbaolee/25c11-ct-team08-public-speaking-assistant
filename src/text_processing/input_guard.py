@@ -12,7 +12,7 @@ from collections.abc import Iterable
 
 GIBBERISH_MESSAGE = (
     "Your message looks like random or repeated characters. "
-    "Please enter a clear **topic**, **details**, or **instructions**."
+    "Please enter a clear topic, details, or instructions."
 )
 EDIT_FEEDBACK_INVALID_MESSAGE = (
     "Please describe what you would like to change in the script "
@@ -20,7 +20,7 @@ EDIT_FEEDBACK_INVALID_MESSAGE = (
 )
 MEANINGLESS_FILE_MESSAGE = (
     "The uploaded file does not contain meaningful readable text. "
-    "Please upload a document with clear **notes** or **content**."
+    "Please upload a document with clear notes or content."
 )
 
 # High-precision HTML/XSS/SQLi attack payload detector (Item 13B): catches noisy code-injection
