@@ -4,7 +4,12 @@ import { go } from '../nav.js';
 import { discardPracticeReport, flatModel, paintFlatMarks, practiceLocked, practiceNow } from '../screens/practice.js';
 import { patchSavedScript } from '../screens/saved_scripts.js';
 import { canJumpToChatMessage, jumpToChatMessage, refreshChatScript, saveChatScript } from '../screens/script_studio.js';
-import { formatCitationPill, formatCitationSourceLabel } from '../screens/script_studio_state.js';
+import {
+  alignParagraphSentences,
+  formatCitationPill,
+  formatCitationSourceLabel,
+  splitScriptParagraphs,
+} from '../screens/script_studio_state.js';
 import { CONFIG, S } from '../state.js';
 import { caretToStart, editedText, fillParagraphs, guardTitle, popIn, popOut, setEditable, showSavedTick, toast } from '../ui.js';
 import { $, $$, clearErr, showErr, wordsOf } from '../utils.js';
@@ -299,18 +304,19 @@ export function setReaderUpdating(on, text) {
 /* Paragraphs with sentence-level Gemini citation pills (Contract D), falling back to paragraph-level badges for legacy scripts. */
 function paintBody(sc) {
   closeCitePopover(false);
-  const body = $('#mrBody'), paras = sc.text.split(/\n\n+/).filter(Boolean), cites = sc.citations || [], warns = sc.warnings || [];
+  const body = $('#mrBody'), paras = splitScriptParagraphs(sc.text), cites = sc.citations || [], warns = sc.warnings || [];
   body.replaceChildren();
   let usedSentenceCites = false;
   let hasUncited = false;
   paras.forEach((p, i) => {
     const c = cites.find(x => x.paragraph === i + 1 || x.paragraph_index === i);
+    const alignedSents = alignParagraphSentences(p, c);
     const div = document.createElement('div');
     div.className = 'para';
-    if (c && Array.isArray(c.sentences) && c.sentences.length) {
+    if (alignedSents) {
       usedSentenceCites = true;
       let end = 0;                                    // in p: where the sentence found last ends
-      c.sentences.forEach((sent, idx) => {
+      alignedSents.forEach((sent, idx) => {
         const text = typeof sent.text === 'string' ? sent.text : '', start = p.indexOf(text, end);
         // The paragraph's own spacing between sentences: rejected-text highlights count offsets in sc.text.
         const gap = start < 0 ? '' : p.slice(end, start);

@@ -78,6 +78,7 @@ def compute_script_job_remaining_s(
 DurationMinutes = Literal[5, 10, 15, 20]
 ScriptSource = Literal["template", "llm"]
 CitationStatus = Literal["cited", "uncited"]
+EditMode = Literal["edit", "rewrite"]
 JobStatus = Literal["queued", "extracting", "moderating", "generating", "completed", "failed"]
 
 VALID_DURATIONS: tuple[int, ...] = (5, 10, 15, 20)
@@ -248,6 +249,9 @@ class ScriptGenerationRequest:
     user_feedback: str | None = None
     chat_context: str | None = None
     feedback_msg_id: str | None = None
+    edit_mode: EditMode = "rewrite"
+    base_script: str | None = None
+    bypass_cache: bool = False
 
 
 @dataclass

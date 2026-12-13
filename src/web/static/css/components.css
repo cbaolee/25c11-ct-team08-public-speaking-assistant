@@ -96,7 +96,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); min-height: 28px; 
 
 /* ---------- chat (Generate Script) ---------- */
 .chat { display: flex; flex-direction: column; gap: 14px; height: clamp(200px, calc(100vh - 480px), 420px); overflow-y: auto;   /* short enough that the topic picker and input stay on screen */ padding: 4px 2px 12px; }
-.bubble { max-width: min(680px, 92%); padding: 14px 16px; border-radius: var(--r-panel); border: 1px solid var(--line); background: var(--surface); line-height: 1.6; font-size: 15px; }
+.bubble { max-width: min(680px, 92%); padding: 14px 16px; border-radius: var(--r-panel); border: 1px solid var(--line); background: var(--surface); line-height: 1.6; font-size: 15px; overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
 .bubble.me { align-self: flex-end; background: var(--accent-soft); border-color: var(--accent-line); white-space: pre-wrap; }
 .bubble.ai { align-self: flex-start; }
 .bubble.blocked { border-left: 4px solid var(--bad); }
