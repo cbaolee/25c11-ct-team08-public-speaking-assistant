@@ -122,7 +122,7 @@ def build_baseline_profile(master: MasterAudio, vad_params: Any) -> BaselineProf
     Run the whole baseline analysis and return a BaselineProfile.
     """
     # 1. Detect speech (keyword argument params=vad_params)
-    segments = detect_speech(master, params=vad_params)
+    segments = detect_speech(master, params=vad_params, lane="baseline")
 
     # 2. Quality check (raises InsufficientAudio when speech is < 30%)
     check_audio_quality(segments, master.duration_s)

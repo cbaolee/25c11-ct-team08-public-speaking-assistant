@@ -48,7 +48,7 @@ function bounds(words, word) {
 function open(words, kind, target, clicked, word) {
   closeWordCoach(false); session = S.currentSession; anchor = clicked; const token = ++generation, p = panel();
   p.replaceChildren(); p.hidden = false; p.style.left = ''; p.style.top = '';
-  const close = el('button', 'wc-close', '×'); close.type = 'button'; close.setAttribute('aria-label', T('wc.closeLabel')); close.onclick = () => closeWordCoach(); p.append(close);
+  const close = el('button', 'wc-close'); close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'; close.type = 'button'; close.setAttribute('aria-label', T('wc.closeLabel')); close.onclick = () => closeWordCoach(); p.append(close);   // the same X as the Close Icon
   const title = el('h2', 'wc-title', target); title.id = 'wcTitle'; p.append(title);
   if (word && word.status === 'wrong' && word.hypWord) p.append(el('p', 'wc-heard', T('wc.heardAs', { x: word.hypWord })));
   const actions = el('div', 'wc-actions'), hear = el('button', 'btn btn-sm btn-ghost', T('wc.hearIt')), self = el('button', 'btn btn-sm btn-ghost', T('wc.hearYourself')), retry = el('button', 'btn btn-sm btn-primary', T('wc.tryAgain'));

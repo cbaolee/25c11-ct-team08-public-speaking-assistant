@@ -113,7 +113,7 @@ def test_build_baseline_profile_uses_min_pause_s_from_config(monkeypatch):
         seen["min_pause_s"] = min_pause_s
         raise _StopError
 
-    monkeypatch.setattr(baseline_module, "detect_speech", lambda master, params: [])
+    monkeypatch.setattr(baseline_module, "detect_speech", lambda master, params, lane="": [])
     monkeypatch.setattr(baseline_module, "check_audio_quality", lambda segments, duration: None)
     monkeypatch.setattr(baseline_module, "find_pauses", fake_find_pauses)
     master = type("Master", (), {"duration_s": 30.0})()

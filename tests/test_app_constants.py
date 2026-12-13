@@ -270,3 +270,12 @@ def test_api_config_returns_app_version_and_env(tmp_path):
     assert body["app_version"] == main.read_app_version()
     assert body["app_env"] == main.settings.app_env
     assert main.read_app_version(tmp_path / "missing.toml") == "unknown"
+
+
+def test_env_overrides_set_evaluate_x_and_y():
+    from src.app.constants import apply_env_overrides
+
+    data = {"evaluate_job": {"max_running_global": 1, "cpu_slots": 1}}
+    out = apply_env_overrides(data, {"EVAL_MAX_RUNNING_GLOBAL": "3", "EVAL_CPU_SLOTS": "2"})
+    assert out["evaluate_job"] == {"max_running_global": 3, "cpu_slots": 2}
+    assert apply_env_overrides(data, {"EVAL_CPU_SLOTS": ""})["evaluate_job"]["cpu_slots"] == 2

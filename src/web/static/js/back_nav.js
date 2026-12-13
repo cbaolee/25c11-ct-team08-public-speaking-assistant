@@ -65,8 +65,9 @@ function depth() {
   if (S.screen === 'practice') return d + (S.practiceReport ? 2 : 1);
   return d + 1 + (S.from && S.from !== 'home' && S.from !== S.screen ? 1 : 0);
 }
-/* Closes the top layer; false when nothing was open and the screen is already Home */
-function stepBack() {
+/* Closes the top layer; false when nothing was open and the screen is already Home.
+   The Phone Back Icon (data-step-back) on pages without their own Back takes this same step. */
+export function stepBack() {
   if (openCsel) { openCsel.close(); return true; }
   if (!$('#userMenu').hidden) { closeUserMenu(true); return true; }
   if (isNavDrawerOpen()) { closeNavDrawer(true); return true; }
@@ -118,6 +119,7 @@ function onPop(e) {
 }
 export function setupBackNav() {
   addCloseIcons();
+  document.addEventListener('click', e => { if (e.target.closest('[data-step-back]')) stepBack(); });
   if (typeof history === 'undefined' || !history.pushState) return;   // no session history (tests): only the Close Icons
   entries = (history.state && history.state.psaBack) || 0;   // a reload keeps the entries
   window.addEventListener('popstate', onPop);

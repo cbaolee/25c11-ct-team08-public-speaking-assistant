@@ -413,7 +413,7 @@ def analyze_baseline(audio_path: Path, *, vad_params: Any) -> dict:
                 "long. Please record it again.",
             )
 
-        segments = detect_speech(master, params=vad_params)
+        segments = detect_speech(master, params=vad_params, lane="baseline")
         try:
             check_audio_quality(segments, master.duration_s)
         except InsufficientAudio:

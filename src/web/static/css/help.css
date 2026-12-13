@@ -15,14 +15,14 @@
 .help-bubble.dragging { cursor: grabbing; transform: scale(1.1); transition: none; }
 .help-bubble.snap { transition: left .28s ease, top .28s ease, transform .15s ease; }
 
-/* ---- Help Panel: beside the bubble; on a phone 2/3 of the screen wide and half as tall ---- */
+/* ---- Help Panel: beside the bubble; on a phone 2/3 of the screen wide and half as tall, lifted above the keyboard ---- */
 .help-panel { position: fixed; z-index: 66; left: 0; top: 0; display: flex; flex-direction: column; width: 380px;
   max-width: calc(100vw - 24px); height: min(560px, calc(100vh - var(--hh, 61px) - 24px)); background: var(--sheet);
   color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-pop);
   opacity: 0; transform: translateY(8px) scale(.98); transition: opacity .18s ease, transform .18s ease; }
 .help-panel[hidden] { display: none; }
 .help-panel.open { opacity: 1; transform: none; }
-.help-panel.phone { width: calc(100vw * 2 / 3); max-width: none; height: min(50dvh, calc(100dvh - var(--hh, 61px) - var(--kb, 0px) - 24px)); min-width: 260px; }
+.help-panel.phone { width: calc(100vw * 2 / 3); max-width: none; height: 50dvh; min-width: 260px; }   /* help_panel.js sets the height in px: half the screen without the keyboard */
 .help-panel.phone .help-head { padding: 8px 8px 8px 12px; }
 .help-panel.phone .help-head h2 { font-size: 15px; }
 .help-head #helpNew { white-space: nowrap; }

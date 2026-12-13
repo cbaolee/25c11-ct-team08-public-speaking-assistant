@@ -240,3 +240,5 @@ button.fcard-open:hover { border-color: var(--accent); box-shadow: inset 0 0 0 1
 .settings-pane .forgot-link { display: inline-block; margin-top: 8px; font-size: 14px; }
 #mpCodeResend { margin-right: auto; font-size: 14px; }
 #mpCodeResend:disabled { color: var(--muted); cursor: default; text-decoration: none; font-variant-numeric: tabular-nums; }
+/* Mine Icon: a page with MI / NE written on two lines (Practice Mine List button, Script Studio My scripts) */
+svg.ic-mine .mine-word { font: 800 6.2px/1 var(--sans, sans-serif); letter-spacing: .02em; }

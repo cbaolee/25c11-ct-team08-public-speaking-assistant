@@ -198,7 +198,7 @@ def _start_blocking_job(store, user, tmp_path, name):
 
 
 def test_second_job_waits_first_in_line_then_runs(tmp_path):
-    store = EvaluateJobStore(global_limit=1)
+    store = EvaluateJobStore(global_limit=1, cpu_slots=1)
     job1, started1, release1, worker1 = _start_blocking_job(store, "user-a", tmp_path, "a")
     assert started1.wait(WAIT_S)
     job2, started2, release2, worker2 = _start_blocking_job(store, "user-b", tmp_path, "b")
@@ -219,7 +219,7 @@ def test_second_job_waits_first_in_line_then_runs(tmp_path):
 
 
 def test_line_keeps_arrival_order_and_positions(tmp_path):
-    store = EvaluateJobStore(global_limit=1)
+    store = EvaluateJobStore(global_limit=1, cpu_slots=1)
     job1, started1, release1, worker1 = _start_blocking_job(store, "user-a", tmp_path, "a")
     assert started1.wait(WAIT_S)
     job2, _, release2, worker2 = _start_blocking_job(store, "user-b", tmp_path, "b")
@@ -238,7 +238,7 @@ def test_line_keeps_arrival_order_and_positions(tmp_path):
 
 
 def test_cancel_waiting_job_leaves_the_line(tmp_path):
-    store = EvaluateJobStore(global_limit=1)
+    store = EvaluateJobStore(global_limit=1, cpu_slots=1)
     job1, started1, release1, worker1 = _start_blocking_job(store, "user-a", tmp_path, "a")
     assert started1.wait(WAIT_S)
     job2, started2, _, worker2 = _start_blocking_job(store, "user-b", tmp_path, "b")
@@ -258,7 +258,7 @@ def test_cancel_waiting_job_leaves_the_line(tmp_path):
 
 
 def test_each_user_still_has_one_job_while_waiting(tmp_path):
-    store = EvaluateJobStore(limit=1, global_limit=1)
+    store = EvaluateJobStore(limit=1, global_limit=1, cpu_slots=1)
     job1, started1, release1, worker1 = _start_blocking_job(store, "user-a", tmp_path, "a")
     assert started1.wait(WAIT_S)
     job2, _, release2, worker2 = _start_blocking_job(store, "user-b", tmp_path, "b")
@@ -336,3 +336,18 @@ def test_api_done_progress(monkeypatch, tmp_path):
     state = TestClient(main.app).get(f"/api/evaluate/{job.job_id}").json()
     assert state["status"] == "done"
     assert state["progress"] == 100
+
+
+def test_cpu_slots_must_be_between_one_and_the_running_limit():
+    with pytest.raises(ValueError):
+        EvaluateJobStore(global_limit=1, cpu_slots=2)
+    with pytest.raises(ValueError):
+        EvaluateJobStore(global_limit=2, cpu_slots=0)
+    assert EvaluateJobStore(global_limit=3, cpu_slots=2).cpu_gate.slots == 2
+
+
+def test_jobs_are_numbered_in_sending_order(tmp_path):
+    store = EvaluateJobStore(limit=5)
+    first = store.create_job("u1", tmp_path)
+    second = store.create_job("u2", tmp_path)
+    assert first.seq < second.seq

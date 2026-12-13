@@ -201,7 +201,7 @@ async function addPlan(button) {
 }
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const ICON_DEL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
+const ICON_DEL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
 /* Delete button of a History row (the row itself opens): an icon on a phone, a word on a PC (CSS .btn-ict) */
 export function deleteButton(delAttr, label) {
   return '<button class="btn btn-danger-ghost btn-sm btn-ict" type="button" ' + delAttr + ' aria-label="' + esc(T('history.delete') + ': ' + label) + '">' + ICON_DEL + '<span class="bt">' + esc(T('history.delete')) + '</span></button>';

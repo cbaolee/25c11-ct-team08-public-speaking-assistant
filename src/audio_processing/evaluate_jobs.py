@@ -1,5 +1,6 @@
 """In-memory evaluation jobs; MVP requires one worker (CLAUDE.md R8)."""
 
+import itertools
 import logging
 import shutil
 import threading
@@ -10,10 +11,13 @@ from pathlib import Path
 from uuid import uuid4
 
 from src.app.constants import CONSTANTS
+from src.audio_processing import cpu_gate
 from src.audio_processing.contracts import AudioRejected, SttUnavailable
 from src.audio_processing.pipeline import EvaluationCancelled
 
 logger = logging.getLogger(__name__)
+# Stage timings go through uvicorn's logger, which the server prints at INFO level
+timing_logger = logging.getLogger("uvicorn.error.evaluate")
 
 
 def load_weights(config: dict) -> dict[str, int]:
@@ -40,6 +44,7 @@ class EvaluateJob:
     user_id: str
     workdir: Path
     created_at: float
+    seq: int = 0   # order of sending; the lower number gets a free CPU slot first
     status: str = "queued"
     stage: str | None = None
     stages: list[dict[str, str]] = field(
@@ -57,7 +62,8 @@ class EvaluateJob:
 
 class EvaluateJobStore:
     """Jobs of all users. At most `global_limit` jobs run at once on the whole server; the others
-    wait in one first-in, first-out line (status "queued" with a `queue_position`, 1 = next)."""
+    wait in one first-in, first-out line (status "queued" with a `queue_position`, 1 = next).
+    Among the running jobs, at most `cpu_slots` do CPU-heavy work at once (cpu_gate.CpuGate)."""
 
     def __init__(
         self,
@@ -66,6 +72,7 @@ class EvaluateJobStore:
         ttl: float | None = None,
         limit: int | None = None,
         global_limit: int | None = None,
+        cpu_slots: int | None = None,
     ):
         config = CONSTANTS["evaluate_job"]
         self.clock = clock
@@ -74,6 +81,11 @@ class EvaluateJobStore:
         self.global_limit = config["max_running_global"] if global_limit is None else global_limit
         if self.global_limit < 1:
             raise ValueError("max_running_global must be at least 1")
+        slots = config["cpu_slots"] if cpu_slots is None else cpu_slots
+        if not 1 <= slots <= self.global_limit:
+            raise ValueError("cpu_slots must be between 1 and max_running_global")
+        self.cpu_gate = cpu_gate.CpuGate(slots)
+        self._seq = itertools.count(1)
         self._jobs: dict[str, EvaluateJob] = {}
         self._waiting: list[str] = []   # job ids in arrival order, not running yet
         self._running = 0
@@ -130,7 +142,7 @@ class EvaluateJobStore:
                 >= self.limit
             ):
                 raise RateLimited()
-            job = EvaluateJob(str(uuid4()), user_id, workdir, self.clock())
+            job = EvaluateJob(str(uuid4()), user_id, workdir, self.clock(), seq=next(self._seq))
             self._jobs[job.job_id] = job
             self._waiting.append(job.job_id)
             return job
@@ -248,18 +260,29 @@ def run_evaluate_job(
 ) -> None:
     """Run a job synchronously in a background worker and always remove its upload.
 
-    The worker first waits for a server-wide slot (see EvaluateJobStore.acquire_slot).
+    The worker first waits for a server-wide slot (see EvaluateJobStore.acquire_slot), then holds
+    a CPU slot for the scoring and the save; it lends that slot to other jobs while it waits for
+    the speech-to-text service (cpu_gate.waiting_on_network in stt.py).
     """
     has_slot = False
+    timeline: list[tuple[str, float]] = []
+
+    def on_stage(key: str) -> None:
+        timeline.append((key, time.perf_counter()))
+        store.start(job, key)
+
     try:
         store.acquire_slot(job)
         has_slot = True
-        result = evaluate(
-            on_stage=lambda key: store.start(job, key), should_cancel=lambda: store.cancelled(job)
-        )
-        store.begin_save(job)
-        result = save(result)
+        timeline.append(("cpu_wait", time.perf_counter()))
+        with cpu_gate.holding(store.cpu_gate, job.seq):
+            result = evaluate(on_stage=on_stage, should_cancel=lambda: store.cancelled(job))
+            timeline.append(("save", time.perf_counter()))
+            store.begin_save(job)
+            result = save(result)
+        timeline.append(("end", time.perf_counter()))
         store.finish(job, "done", result=result)
+        _log_timeline(job, timeline)
     except EvaluationCancelled:
         store.finish(job, "cancelled")
     except AudioRejected as exc:
@@ -284,3 +307,11 @@ def run_evaluate_job(
         if has_slot:
             store.release_slot()
         shutil.rmtree(job.workdir, ignore_errors=True)
+
+
+def _log_timeline(job: EvaluateJob, timeline: list[tuple[str, float]]) -> None:
+    """One log line per finished job: seconds spent in each stage (cpu_wait = waiting for a CPU
+    slot at the start; the stt stage includes any wait to get a slot back after the request)."""
+    steps = zip(timeline, timeline[1:], strict=False)
+    parts = [f"{key} {end - start:.1f}s" for (key, start), (_, end) in steps]
+    timing_logger.info("Evaluate job %s stages: %s", job.seq, ", ".join(parts))
