@@ -98,6 +98,18 @@ context_compaction_keep_recent = 2
 context_compaction_max_summary_chars = 1_500
 # Smaller Groq model used to compact older chat context entries (.env: GROQ_COMPACTION_MODEL)
 groq_compaction_model = "openai/gpt-oss-20b"
+# Dedicated Groq Prompt Guard 2 models (separate quota from gpt-oss-20b / 120b)
+groq_prompt_guard_models = ["meta-llama/llama-prompt-guard-2-86m", "meta-llama/llama-prompt-guard-2-22m"]
+groq_prompt_guard_timeout_s = 4.0
+groq_prompt_guard_max_chars = 1800
+groq_prompt_guard_threshold = 0.85
+# Optional Groq Safeguard model for content-safety fallback when Ollama is absent (.env: GROQ_SAFEGUARD_MODEL)
+groq_safeguard_model = ""
+# Separate Groq model for gray-zone semantic Edit feedback check (avoids Help Chatbot's gpt-oss-20b quota)
+groq_edit_guard_model = "qwen/qwen3.8-27b"
+edit_guard_timeout_s = 2.0
+edit_guard_max_tokens = 48
+edit_guard_max_wait_s = 1.0
 # Pre-generation chat session store capacity and sliding TTL (30 minutes)
 chat_session_store_capacity = 100
 chat_session_ttl_s = 1800.0

@@ -67,14 +67,69 @@ export function rateLimitTextKey(reason) {
   return Object.hasOwn(RATE_REASONS, reason) ? RATE_REASONS[reason].textKey : 'script.errRateWait';
 }
 
-/* Validate Regenerate input before sending a request: requires either an attached file or a message
-   with visible letters/digits (prevents blank or punctuation-only Regenerate spam). */
+const CODE_INJECTION_PAYLOAD_RE = /<\s*script\b|<\/\s*script\s*>|<\s*(?:img|svg|iframe|object|embed|body)\b[^>]*\bon\w+\s*=|\bon(?:error|load|click|mouseover)\s*=\s*['"]|javascript\s*:|['";]\s*(?:drop|delete|truncate|alter)\s+(?:table|database|users)\b|\bdrop\s+table\s+\w+\s*;|\bunion\s+(?:all\s+)?select\b/i;
+const HTML_TAG_RE = /<\/?\s*[a-z][a-z0-9]{0,12}(?:\s+[^<>]{0,80})?\/?>/gi;
+const EDIT_NON_ACTIONABLE = new Set([
+  'ok', 'okay', 'k', 'kk', 'yes', 'yep', 'yeah', 'no', 'nope',
+  'hi', 'hello', 'hey', 'yo', 'thanks', 'thank you', 'thx', 'ty',
+  'haha', 'hahaha', 'hihi', 'hehe', 'lol', 'lmao', 'test', 'testing',
+  'blah', 'blah blah', 'whatever', 'idk', 'nothing', 'done', 'xong',
+  'nice', 'good', 'great', 'cool', 'fine', 'sure', 'bye', 'goodbye', 'ha ha',
+]);
+const VALID_SHORT_EDIT_COMMANDS = new Set([
+  'shorter', 'longer', 'simpler', 'formal', 'casual', 'funnier', 'warmer',
+  'punchier', 'concise', 'detailed', 'slower', 'faster', 'dramatic',
+  'inspiring', 'polish', 'simplify', 'shorten', 'expand', 'rewrite', 'retry',
+  'ngắn hơn', 'dài hơn', 'đơn giản hơn', 'trang trọng hơn', 'tự nhiên hơn',
+  'hài hước hơn', 'viết lại',
+]);
+
+export function containsCodeInjectionPayload(text) {
+  if (typeof text !== 'string' || !text.trim()) return false;
+  if (CODE_INJECTION_PAYLOAD_RE.test(text)) return true;
+  if (text.length <= 400) {
+    const matches = text.match(HTML_TAG_RE);
+    if (matches && matches.length >= 3) return true;
+  }
+  return false;
+}
+
+/* Validate Regenerate / Edit input before sending a request: requires either an attached file
+   (with no code-injection text) or a meaningful edit request (rejects blank, punctuation-only,
+   digits-only, chitchat, gibberish, and XSS/SQLi payloads). */
 export function classifyRegenerateInput(input) {
   const { text, hasFile } = input || {};
-  if (hasFile) return { ok: true, reason: null };
   const trimmed = typeof text === 'string' ? text.normalize('NFC').trim() : '';
+  if (trimmed && containsCodeInjectionPayload(trimmed)) return { ok: false, reason: 'gibberish' };
+  if (hasFile) {
+    if (!trimmed) return { ok: true, reason: null };
+    if (!validateMeaningfulText(trimmed, { hasFile: false }).ok) return { ok: false, reason: 'gibberish' };
+    return { ok: true, reason: null };
+  }
   if (!trimmed) return { ok: false, reason: 'empty' };
-  if (!/[\p{L}\p{N}]/u.test(trimmed)) return { ok: false, reason: 'no_request' };
+  const stripped = trimmed.replace(HTML_TAG_RE, ' ').trim();
+  if (!stripped) return { ok: false, reason: 'gibberish' };
+  if (!/[\p{L}\p{N}]/u.test(stripped)) return { ok: false, reason: 'no_request' };
+  if (!validateMeaningfulText(stripped, { hasFile: false }).ok) return { ok: false, reason: 'gibberish' };
+  const words = stripped.split(GIB_SPACE_RE).filter(Boolean);
+  const norm = words.join(' ').toLowerCase().replace(/[.,!?;:\s]+$/g, '');
+  if (norm.startsWith('write a fresh variation of this speech')) return { ok: true, reason: null };
+  if (VALID_SHORT_EDIT_COMMANDS.has(norm)) return { ok: true, reason: null };
+  if (EDIT_NON_ACTIONABLE.has(norm)) return { ok: false, reason: 'gibberish' };
+  const cores = words.map(gibCore).filter(Boolean);
+  const lettered = cores.filter(core => Array.from(core).some(ch => GIB_LETTER_RE.test(ch)));
+  if (!lettered.length) return { ok: false, reason: 'gibberish' };
+  if (lettered.length === 1) {
+    const tok = lettered[0];
+    const lettersOnly = Array.from(tok).filter(ch => GIB_LETTER_RE.test(ch)).join('');
+    if (lettersOnly.length <= 2 && !(lettersOnly.length === 2 && tok === tok.toUpperCase())) {
+      return { ok: false, reason: 'gibberish' };
+    }
+  }
+  const junkCount = lettered.filter(gibIsJunk).length;
+  if (junkCount > 0 && (lettered.length - junkCount) < 2 && (junkCount / lettered.length) >= 0.5) {
+    return { ok: false, reason: 'gibberish' };
+  }
   return { ok: true, reason: null };
 }
 
@@ -132,13 +187,43 @@ function escapeHtml(raw) {
   return String(raw).replace(/[&<>"']/g, ch => HTML_ESC_MAP[ch]);
 }
 
+const BIDI_CONTROL_RE = /[\u202a-\u202e\u2066-\u2069]/g;
+
 /* Safely render inline **bold** key requests as <strong class="key-req">...</strong>.
    All raw text is HTML-escaped BEFORE replacing **...** spans, so untrusted text can never inject markup.
    Unmatched '*', empty '****', whitespace-only '**  **', or spans crossing a newline remain literal text. */
 export function formatReplyMarkup(raw) {
   if (typeof raw !== 'string' || !raw) return '';
-  const safe = escapeHtml(raw);
+  const normalized = raw.replace(BIDI_CONTROL_RE, '').replace(/\r\n?/g, '\n');
+  const safe = escapeHtml(normalized);
   return safe.replace(/\*{4,}|\*\*([^\s*](?:[^*\r\n]*?[^\s*])?)\*\*/g, (match, inner) => (inner ? '<strong class="key-req">' + inner + '</strong>' : match));
+}
+
+/* Split script text into clean non-empty paragraphs regardless of CRLF/LF line endings or stray blank lines. */
+export function splitScriptParagraphs(text) {
+  if (typeof text !== 'string' || !text.trim()) return [];
+  return text
+    .replace(BIDI_CONTROL_RE, '')
+    .replace(/\r\n?/g, '\n')
+    .split(/\n\s*\n+/)
+    .map(p => p.trim())
+    .filter(Boolean);
+}
+
+/* Return sentence-level citations only when they match the rendered paragraph text verbatim
+   (after whitespace normalization), preventing stale or uncleaned citation text from overriding
+   a sanitized script paragraph in Script Review. */
+export function alignParagraphSentences(paraText, citation) {
+  if (!citation || !Array.isArray(citation.sentences) || !citation.sentences.length) return null;
+  if (typeof paraText !== 'string' || !paraText.trim()) return null;
+  const normPara = paraText.replace(/\s+/g, ' ').trim();
+  const texts = citation.sentences
+    .map(s => (s && typeof s.text === 'string' ? s.text.replace(/\s+/g, ' ').trim() : ''))
+    .filter(Boolean);
+  if (!texts.length) return null;
+  const joined = texts.join(' ').replace(/\s+/g, ' ').trim();
+  if (joined !== normPara) return null;
+  return citation.sentences;
 }
 
 /* Show Generate when the session has no script yet and the backend allows it (`canGenerate === true`,
@@ -368,6 +453,18 @@ function gibIsKeyboardRun(lowered, lettersArr, lettersStr) {
   return false;
 }
 
+function gibHasRepeatingUnit(lettersStr) {
+  const n = lettersStr.length;
+  if (n < 6) return false;
+  for (const unitLen of [2, 3]) {
+    if (n % unitLen === 0) {
+      const unit = lettersStr.slice(0, unitLen);
+      if (unit.repeat(n / unitLen) === lettersStr) return true;
+    }
+  }
+  return false;
+}
+
 function gibIsJunk(core) {
   const lowered = core.toLowerCase();
   const lettersArr = [];
@@ -380,14 +477,17 @@ function gibIsJunk(core) {
     || gibHasLowVariety(lettersArr)
     || gibLacksVowels(core, lettersStr)
     || gibIsKeyboardRun(lowered, lettersArr, lettersStr)
+    || gibHasRepeatingUnit(lettersStr)
   );
 }
 
 /* Reject gibberish/junk chat messages consistently with backend `input_guard.is_gibberish`.
-   Empty text or requests with an attached file always pass (other validators handle empty input). */
+   Empty text passes; code-injection payloads always fail even when a file is attached. */
 export function validateMeaningfulText(text, opts = {}) {
   const { hasFile = false } = opts || {};
-  if (hasFile || typeof text !== 'string') return { ok: true, reason: null };
+  if (typeof text !== 'string') return { ok: true, reason: null };
+  if (containsCodeInjectionPayload(text)) return { ok: false, reason: 'gibberish' };
+  if (hasFile) return { ok: true, reason: null };
   const words = text.normalize('NFC').split(GIB_SPACE_RE).filter(Boolean);
   if (!words.length) return { ok: true, reason: null };
   const normalized = words.join(' ');
@@ -450,4 +550,16 @@ export function formatCitationPill(sources, pageFormatter, maxLabelChars = 28) {
   const chars = Array.from(full);
   const primaryLabel = chars.length > cap ? chars.slice(0, cap - 1).join('').trimEnd() + '…' : full;
   return { primaryLabel, extraCount: Math.max(0, list.length - 1), sources: list };
+}
+
+/* Detect an explicit topic switch request (e.g. "I want to talk about prompt injection"). */
+const EXPLICIT_TOPIC_SWITCH_RE = /^\s*(?:(?:actually[,\s]+|instead[,\s]+|now[,\s]+|please[,\s]+)*(?:i(?:'d|\s+would)?\s+(?:want|like)\s+to\s+(?:talk|speak|present|write(?:\s+a\s+speech)?)\s+about|let(?:'s|\s+us)\s+(?:talk|speak|switch)\s+(?:about|to)|(?:change|switch)\s+(?:the\s+)?topic\s+to|(?:write|make|create|draft)\s+(?:a\s+)?(?:new\s+)?(?:speech|script|talk)\s+(?:about|on)|(?:talk|speak)\s+about|(?:tôi|mình|em)\s+muốn\s+(?:nói|thuyết\s+trình|viết(?:\s+bài)?)\s+về|(?:đổi|chuyển)\s+(?:chủ\s+đề|topic)\s+(?:sang|thành|về))\s+)(.+?)\s*[.!?]*\s*$/i;
+
+export function extractExplicitTopicSwitch(text) {
+  if (typeof text !== 'string' || !text.trim()) return null;
+  const m = text.trim().match(EXPLICIT_TOPIC_SWITCH_RE);
+  if (!m) return null;
+  const candidate = m[1].replace(/\s+/g, ' ').replace(/^[\s"'“”.,;:-]+|[\s"'“”.,;:-]+$/g, '');
+  if (candidate.length < 2 || candidate.length > 160) return null;
+  return candidate;
 }

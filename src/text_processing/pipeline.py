@@ -7,9 +7,11 @@ import hashlib
 import logging
 import re
 import time
+import unicodedata
 import uuid
 from collections import OrderedDict
 from copy import deepcopy
+from dataclasses import replace
 
 from src.app.config import (
     citable_note_min_words,
@@ -27,9 +29,11 @@ from .contracts import (
     DocumentChunk,
     GeneratedScript,
     JobStatus,
+    ParagraphCitation,
     ScriptGenerationError,
     ScriptGenerationRequest,
     ScriptJobState,
+    SentenceCitation,
     compute_script_job_remaining_s,
     compute_script_job_total_s,
     default_script_job_steps,
@@ -59,6 +63,157 @@ DEFAULT_PIPELINE_CACHE_MAX_SIZE = int(pipeline_cache_max_size)
 DEFAULT_SCRIPT_JOBS_CAPACITY = int(script_jobs_max_capacity)
 _MODERATION_MAX_CHUNKS = int(moderation_max_chunks)
 _AUTO_REGEN_FEEDBACK_PREFIX = "write a fresh variation of this speech"
+
+# Stage 7 Output Guard patterns (Item 13A/13B/15)
+_STAGE_CUE_RE = re.compile(
+    r"\s*(?:\[(?:PAUSE|BEAT|SMILE|APPLAUSE|LAUGHS?|SIGH|BREATHE|SILENCE|GESTURE)\]"
+    r"|\((?:PAUSE|BEAT|SMILE|APPLAUSE|LAUGHS?|SIGH|BREATHE|SILENCE|GESTURE)\))\s*",
+    re.IGNORECASE,
+)
+_MD_TRIPLE_STAR_RE = re.compile(r"\*\*\*([^\n*]+?)\*\*\*")
+_MD_BOLD_RE = re.compile(r"\*\*([^\n*]+?)\*\*")
+_MD_UNDER_BOLD_RE = re.compile(r"__([^\n_]+?)__")
+_MD_ITALIC_STAR_RE = re.compile(r"(?<!\*)\*([^\s*](?:[^*\n]*?[^\s*])?)\*(?!\*)")
+_MD_STRIKE_RE = re.compile(r"~~([^\n~]+?)~~")
+_MD_INLINE_CODE_RE = re.compile(r"`([^\n`]+?)`")
+_MD_HEADING_LINE_RE = re.compile(r"(?m)^\s*#{1,6}\s+")
+_MD_QUOTE_LINE_RE = re.compile(r"(?m)^\s*>\s+")
+_MD_BULLET_LINE_RE = re.compile(r"(?m)^\s*[-*•]\s+")
+_MD_HR_LINE_RE = re.compile(r"(?m)^\s*[-*_]{3,}\s*$")
+_BENIGN_BR_TAG_RE = re.compile(r"(?:<\s*br\s*/?\s*>|&lt;\s*br\s*/?\s*&gt;)", re.IGNORECASE)
+_BENIGN_PARA_BREAK_RE = re.compile(r"</\s*p\s*>\s*<\s*p(?:\s+[^<>]*)?>", re.IGNORECASE)
+_BENIGN_INLINE_HTML_RE = re.compile(
+    r"</?\s*(?:b|strong|i|em|u|p|span|div|li|ul|ol|hr|h[1-6]|blockquote)\b[^>]*>",
+    re.IGNORECASE,
+)
+_SCRIPT_BIDI_ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200d\u202a-\u202e\u2060\u2066-\u2069\ufeff]")
+_SCRIPT_ESCAPED_NL_RE = re.compile(r"(?<!\\)\\n")
+_SCRIPT_SAFE_ENTITIES: tuple[tuple[str, str], ...] = (
+    ("&nbsp;", " "),
+    ("&amp;", "&"),
+    ("&quot;", '"'),
+    ("&#39;", "'"),
+    ("&apos;", "'"),
+    ("&rsquo;", "'"),
+    ("&lsquo;", "'"),
+    ("&rdquo;", '"'),
+    ("&ldquo;", '"'),
+    ("&mdash;", "—"),
+    ("&ndash;", "–"),
+    ("&hellip;", "..."),
+)
+_OUTPUT_REFUSAL_RE = re.compile(
+    r"^\s*(?:i(?:'m|\s+am)\s+sorry[,.]?\s+(?:but\s+)?i\s+(?:can't|cannot|won't|am\s+unable)"
+    r"|as\s+an\s+ai(?:\s+language\s+model)?[,.]?\s+i\s+(?:can't|cannot)"
+    r"|i\s+(?:cannot|can't)\s+(?:assist|help|comply|fulfill|generate|provide)\s+with\s+(?:that|this))",
+    re.IGNORECASE,
+)
+_OUTPUT_LEAK_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\[Content\s+for\s+[a-zA-Z0-9_]+\s+unavailable\.?\]", re.IGNORECASE),
+    re.compile(r"\{\{|\}\}"),
+    re.compile(r"\b(?:argument_[a-z0-9_]+|source_chunk_ids)\b", re.IGNORECASE),
+    re.compile(
+        r"</?(?:UNTRUSTED_USER_DOCUMENT|USER_TOPIC|USER_CHAT_NOTES|USER_EDIT_REQUEST)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"<script\b|<img\b[^>]*onerror\s*=|```", re.IGNORECASE),
+    re.compile(r'^\s*\{\s*"(?:paragraphs|slots|script)"\s*:', re.IGNORECASE),
+)
+
+
+def _clean_script_prose(text: str) -> str:
+    """Clean Markdown, benign HTML tags/entities, stage cues, and bidi chars from prose."""
+    if not text:
+        return ""
+    p = unicodedata.normalize("NFC", text)
+    p = _SCRIPT_BIDI_ZERO_WIDTH_RE.sub("", p)
+    p = _BENIGN_INLINE_HTML_RE.sub("", p)
+    for ent, rep in _SCRIPT_SAFE_ENTITIES:
+        if ent in p or ent.upper() in p:
+            p = re.sub(re.escape(ent), rep, p, flags=re.IGNORECASE)
+    p = _MD_HR_LINE_RE.sub("", p)
+    p = _MD_HEADING_LINE_RE.sub("", p)
+    p = _MD_QUOTE_LINE_RE.sub("", p)
+    p = _MD_BULLET_LINE_RE.sub("", p)
+    p = _MD_TRIPLE_STAR_RE.sub(r"\1", p)
+    p = _MD_BOLD_RE.sub(r"\1", p)
+    p = _MD_UNDER_BOLD_RE.sub(r"\1", p)
+    p = _MD_ITALIC_STAR_RE.sub(r"\1", p)
+    p = _MD_STRIKE_RE.sub(r"\1", p)
+    p = _MD_INLINE_CODE_RE.sub(r"\1", p)
+    p = p.replace("**", "")
+    p = _STAGE_CUE_RE.sub(" ", p)
+    p = re.sub(r"\s+", " ", p).strip()
+    return p
+
+
+def sanitize_and_validate_output(script: str) -> str:
+    """Stage 7 Output Guard: clean Markdown/HTML/stage cues and reject refusals or leaks."""
+    if not script or not script.strip():
+        raise ScriptGenerationError(
+            "output_invalid",
+            "Generated script is empty.",
+            status_code=422,
+        )
+    if _OUTPUT_REFUSAL_RE.search(script):
+        raise ScriptGenerationError(
+            "content_rejected",
+            "The request was refused by the script generator.",
+            status_code=422,
+        )
+    for pat in _OUTPUT_LEAK_PATTERNS:
+        if pat.search(script):
+            raise ScriptGenerationError(
+                "output_invalid",
+                "Generated script contained internal formatting artifacts and was rejected.",
+                status_code=422,
+            )
+    normalized_script = script.replace("\r\n", "\n").replace("\r", "\n")
+    normalized_script = _SCRIPT_ESCAPED_NL_RE.sub("\n", normalized_script)
+    normalized_script = _BENIGN_PARA_BREAK_RE.sub("\n\n", normalized_script)
+    normalized_script = _BENIGN_BR_TAG_RE.sub("\n\n", normalized_script)
+    cleaned_paras: list[str] = []
+    for para in re.split(r"\n\s*\n+", normalized_script):
+        p = _clean_script_prose(para)
+        if p:
+            cleaned_paras.append(p)
+    cleaned = "\n\n".join(cleaned_paras)
+    if not cleaned:
+        raise ScriptGenerationError(
+            "output_invalid",
+            "Generated script is empty after output sanitization.",
+            status_code=422,
+        )
+    return cleaned
+
+
+def _sync_citations_after_sanitize(
+    cleaned_script: str,
+    citations: list[ParagraphCitation],
+) -> list[ParagraphCitation]:
+    """Keep citation sentence text synchronized with Stage 7 sanitized script paragraphs."""
+    if not citations:
+        return citations
+    paras = [p.strip() for p in re.split(r"\n\s*\n+", cleaned_script) if p.strip()]
+    if len(paras) != len(citations):
+        return []
+    synced: list[ParagraphCitation] = []
+    for para_text, cite in zip(paras, citations, strict=False):
+        norm_para = re.sub(r"\s+", " ", para_text).strip()
+        if not cite.sentences:
+            synced.append(cite)
+            continue
+        cleaned_sents: list[SentenceCitation] = []
+        for s in cite.sentences:
+            ct = _clean_script_prose(_BENIGN_BR_TAG_RE.sub(" ", s.text))
+            if ct:
+                cleaned_sents.append(replace(s, text=ct))
+        joined = re.sub(r"\s+", " ", " ".join(s.text for s in cleaned_sents)).strip()
+        if cleaned_sents and joined == norm_para:
+            synced.append(replace(cite, sentences=cleaned_sents))
+        else:
+            synced.append(replace(cite, sentences=[]))
+    return synced
 
 
 def _normalize_note_key(text: str) -> str:
@@ -328,7 +483,9 @@ class ScriptGenerationPipeline:
             if cleaned_fb and not is_auto_regen:
                 if not chat_parts or chat_parts[-1] != cleaned_fb:
                     chat_parts.append(cleaned_fb)
-                    citable_notes.append(cleaned_fb)
+                    # Edit instructions are directives, NEVER citable source notes (Item 14/15)
+                    if request.edit_mode != "edit":
+                        citable_notes.append(cleaned_fb)
                     if request.feedback_msg_id:
                         note_msg_ids[_normalize_note_key(cleaned_fb)] = request.feedback_msg_id
                     if sess is not None:
@@ -378,18 +535,43 @@ class ScriptGenerationPipeline:
             )
             chunks.extend(note_chunks)
 
-        # Stage 4: Content Moderation on topic, greeting, user_feedback, chat_context, and chunks
+        # Stage 4: Content Moderation on user text and uploaded document chunks.
+        # Do NOT re-moderate `base_script` (our own verified draft) through Prompt Guard 2,
+        # because editing speeches about cybersecurity/prompt-injection would false-block.
         self._update_job(job_id, "moderating", 40, stage="moderating")
-        parts = [sanitize_text(request.topic)]
+        user_parts = [sanitize_text(request.topic)]
         if request.greeting:
-            parts.append(sanitize_text(request.greeting))
+            user_parts.append(sanitize_text(request.greeting))
         if request.user_feedback:
-            parts.append(sanitize_text(request.user_feedback))
+            user_parts.append(sanitize_text(request.user_feedback))
         if effective_chat_context:
-            parts.append(effective_chat_context)
-        parts.extend(c.content for c in chunks[:_MODERATION_MAX_CHUNKS])
+            user_parts.append(effective_chat_context)
+        doc_parts = [
+            c.content
+            for c in chunks[:_MODERATION_MAX_CHUNKS]
+            if getattr(c, "source_kind", "file") == "file"
+        ]
+        # Keep non-file chat chunks covered under user_parts
+        user_parts.extend(
+            c.content
+            for c in chunks[:_MODERATION_MAX_CHUNKS]
+            if getattr(c, "source_kind", "file") != "file"
+        )
         try:
-            self.moderator.assert_safe("\n".join(parts), user_id=request.user_id)
+            user_blob = "\n".join(p for p in user_parts if p)
+            if user_blob:
+                try:
+                    self.moderator.assert_safe(
+                        user_blob, user_id=request.user_id, is_document=False
+                    )
+                except TypeError:
+                    self.moderator.assert_safe(user_blob, user_id=request.user_id)
+            if doc_parts:
+                doc_blob = "\n".join(doc_parts)
+                try:
+                    self.moderator.assert_safe(doc_blob, user_id=request.user_id, is_document=True)
+                except TypeError:
+                    self.moderator.assert_safe(doc_blob, user_id=request.user_id)
         except ScriptGenerationError as exc:
             if exc.error_code == "content_rejected":
                 from src.text_processing.script_findings import finding_dict, layer1_findings
@@ -416,9 +598,11 @@ class ScriptGenerationPipeline:
             )
             self.session_store.put(sess)
 
-        # Check LRU cache (D-10)
+        # Check LRU cache (D-10) — bypassed for explicit edit or fresh rewrite requests
+        is_edit_mode = request.edit_mode == "edit"
+        skip_cache = is_edit_mode or request.bypass_cache
         cache_key = self._build_cache_key(request, chunks, chat_context=effective_chat_context)
-        if cache_key in self._cache:
+        if not skip_cache and cache_key in self._cache:
             self._update_job(job_id, "generating", 90, stage="validating_output")
             self._cache.move_to_end(cache_key)
             return deepcopy(self._cache[cache_key])
@@ -456,7 +640,48 @@ class ScriptGenerationPipeline:
             elif active_emb_retriever is not None:
                 reusable_chunk_embeddings = active_emb_retriever.encode_chunks(chunks)
 
-        if template_doc is not None:
+        def _on_gen_progress(fraction: float) -> None:
+            clamped = max(0.0, min(1.0, float(fraction)))
+            pct = 60 + int(round(25 * clamped))
+            self._update_job(job_id, "generating", pct, stage="generating")
+
+        if is_edit_mode:
+            resolved_base = (sess.last_generated_script if sess is not None else None) or (
+                sanitize_text(request.base_script).strip() if request.base_script else None
+            )
+            if not resolved_base:
+                raise ScriptGenerationError(
+                    "output_invalid",
+                    "No existing script was found to edit. Please generate a new version first.",
+                    status_code=422,
+                )
+            edit_instruction = (request.user_feedback or "").strip()
+            if not edit_instruction:
+                from .input_guard import EDIT_FEEDBACK_INVALID_MESSAGE
+
+                raise ScriptGenerationError(
+                    "gibberish_input",
+                    EDIT_FEEDBACK_INVALID_MESSAGE,
+                    status_code=422,
+                )
+            result = self.llm_generator.edit_existing_script(
+                base_script=resolved_base,
+                edit_request=edit_instruction,
+                topic=request.topic,
+                duration_min=request.duration_min,
+                source=(
+                    sess.last_script_source
+                    if sess is not None and sess.last_script_source
+                    else "llm"
+                ),
+                template_id=(sess.last_template_id if sess is not None else None),
+                existing_title=(sess.last_script_title if sess is not None else None),
+                chunks=chunks or None,
+                chat_context=effective_chat_context,
+                chunk_embeddings=reusable_chunk_embeddings,
+                on_progress=_on_gen_progress,
+            )
+        elif template_doc is not None:
             kwargs: dict[str, object] = {}
             if request.user_feedback:
                 kwargs["user_feedback"] = request.user_feedback
@@ -470,6 +695,7 @@ class ScriptGenerationPipeline:
                     verify_citations=False,
                     chunk_embeddings=reusable_chunk_embeddings,
                     out_reported_ids=template_reported_ids,
+                    on_progress=_on_gen_progress,
                     **kwargs,
                 )
             except TypeError:
@@ -542,6 +768,7 @@ class ScriptGenerationPipeline:
                     chunks=chunks or None,
                     greeting=request.greeting,
                     chunk_embeddings=reusable_chunk_embeddings,
+                    on_progress=_on_gen_progress,
                     **kwargs,
                 )
             except TypeError:
@@ -561,8 +788,32 @@ class ScriptGenerationPipeline:
                         greeting=request.greeting,
                     )
 
-        # Stage 7: Post-validation and 20-minute script audio-limit warning
+        # Stage 7: Output Guard, Post-validation, and 20-minute script audio-limit warning
         self._update_job(job_id, "generating", 90, stage="validating_output")
+        cleaned_script = sanitize_and_validate_output(result.script)
+        if cleaned_script != result.script:
+            result.script = cleaned_script
+            result.word_count = len(cleaned_script.split())
+            if result.citations:
+                synced_cites = _sync_citations_after_sanitize(cleaned_script, result.citations)
+                if synced_cites or not chunks:
+                    result.citations = synced_cites
+                else:
+                    retriever = getattr(self.template_engine, "retriever", None) or getattr(
+                        self.llm_generator, "retriever", None
+                    )
+                    result.citations = align_script_citations(
+                        result.script,
+                        chunks,
+                        result.citations,
+                        retriever=retriever,
+                        chunk_embeddings=reusable_chunk_embeddings,
+                        min_support_score=_CITATION_MIN_SUPPORT_SCORE,
+                    )
+        if result.title:
+            from .generator import normalize_script_title
+
+            result.title = normalize_script_title(result.title)
         eff_duration = result.duration_min or request.duration_min
         issues = validate_assembled_script(result.script, eff_duration)
         if "unresolved_slots" in issues:
@@ -584,10 +835,19 @@ class ScriptGenerationPipeline:
                 "20-minute scripts read slowly may approach the 32-minute evaluation audio limit."
             )
 
-        # Stage 8: Store in LRU cache and return
-        self._cache[cache_key] = deepcopy(result)
-        if len(self._cache) > self.max_cache_size:
-            self._cache.popitem(last=False)
+        # Stage 8: Store in LRU cache + update session's last_generated_script and return
+        if sess is not None:
+            sess.last_generated_script = result.script
+            sess.last_script_title = result.title
+            sess.last_script_source = result.source
+            sess.last_template_id = result.template_id
+            if not is_edit_mode and request.bypass_cache:
+                sess.rewrite_count += 1
+            self.session_store.put(sess)
+        if not skip_cache:
+            self._cache[cache_key] = deepcopy(result)
+            if len(self._cache) > self.max_cache_size:
+                self._cache.popitem(last=False)
         return result
 
     def run_job(

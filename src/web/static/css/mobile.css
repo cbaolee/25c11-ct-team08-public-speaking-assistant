@@ -130,6 +130,15 @@
   /* ---- Script Studio ---- */
   .studio-bar { padding-top: 8px; }
   #composerFileHint { display: none; }
+  #screenScriptStudio .composer-foot:has(#composerNewVersion:not([hidden])) {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 10px; margin-top: 8px;
+  }
+  #screenScriptStudio .composer-foot:has(#composerNewVersion:not([hidden])) #composerFileHint {
+    display: block; flex: 1 1 auto; min-width: 0; margin: 0; font-size: 11.5px; line-height: 1.35;
+  }
+  #screenScriptStudio .composer .composer-new-ver {
+    min-height: 34px; padding: 5px 10px; font-size: 12px; margin-left: auto; flex: none; white-space: nowrap;
+  }
   /* Category and Duration: label above, the two lists side by side, each as wide as its longest choice.
      At the right end, one above the other: the Report Flag, then the scripts icon (Show my scripts).
      The fold arrow is not used (tap the feed instead). */
@@ -172,6 +181,7 @@
      when Edit is pressed. The Draft badge and the topic / length / words line are hidden. ---- */
   #screenScriptStudio .draft-head { display: grid; grid-template-columns: minmax(0, 1fr) 64px 64px;
     grid-template-rows: 40px auto; align-items: center; column-gap: 8px; row-gap: 10px; }
+  #screenScriptStudio .draft-body .para { text-align: left; text-indent: 1em; }
   #screenScriptStudio .draft-head .reader-tools { display: contents; }
   #screenScriptStudio .draft-head .draft-title-wrap { grid-column: 1; grid-row: 2; align-self: start; min-width: 0; }
   #screenScriptStudio .draft-badges, #screenScriptStudio .draft-act, #screenScriptStudio .draft-sep { display: none; }
