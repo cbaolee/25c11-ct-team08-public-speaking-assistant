@@ -1,0 +1,142 @@
+\documentclass[12pt]{article}
+
+\usepackage{hcmus-report-template}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{acronym}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{multicol}
+\usepackage{makecell}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{etoolbox}
+\usepackage{subcaption}
+\usepackage[section]{placeins}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.multipart,shapes.misc,fit,backgrounds,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+
+% Disable indentation on new paragraphs
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+% Line spacing 1.5
+\renewcommand{\baselinestretch}{1.5}
+
+% Tables and figures use tighter spacing than the body text
+\AtBeginEnvironment{table}{\setstretch{1.1}\small}
+\AtBeginEnvironment{longtable}{\setstretch{1.1}\small}
+\AtBeginEnvironment{tikzpicture}{\setstretch{1}}
+\renewcommand{\arraystretch}{1.18}
+\renewcommand{\topfraction}{.9}
+\renewcommand{\bottomfraction}{.8}
+\renewcommand{\textfraction}{.08}
+\renewcommand{\floatpagefraction}{.75}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+\raggedbottom
+\setlist{itemsep=2pt,topsep=2pt,parsep=0pt}
+\setlength{\LTcapwidth}{\textwidth}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\emergencystretch=2em
+
+% Shared styles of the diagrams
+\input{figures/styles}
+
+% Optional: graphic path
+% \graphicspath{PATH_TO_GRAPHIC_FOLDER}
+
+% To use Times font family, uncomment this row
+% \usepackage{mathptmx}
+
+% To use roman section / subsection, uncomment these rows
+% \renewcommand{\thesection}{\Roman{section}}
+% \renewcommand{\thesubsection}{\thesection.\Roman{subsection}}
+
+% Define course name, report name and report title.
+\newcommand{\coursename}{Computational Thinking}
+\newcommand{\reportname}{Voxora: Speaking Assistant}
+\newcommand{\reporttitle}{Project Report}
+
+\newcommand{\studentname}{Le Chi Bao (25127017)\\Huynh Gia Dat (25127032)\\Trinh Tran Huong Mai (25127212)\\Nguyen Quoc Tuan (25127248)\\Cao Thanh Kim Hoa (25127333)\\Thai Mac Tuong Vi (25127559)}
+\newcommand{\teachername}{Dr. Le Thanh Tung\\MSc. Tran Hoang Quan}
+% Header
+\lhead{\includegraphics[scale=.14]{img/hcmus/fitHCMUSlogo.pdf}}
+\rhead{
+Group 08\\
+\coursename
+}
+
+% Footer
+%\newcommand{\leftfooter}{\LaTeX\ by \href{https://github.com/trhgquan}{Quan, Tran Hoang}}
+%\lfoot{\leftfooter}
+
+% ============ DOCUMENT ============
+\begin{document}
+
+\pagenumbering{roman}
+\input{content/title.tex}
+\input{content/abstract}
+\pagebreak
+\input{content/acknowledgement}
+\pagebreak
+\tableofcontents
+\pagebreak
+\listoftables
+\pagebreak
+\listoffigures
+\pagebreak
+
+\pagebreak
+
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\input{content/information}
+\input{content/introduction}
+\newpage
+\input{content/requirement}
+\newpage
+\input{content/system}
+\newpage
+\input{content/data}
+\newpage
+\input{content/security}
+\newpage
+\input{content/ui_ux}
+\newpage
+\input{content/implementation}
+\newpage
+\input{content/testing}
+\newpage
+\input{content/evaluation}
+\newpage
+\input{content/conclusion}
+\newpage
+\appendix
+\input{content/survey}
+\newpage
+\input{content/full_test}
+\newpage
+\input{content/prompts}
+\newpage
+\input{content/declaration}
+\newpage
+\input{content/submission}
+\newpage
+% References
+\input{ref/ref.tex}
+
+% Appendix
+%\appendix
+% Add \cleardoublepage to move appendices to next page.
+%\input{appendix/appendix.tex}
+\end{document}

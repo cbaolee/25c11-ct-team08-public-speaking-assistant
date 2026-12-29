@@ -1,0 +1,10 @@
+\begin{tikzpicture}[node distance=5mm]
+\node[box,minimum width=46mm] (s) {FastAPI data access\\looks up the shard of the learner};
+\node[store,minimum width=62mm,below left=12mm and -8mm of s] (c) {Core project};
+\node[store,minimum width=62mm,below right=12mm and -8mm of s] (h) {Nine shard projects};
+\node[plain,minimum width=62mm,below=4mm of c] (c1) {Accounts, profiles, baselines, saved scripts,\\schedule, reports, counters, idempotency keys};
+\node[plain,minimum width=62mm,below=4mm of c1] (c2) {Buckets for avatars and baseline recordings};
+\node[plain,minimum width=62mm,below=4mm of h] (h1) {Practice sessions of the learners\\assigned to this shard};
+\node[plain,minimum width=62mm,below=4mm of h1] (h2) {Buckets for recordings and chart series};
+\draw[flow] (s.south) -- ++(0,-4mm) -| node[lab,pos=.25,above]{shared data}(c.north); \draw[flow] (s.south) -- ++(0,-4mm) -| node[lab,pos=.25,above]{practice data}(h.north);
+\end{tikzpicture}

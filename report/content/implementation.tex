@@ -1,0 +1,85 @@
+\section{Implementation and Final Version}\label{sec:impl}
+\subsection{Development process}
+The group worked in weekly iterations with an issue list and a shared repository. Changes were developed on separate branches, submitted as pull requests and integrated into the \texttt{develop} branch. The continuous integration workflow installs the locked dependencies, runs the linter and executes the Python and JavaScript tests for each pull request. Important technical decisions were recorded in 26 architecture decision records, which preserve the context, the selected option and the rejected alternatives.
+
+\subsection{Code organisation}
+Table~\ref{tab:modules} presents the main parts of the repository. The server contains about 27,000 lines of Python, and the client contains about 14,700 lines of JavaScript, including comments and blank lines.
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{L{4.6cm} Y}
+\toprule
+\textbf{Directory} & \textbf{Responsibility}\\
+\midrule
+\texttt{src/app} & Routes, accounts, configuration, limits, schedule, reports, help and data access\\
+\texttt{src/audio\_processing} & Decoding, voice detection, transcription, alignment, scoring, jobs and coach note\\
+\texttt{src/text\_processing} & Parsing, guards, moderation, templates, generation, retrieval and chat context\\
+\texttt{src/web} & Page markup, styles and browser modules\\
+\texttt{db} & Numbered migrations for the core and shard projects\\
+\texttt{data/templates} & Script templates for six categories and four durations\\
+\texttt{docs} & Decision records, conventions, help pages, email templates and AI use logs\\
+\texttt{tests} & Python tests, browser module tests and fixtures\\
+\bottomrule
+\end{tabularx}
+\caption{Organisation of the repository}
+\label{tab:modules}
+\end{table}
+
+\subsection{Evaluation of a recording}
+Algorithm~\ref{alg:evaluate} summarises the function that coordinates the evaluation. The function reports each stage to the job and checks between stages whether the learner has cancelled it.
+
+\begin{algorithm}[H]
+\caption{Evaluation of a practice recording}\label{alg:evaluate}
+\begin{algorithmic}[1]
+\Require recording $a$, script $s$, baseline $b$
+\State $w \gets$ decode $a$ to a mono waveform at 16 kHz
+\State $V \gets$ speech segments of $w$ found by voice activity detection
+\If{speech covers less than 30\% of $w$} \State \Return not scored, too little speech \EndIf
+\State $T \gets$ words and time stamps from the first available speech service
+\If{$T$ contains no words other than fillers} \State \Return not scored, empty transcript \EndIf
+\State $M \gets$ alignment of $s$ and $T$ \Comment{fillers are removed first}
+\State $A \gets$ accuracy of $M$
+\If{$A < 20$} \State \Return not scored, unrelated speech \EndIf
+\State $F \gets$ fluency from $T$, $V$, $M$ and the pause threshold of $b$
+\State $P \gets$ pronunciation from the near matches of $M$ and the pitch relative to $b$
+\State $S \gets$ share of script sentences with preserved meaning
+\If{$S < 20$ and $A < 50$} \State \Return not scored, unrelated speech \EndIf
+\State \Return $0.40A+0.30F+0.20P+0.10S$ with all details
+\end{algorithmic}
+\end{algorithm}
+
+The alignment uses dynamic programming with a fixed rule for ties, so the same words always lead to the same path. Contractions and numbers can expand to several words during normalisation. Each original script word nevertheless receives at most one error.
+
+\subsection{Reliability and concurrency}
+The first load test exposed an important defect. Two voice detection tasks that used the same Silero model at the same time could terminate the server process without a Python error. The final version keeps a pool of models and lends each one to a single task. Baseline recordings and evaluations use separate pools, so a short baseline does not wait for a long evaluation.
+
+The same work changed the queue. An evaluation spends a large part of its time waiting for speech recognition and file storage. A job now releases its processor slot during these periods. On the deployed container, the change from one running job to three jobs with two processor slots increased the throughput from about 4 to about 9 jobs per minute.
+
+The client stores unfinished writes and repeats them after temporary failures. The server recognises repeated writes by their idempotency keys. This mechanism allows the interface to show saved changes immediately without creating duplicate records.
+
+\subsection{Final functions}
+Table~\ref{tab:features} summarises the functions that are available to the learner in the final version.
+
+\begin{longtable}{L{3.3cm} L{12.1cm}}
+\caption{Functions of the final version}\label{tab:features}\\
+\toprule \textbf{Function} & \textbf{Final behaviour}\\ \midrule \endfirsthead
+\toprule \textbf{Function} & \textbf{Final behaviour}\\ \midrule \endhead
+\bottomrule \endfoot
+Script Studio & Suggests topics, asks for missing details, generates and edits scripts, cites supplied material and stores up to ten scripts\\
+Practice & Accepts saved or written text, records with pause and resume, accepts uploads and highlights sentences\\
+Report & Displays scores, marked transcript, player, charts and coach note\\
+Word Coach & Replays an item, records a new attempt and shows the recognition result\\
+Baseline & Stores a personal reference for pauses, pitch and loudness\\
+History and reports & Keeps recent sessions and presents weekly, monthly and overall summaries with a suggested plan\\
+Schedule & Supports single and repeated sessions, reminders, check-in and automatic completion of matching sessions\\
+Account and profile & Provides email verification, password recovery, consent, preferences and complete deletion\\
+Guide and help & Explains every screen and answers questions from 53 help pages\\
+Problem report & Sends a message to the development group without storing it in the database\\
+\end{longtable}
+
+\subsection{Deployment}
+The application is packaged as a Docker image based on Python 3.12. The image includes FFmpeg, the processor version of PyTorch and the sentence embedding model. It runs on Azure Container Apps with two virtual processors and 4 GB of memory. Supabase hosts accounts, databases, files and scheduled jobs. Schema changes must be applied before the corresponding server version is deployed.
+
+The present version uses one application instance, because evaluation jobs and their queue are held in memory. A restart removes jobs that have not finished. The browser keeps the original recording and offers to send it again, which limits the effect on the learner.
+
+The final version described in this report corresponds to commit \texttt{349b63b} of the \texttt{develop} branch, dated 13 December 2026. The source code and the deployed application are available at the addresses listed in Appendix~\ref{app:submission}.

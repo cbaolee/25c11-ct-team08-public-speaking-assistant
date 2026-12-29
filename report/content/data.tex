@@ -1,0 +1,54 @@
+\section{Data Storage and Management}\label{sec:data}
+\subsection{Data inventory}
+Table~\ref{tab:inventory} lists the data held by the application, their origin and the period for which they are kept.
+
+\begin{longtable}{L{2.9cm} L{4.5cm} L{3.2cm} L{4.7cm}}
+\caption{Data inventory}\label{tab:inventory}\\
+\toprule \textbf{Data} & \textbf{Content} & \textbf{Source} & \textbf{Retention}\\ \midrule \endfirsthead
+\toprule \textbf{Data} & \textbf{Content} & \textbf{Source} & \textbf{Retention}\\ \midrule \endhead
+\bottomrule \endfoot
+Account & Email address and password managed by Supabase Auth & Learner & Until the account is deleted; unconfirmed accounts are removed 60 minutes after the last code\\
+Profile & Display name, target accent, optional age and gender, consent, preferences, avatar & Learner & Until the account is deleted\\
+Baseline & Recording, pause threshold, median pitch and mean loudness & Learner and audio analysis & Until replaced or the account is deleted\\
+Saved scripts & Title, text and content hash & Learner or language model & Until deleted, with at most ten for each learner\\
+Practice session & Script copy, scores, transcript alignment, recording and chart series & Evaluate Pipeline & Ten sessions in full and thirty more in compact form\\
+Unscored attempt & Reason and basic audio measurements & Evaluate Pipeline & Seven days\\
+Schedule & Events, check-ins and reminder states & Learner and server & Until deleted\\
+Periodic reports & Statistics, text and suggested plan & Report jobs & Twelve weekly and twelve monthly reports, and one overall report\\
+Operational records & Hashed counters and first answers of repeated writes & Server & About one day\\
+Templates and help pages & Script structures and help answers & Development group & Versioned in the repository\\
+Evaluation data & Synthetic speech with planted errors & Development group & Kept outside the version control system\\
+\end{longtable}
+
+\subsection{Data model}
+Figure~\ref{fig:erd} shows the principal tables and their relations. The score columns of a session are stored separately from the complete result, because the history list needs only a few values. A copy of the script is saved with every session, so an old report remains correct after the script is edited or deleted.
+
+\begin{figure}[!htb]
+\centering
+\resizebox{\textwidth}{!}{\input{figures/erd}}
+\caption{Simplified entity relationship diagram}
+\label{fig:erd}
+\end{figure}
+
+The diagram shows logical relations. Sessions of new learners are stored in a shard, where foreign keys to the core project cannot exist. The application verifies these references instead. The \texttt{version} column supports the detection of concurrent edits, and a database trigger increases it with every update.
+
+\subsection{Storage choices}
+A relational database was chosen because the main entities have clear relations, unique constraints and transactional updates. Flexible results, such as the word alignment, are stored as JSON columns. Audio and long chart series are placed in object storage, since the complete result of a five-minute recording alone required about 1.35 MB.
+
+Figure~\ref{fig:storage} presents the division into projects. According to the estimate made by the group, 100 learners who use their full allowance need about 8.1 GB of file storage, while one free project provides 1 GB. Sessions are therefore distributed over nine shard projects, and shared data remain in the core project. A learner is assigned to the shard with the fewest learners when the first session is saved, and all sessions of that learner stay in the same shard.
+
+\begin{figure}[!htb]
+\centering
+\resizebox{.85\textwidth}{!}{\input{figures/storage}}
+\caption{Division of data between core and shard projects}
+\label{fig:storage}
+\end{figure}
+
+The browser keeps a separate cache for each learner in IndexedDB. The cache makes a page reload faster and holds changes and recordings that have not reached the server. It is removed when the learner signs out.
+
+\subsection{Data lifecycle and management}
+A recording is first held in the browser until the server returns a result. The server processes it in a temporary directory, encodes a compact copy and stores the session. When a learner has more than ten complete sessions, older sessions lose their audio and chart series but keep their scores, summary and mistakes. When more than thirty compact sessions exist, the oldest ones are deleted. If a file cannot be removed, the record remains unchanged and the operation is attempted again after the next save.
+
+Database changes are written as numbered SQL migrations that are never edited after they have been merged. Core and shard migrations are kept in separate directories. Write requests carry an idempotency key, so a repeated request does not create a second script or event. Edits also include the known version of the record. If another device has changed the record, the learner chooses which version to keep.
+
+When a learner deletes the account, the server removes files first, sessions second and the account last. The remaining records in the core project are removed by cascading deletion. If the file service fails, the process stops before the account is removed, which prevents files without an owner. The free storage plan does not replace a tested backup strategy, and scheduled backup and restoration remain future operational work.

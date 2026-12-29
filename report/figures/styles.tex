@@ -1,0 +1,26 @@
+\definecolor{vxblue}{HTML}{1D4ED8}
+\definecolor{vxnavy}{HTML}{172554}
+\definecolor{vxsoft}{HTML}{E8EEFC}
+\definecolor{vxgreen}{HTML}{DCF3E3}
+\definecolor{vxgreenline}{HTML}{2F8F4E}
+\definecolor{vxamber}{HTML}{FFF3D1}
+\definecolor{vxamberline}{HTML}{B7791F}
+\definecolor{vxred}{HTML}{FBE3E3}
+\definecolor{vxredline}{HTML}{B42318}
+\definecolor{vxgray}{HTML}{F3F4F6}
+\definecolor{vxgrayline}{HTML}{6B7280}
+\tikzset{
+  every picture/.append style={font=\sffamily\scriptsize},
+  box/.style={draw=vxblue,fill=vxsoft,rounded corners=2pt,align=center,inner sep=4pt,minimum height=8mm},
+  ext/.style={draw=vxamberline,fill=vxamber,rounded corners=2pt,align=center,inner sep=4pt,minimum height=8mm},
+  store/.style={draw=vxgreenline,fill=vxgreen,rounded corners=2pt,align=center,inner sep=4pt,minimum height=8mm},
+  plain/.style={draw=vxgrayline,fill=vxgray,rounded corners=2pt,align=center,inner sep=4pt,minimum height=8mm},
+  stop/.style={draw=vxredline,fill=vxred,rounded corners=2pt,align=center,inner sep=4pt,minimum height=8mm},
+  dec/.style={draw=vxnavy,fill=white,diamond,aspect=2.1,align=center,inner sep=1pt},
+  flow/.style={-{Stealth[length=2mm]},draw=vxnavy,line width=.5pt},
+  back/.style={-{Stealth[length=2mm]},draw=vxgrayline,densely dashed,line width=.5pt},
+  lab/.style={font=\sffamily\tiny,text=vxgrayline,align=center,inner sep=1.5pt},
+  usecase/.style={draw=vxblue,fill=vxsoft,ellipse,align=center,inner sep=1.5pt,minimum width=33mm,minimum height=9mm},
+  cls/.style={draw=vxnavy,fill=white,rectangle split,rectangle split parts=2,rectangle split part fill={vxsoft,white},align=left,inner sep=3pt,font=\sffamily\fontsize{6.2}{7.4}\selectfont},
+  ent/.style={draw=vxgreenline,fill=white,rectangle split,rectangle split parts=2,rectangle split part fill={vxgreen,white},align=left,inner sep=3pt,font=\sffamily\fontsize{6.2}{7.4}\selectfont},
+}

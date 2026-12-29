@@ -1,0 +1,193 @@
+\section{Requirements and Analysis}\label{sec:req}
+\subsection{Personas and user journey}
+The requirements were derived from nine interviews conducted during problem framing and from the literature discussed in Section~\ref{sec:intro}. Three working personas, shown in Table~\ref{tab:personas}, summarise the needs that guided the design. They describe typical situations and are not statistical groups.
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{L{2.6cm} Y Y}
+\toprule
+\textbf{Persona} & \textbf{Situation and need} & \textbf{Consequence for the design}\\
+\midrule
+Beginner & Does not know how to organise a script, stumbles while reading, and skips or adds words & Script templates and a transcript that marks every wrong, skipped and extra word\\
+Intermediate learner & Can write a script but speaks too quickly or slowly and hesitates within sentences & Measurement of pace and a pause threshold based on personal rhythm\\
+Advanced learner & Speaks fluently but with little variation in pitch and wants to follow progress & Pitch and loudness charts, session history and periodic reports\\
+\bottomrule
+\end{tabularx}
+\caption{Working personas}
+\label{tab:personas}
+\end{table}
+
+Table~\ref{tab:journey} follows a learner through one practice cycle and relates each stage to the function that supports it.
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{L{2.1cm} Y Y L{3.4cm}}
+\toprule
+\textbf{Stage} & \textbf{Learner action} & \textbf{Possible difficulty} & \textbf{Supporting function}\\
+\midrule
+Prepare & Selects a topic or brings notes & Does not know how to begin & Script Studio\\
+Set up & Reads a short passage once & Is unsure why a recording is needed & Consent text and baseline\\
+Practise & Reads the script aloud & Loses the current position in the text & Sentence highlighting\\
+Review & Opens the report & Does not know what to improve first & Overview and coach note\\
+Repeat & Works on the marked words & Repeats the whole talk for one word & Word Coach\\
+Continue & Plans the next session & Forgets to practise & Schedule and reminder email\\
+\bottomrule
+\end{tabularx}
+\caption{User journey of one practice cycle}
+\label{tab:journey}
+\end{table}
+
+\subsection{Stakeholders and actors}
+The learner is the only human actor who operates the system. The course lecturers act as product owners and assess the result, while the development group builds, operates and supports the application. The remaining actors are external services. Groq hosts the language models for scripts and in-app help, and Cerebras hosts the model for the coach note and the periodic reports. Deepgram and Gladia provide speech recognition. Supabase provides accounts, the database, file storage and scheduled jobs. An SMTP server delivers emails, and a Discord channel receives problem reports for the group.
+
+\subsection{Use-case diagram}
+Figure~\ref{fig:usecase} shows the system boundary, the learner on the left and the supporting services on the right. Dashed arrows denote included or extending behaviour.
+
+\begin{figure}[!htb]
+\centering
+\resizebox{.97\textwidth}{!}{\input{figures/usecase}}
+\caption{Use-case diagram of Voxora}
+\label{fig:usecase}
+\end{figure}
+
+\subsection{Use-case catalogue}
+Table~\ref{tab:usecases} lists the use cases with their priorities. The priorities follow the MoSCoW method, and all listed use cases are present in the final version.
+
+\begin{longtable}{L{1.2cm} L{4.2cm} L{8.2cm} L{1.7cm}}
+\caption{Use-case catalogue}\label{tab:usecases}\\
+\toprule \textbf{ID} & \textbf{Use case} & \textbf{Summary} & \textbf{Priority}\\ \midrule \endfirsthead
+\toprule \textbf{ID} & \textbf{Use case} & \textbf{Summary} & \textbf{Priority}\\ \midrule \endhead
+\bottomrule \endfoot
+UC1 & Extract content from a file & A Markdown or text file is cleaned and divided into chunks that serve as context for the script & Must\\
+UC2 & Validate content & Junk input, unrelated material and unsafe requests are refused before a script is generated & Must\\
+UC3 & Generate a script & A template is filled when one matches the topic and length, otherwise the script is written section by section & Must\\
+UC4 & Practise a speech & The learner records with pause and resume, or uploads an audio file & Must\\
+UC5 & Compare speech with the script & Wrong, near, skipped and extra words are identified and marked & Must\\
+UC6 & Score and explain & Four component scores, an overall score, charts and a coach note are produced & Must\\
+UC7 & Manage an account & The learner signs up with an email code, records a baseline, edits the profile and can delete the account & Should\\
+UC8 & Review history & Past sessions, trends and weekly, monthly and overall reports are available & Should\\
+UC9 & Retry a word or sentence & The learner listens to the recording, reads the item again and sees the new recognition result & Should\\
+UC10 & Receive a recommendation & Reports suggest what to practise next and propose a plan for the coming week & Could\\
+UC11 & Schedule practice & Sessions are planned on a calendar, a reminder is sent and a completed session is marked & Could\\
+UC12 & Cite sources & Sentences taken from the material of the learner are linked to the supporting passage & Must\\
+UC13 & Ask for help & The Help Assistant answers questions about the application from its own help pages & Could\\
+UC14 & Report a problem & A message is sent to the development group without being stored & Could\\
+\end{longtable}
+
+\subsection{Use-case specifications}
+The two use cases that carry most of the product value are specified in Tables~\ref{tab:uc-script} and~\ref{tab:uc-practice}.
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{L{3cm} Y}
+\toprule
+\multicolumn{2}{l}{\textbf{Prepare a speech to practise (UC1, UC2, UC3 and UC12)}}\\
+\midrule
+Actor & Learner, supported by the language model service and the moderation service\\
+Precondition & The learner is signed in and has selected a category and a length\\
+Main flow & \begin{enumerate}[leftmargin=*,nosep,before=\vspace{-.6\baselineskip},after=\vspace{-.6\baselineskip}]
+\item The learner describes the event and may attach a file.
+\item The system checks the input and suggests suitable template topics.
+\item The assistant asks only for information that is still missing.
+\item The learner starts the generation and follows its progress.
+\item The system returns a script with citations, and the learner edits or saves it.\end{enumerate}\\
+\addlinespace
+Alternative flows & Meaningless input, mismatched material and unsafe content are refused with a reason. When the main model fails, another key or a backup model continues the work.\\
+Postcondition & A script is available in the chat and can be practised at once or saved. Each learner can save ten scripts.\\
+\bottomrule
+\end{tabularx}
+\caption{Specification of the script preparation use case}
+\label{tab:uc-script}
+\end{table}
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{L{3cm} Y}
+\toprule
+\multicolumn{2}{l}{\textbf{Practise a speech and read the report (UC4, UC5 and UC6)}}\\
+\midrule
+Actor & Learner, supported by the speech recognition service and the language model service\\
+Precondition & The learner has given recording consent and has a baseline\\
+Main flow & \begin{enumerate}[leftmargin=*,nosep,before=\vspace{-.6\baselineskip},after=\vspace{-.6\baselineskip}]
+\item The learner selects a script and records or uploads audio of at most 32 minutes.
+\item The system creates a background job and reports its stage and progress.
+\item The system transcribes the speech, aligns it with the script and computes the scores.
+\item The system saves the session and requests a coach note.
+\item The learner reads the report and opens any marked word.\end{enumerate}\\
+\addlinespace
+Alternative flows & A recording with too little speech or unrelated speech is not scored, and the reason is shown. When both speech services fail, the learner is asked to try again later. When saving fails, the score is still displayed.\\
+Postcondition & The scored session appears in the history and contributes to progress reports.\\
+\bottomrule
+\end{tabularx}
+\caption{Specification of the practice use case}
+\label{tab:uc-practice}
+\end{table}
+
+\FloatBarrier
+\subsection{Functional requirements}
+Table~\ref{tab:fr} states the functions that the system must provide and relates each requirement to its use case.
+
+\begin{longtable}{L{1.2cm} L{11.6cm} L{2.4cm}}
+\caption{Functional requirements}\label{tab:fr}\\
+\toprule \textbf{ID} & \textbf{Requirement} & \textbf{Use case}\\ \midrule \endfirsthead
+\toprule \textbf{ID} & \textbf{Requirement} & \textbf{Use case}\\ \midrule \endhead
+\bottomrule \endfoot
+FR1 & The system shall accept Markdown and plain text files of up to 2 MB and 15,000 words as source material. & UC1\\
+FR2 & The system shall refuse meaningless input, material that clearly belongs to another category and content that violates the safety rules, and it shall state the reason. & UC2\\
+FR3 & The system shall generate scripts for talks of 5, 10, 15 and 20 minutes from a template or without one. & UC3\\
+FR4 & The system shall link sentences to the passage that supports them and shall leave unsupported sentences without a citation. & UC12\\
+FR5 & The system shall record audio in the browser with pause and resume and shall accept uploaded audio of up to 100 MB and 32 minutes. & UC4\\
+FR6 & The system shall classify every script word as correct, near, wrong or skipped, and shall identify extra words, pauses and fillers. & UC5\\
+FR7 & The system shall compute four component scores and one overall score from 0 to 100 by fixed formulas. & UC6\\
+FR8 & The system shall withhold the score when the audio is insufficient or unrelated to the script. & UC6\\
+FR9 & The system shall produce a coach note that contains no number absent from the result. & UC6\\
+FR10 & The system shall let the learner repeat a marked word without changing the score of the session. & UC9\\
+FR11 & The system shall verify the email address by a code, support password recovery and delete all learner data on request. & UC7\\
+FR12 & The system shall keep a history of sessions and build weekly, monthly and overall reports. & UC8, UC10\\
+FR13 & The system shall let the learner plan single or repeated sessions and shall send at most one reminder for each session. & UC11\\
+FR14 & The system shall answer questions about its own use and shall decline unrelated questions. & UC13\\
+\end{longtable}
+
+\subsection{Non-functional requirements}
+The qualities in Table~\ref{tab:nfr} apply to the system as a whole. Where possible, they are expressed in a form that can be measured or tested.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{L{1.4cm} L{2.8cm} Y}
+\toprule
+\textbf{ID} & \textbf{Quality} & \textbf{Requirement}\\
+\midrule
+NFR1 & Performance & The median evaluation time shall not exceed 6.5 seconds per minute of audio.\\
+NFR2 & Reproducibility & The scoring functions shall return the same scores for the same transcript, audio measurements and baseline.\\
+NFR3 & Reliability & Each external AI function shall have a fallback or a clear failure message, and a failed save shall not hide a score.\\
+NFR4 & Scalability & Heavy jobs shall wait in a queue so that ordinary requests remain responsive.\\
+NFR5 & Security & Every request for personal data shall be authorised with an identity taken from a verified token.\\
+NFR6 & Privacy & Recording shall require consent, and external services shall receive only the data needed for their task.\\
+NFR7 & Usability & The main workflow shall be usable on desktop and mobile browsers.\\
+NFR8 & Maintainability & Each change shall pass linting and automated tests, and important decisions shall be recorded.\\
+NFR9 & Cost & The deployment shall fit the free storage plans and one small application container.\\
+\bottomrule
+\end{tabularx}
+\caption{Non-functional requirements}
+\label{tab:nfr}
+\end{table}
+
+\subsection{Acceptance criteria}
+The criteria in Table~\ref{tab:ac} define when the main requirements are considered satisfied. The related automated tests are listed in Appendix~\ref{app:tests}.
+
+\begin{longtable}{L{1.2cm} L{4.3cm} L{4.5cm} L{5.1cm}}
+\caption{Acceptance criteria}\label{tab:ac}\\
+\toprule \textbf{ID} & \textbf{Given} & \textbf{When} & \textbf{Then}\\ \midrule \endfirsthead
+\toprule \textbf{ID} & \textbf{Given} & \textbf{When} & \textbf{Then}\\ \midrule \endhead
+\bottomrule \endfoot
+AC1 & A signed-in learner without a baseline & An evaluation is requested & The request is refused and the learner is directed to the baseline recording\\
+AC2 & A valid script and recording & The evaluation finishes & Four component scores, an overall score and a marked transcript are displayed\\
+AC3 & A recording with less than 30\% speech & The evaluation runs & No score is given, no transcription request is sent and the reason is shown\\
+AC4 & An unavailable main speech service & The evaluation runs & The second service continues the job and the result records the service used\\
+AC5 & A script word replaced by a homophone & The words are compared & The word is counted as correct\\
+AC6 & A coach note with an unsupported number & The note is checked & The note is rejected and replaced by rule-based text\\
+AC7 & A request with an injection phrase & The learner submits it & The request is refused before a script is generated\\
+AC8 & Recording consent switched off & A recording is submitted & The server refuses it, while past results remain readable\\
+AC9 & A session owned by another learner & Its address is requested & The answer is the same as for a session that does not exist\\
+AC10 & A scheduled session & The reminder job runs more than once & At most one email is sent\\
+\end{longtable}

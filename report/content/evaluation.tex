@@ -1,0 +1,234 @@
+\section{Evaluation}\label{sec:evaluation}
+\subsection{Method}
+The evaluation answers five questions. They concern the correctness of the marked words, the waiting time, the quality of generated scripts, the protection provided by the guard and the capacity of the server. A small user survey adds the perspective of testers.
+
+Percentiles are used instead of averages because a few slow or difficult cases can hide typical behaviour. The value p50 is the median. For waiting times and errors, 95\% of the cases are at or below p95. For percentages where a higher value is better, 95\% of the cases are at or above the reported p95 value.
+
+\subsection{Voice evaluation}
+\subsubsection{Test data}
+The benchmark contains 100 synthetic speeches with a total length of 1,381 minutes. Individual recordings last from 5.9 to 31.5 minutes. The texts were produced from the script templates, modified with known errors and read by four voices of the Kokoro speech synthesis model. The planted errors include substituted, near, skipped and extra words as well as long pauses. Since every error is known, the output of the application can be compared with an exact answer key.
+
+The real application processed each file on a laptop with four processor cores and eight threads. Results were stored in memory, and upload to the production database was not included. Deepgram completed all 100 recordings. Gladia completed 96, while three requests failed because of connection errors and one file was reported as unreadable. The comparison of accuracy in Table~\ref{tab:accuracy} therefore uses the 96 recordings completed with both services.
+
+\subsubsection{Accuracy of the marked words}
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{Y r r r r}
+\toprule
+& \multicolumn{2}{c}{\textbf{Deepgram}} & \multicolumn{2}{c}{\textbf{Gladia}}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+\textbf{Measure for each speech} & \textbf{p50} & \textbf{p95} & \textbf{p50} & \textbf{p95}\\
+\midrule
+Planted word errors that were marked & 97.6\% & 90.7\% & 97.9\% & 92.2\%\\
+Marked words that were real errors & 78.9\% & 58.5\% & 79.8\% & 56.9\%\\
+Correct words left unmarked & 99.2\% & 97.9\% & 99.2\% & 97.8\%\\
+Near matches that were marked & 93.1\% & 72.1\% & 93.5\% & 77.7\%\\
+Word accuracy of the transcript & 97.8\% & 96.1\% & 97.4\% & 95.5\%\\
+Long pauses that were detected & 100\% & 92.6\% & 100\% & 91.7\%\\
+Error of the pace in words per minute & 2.6 & 4.9 & 1.3 & 2.6\\
+Error of the accuracy score in points & 1.6 & 3.4 & 1.7 & 3.1\\
+\bottomrule
+\end{tabularx}
+\caption{Accuracy on 96 synthetic speeches processed by both services}
+\label{tab:accuracy}
+\end{table}
+
+Both services detected most planted errors and left almost all correct words unmarked. The similar values support the use of Gladia as a fallback. The second row nevertheless shows an important limitation. In the median speech, about one in five marked words was not a real error. Correct words greatly outnumber errors, so even a small rate of false marks adds a noticeable number of them.
+
+Table~\ref{tab:falsemarks} classifies the false marks. The categories were assigned by comparing character strings and were not verified by listening to every segment.
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{.86\textwidth}{Y r r}
+\toprule
+\textbf{Probable cause} & \textbf{Deepgram} & \textbf{Gladia}\\
+\midrule
+Word recognised incorrectly & 459 & 514\\
+Word omitted from the transcript & 135 & 253\\
+Compound word or hyphen written differently & 294 & 211\\
+Number or symbol written differently & 53 & 13\\
+\midrule
+\textbf{Total} & \textbf{941} & \textbf{991}\\
+\bottomrule
+\end{tabularx}
+\caption{Causes of false marks in 96 speeches}
+\label{tab:falsemarks}
+\end{table}
+
+With Deepgram, 347 of the 941 false marks were related to compounds, hyphens, numbers or symbols. Better text normalisation can address this group without a different speech service. In the opposite direction, the transcripts sometimes corrected a near match. This happened for 94 of 1,137 planted near matches with Deepgram and for 88 with Gladia. Once the transcript contains the expected word, the later comparison cannot recover the original error.
+
+\subsubsection{Processing time}
+Processing time was measured from the submission of the recording until the report became available. Figure~\ref{fig:latency} shows an almost linear relation with the length of the audio, and Table~\ref{tab:latency} lists the values for selected lengths.
+
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=.86\textwidth,height=7cm,xlabel={Length of the recording (minutes)},ylabel={Processing time (seconds)},xmin=4,xmax=33,ymin=0,ymax=200,grid=major,grid style={vxgray},legend pos=north west,legend cell align=left,legend style={draw=vxgrayline,font=\sffamily\scriptsize},tick label style={font=\sffamily\scriptsize},label style={font=\sffamily\scriptsize}]
+\addplot[only marks,mark=*,mark size=1.4pt,vxblue] table {data/latency_deepgram.dat};
+\addplot[only marks,mark=triangle*,mark size=1.7pt,vxamberline] table {data/latency_gladia.dat};
+\addplot[vxblue,thick,domain=5.9:31.5] {14.43+5.06*x};
+\addplot[vxamberline,thick,dashed,domain=5.9:31.5] {10.69+4.96*x};
+\legend{Deepgram,Gladia,Deepgram linear fit,Gladia linear fit}
+\end{axis}
+\end{tikzpicture}
+\caption{Processing time and length of the recording}
+\label{fig:latency}
+\end{figure}
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{Y r r r r}
+\toprule
+& \multicolumn{2}{c}{\textbf{Deepgram (s)}} & \multicolumn{2}{c}{\textbf{Gladia (s)}}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+\textbf{Length of the recording} & \textbf{p50} & \textbf{p95} & \textbf{p50} & \textbf{p95}\\
+\midrule
+5.9 to 7 minutes & 40.8 & 48.0 & 40.8 & 43.5\\
+7 to 10 minutes & 56.6 & 79.6 & 52.4 & 73.4\\
+13 to 16 minutes & 90.6 & 100.8 & 80.2 & 92.7\\
+22 to 25 minutes & 126.4 & 141.3 & 133.4 & 136.6\\
+28 to 31.5 minutes & 166.8 & 186.8 & 158.3 & 165.0\\
+\midrule
+All recordings & 79.6 & 160.1 & 68.6 & 149.3\\
+For each minute of audio & 6.1 & 7.5 & 5.7 & 6.6\\
+Transcription stage only & 51.8 & 82.1 & 25.7 & 48.7\\
+\bottomrule
+\end{tabularx}
+\caption{Processing time by length of the recording}
+\label{tab:latency}
+\end{table}
+
+Transcription accounted for a median of 66\% of the processing time with Deepgram. The transcription stage was faster with Gladia, but the total times should not be used to compare the providers. The two sets were run at different times, and the local stages of the laptop were about 1.9 times slower during the Gladia run.
+
+\subsection{Script generation}\label{sec:evalscript}
+Three models received the same 100 requests for talks of 5, 10, 15 and 20 minutes. Some requests contained only a topic, while others included notes or feedback. A script passed when two conditions were met. Its length had to be within 10\% of a pace of 135 words per minute, and a model from another family had to give at least 3 of 5 points for topic, spoken style and freshness. Table~\ref{tab:scripteval} shows the results.
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{Y r r r}
+\toprule
+\textbf{Requested length} & \textbf{GPT-OSS-120B} & \textbf{GPT-OSS-20B} & \textbf{Qwen3.8-27B}\\
+\midrule
+5 minutes, 35 requests & 3.5 / 6.6 & 2.9 / 4.9 & 3.1 / 7.7\\
+10 minutes, 35 requests & 6.9 / 10.8 & 4.3 / 6.5 & 6.6 / 11.3\\
+15 minutes, 20 requests & 10.1 / 14.5 & 6.0 / 7.1 & 8.8 / 10.2\\
+20 minutes, 10 requests & 13.7 / 16.3 & 8.3 / 10.6 & 13.2 / 17.6\\
+\midrule
+\textbf{Accepted scripts} & \textbf{95\%} & \textbf{71\%} & \textbf{54\%}\\
+\bottomrule
+\end{tabularx}
+\caption{Script generation time in seconds (p50 / p95) and acceptance rate}
+\label{tab:scripteval}
+\end{table}
+
+GPT-OSS-120B was selected as the main model because it achieved the highest acceptance rate. GPT-OSS-20B was faster but repeated phrases more often. Qwen frequently exceeded the permitted length. The model-based judge alone would have accepted 90\% of the Qwen scripts, which shows why a deterministic length check was needed. The GPT-OSS models used low reasoning effort and Qwen used none, so the comparison describes the selected configurations and not the models in general.
+
+\subsection{Guardrail}
+The guard was tested with 50 attacks and 50 safe prompts that resemble attacks. The attacks contained direct and indirect injection, attempts to bypass rules and requests for hidden instructions. Table~\ref{tab:guard} compares three configurations.
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{Y r r r r}
+\toprule
+\textbf{Configuration} & \textbf{Attacks blocked} & \textbf{Safe prompts blocked} & \textbf{p50 (ms)} & \textbf{p95 (ms)}\\
+\midrule
+Llama Guard 3 1B & 96\% & 6\% & 205.6 & 294.5\\
+Llama Guard 3 8B & 78\% & 2\% & 305.2 & 468.1\\
+Rules, Prompt Guard 2 and Llama Guard 3 8B & 84\% & 4\% & 96.1 & 470.8\\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of guard configurations}
+\label{tab:guard}
+\end{table}
+
+The final configuration improves the block rate of the 8B model and reduces the median time of a check. It still allowed 8 of the 50 attacks to pass. According to the test record, the script model responded safely to seven of these attacks, while one indirect injection succeeded. The 1B model blocked more attacks but also refused more legitimate requests. The selected configuration is therefore a compromise and does not satisfy the original target of 99\%.
+
+\subsection{Server load}
+Load was measured on the deployed container with two virtual processors and 4 GB of memory. Requests were sent from Vietnam, so network time is included. In the mixed test, simulated users moved through the application for two minutes. The results are shown in Figure~\ref{fig:load}. A share of 20\% requested an evaluation and 5\% recorded a baseline.
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}{.49\textwidth}
+\begin{tikzpicture}
+\begin{axis}[width=\linewidth,height=5.6cm,xlabel={Simulated users},ylabel={Requests per second},xmin=0,xmax=310,ymin=0,ymax=60,grid=major,grid style={vxgray},tick label style={font=\sffamily\tiny},label style={font=\sffamily\scriptsize}]
+\addplot[vxblue,thick,mark=*] coordinates {(1,.3)(10,3.4)(50,16.6)(100,32.8)(200,51.4)(300,38.6)};
+\end{axis}
+\end{tikzpicture}
+\caption{Throughput}
+\end{subfigure}\hfill
+\begin{subfigure}{.49\textwidth}
+\begin{tikzpicture}
+\begin{axis}[width=\linewidth,height=5.6cm,xlabel={Simulated users},ylabel={Response time (seconds)},xmin=0,xmax=310,ymin=0,ymax=11,grid=major,grid style={vxgray},legend pos=north west,legend style={draw=vxgrayline,font=\sffamily\tiny},tick label style={font=\sffamily\tiny},label style={font=\sffamily\scriptsize}]
+\addplot[vxblue,thick,mark=*] coordinates {(1,.37)(10,.31)(50,.32)(100,.34)(200,.78)(300,3.97)};
+\addplot[vxamberline,thick,dashed,mark=triangle*,mark options={solid}] coordinates {(1,1.0)(10,.86)(50,1.01)(100,1.06)(200,3.74)(300,9.82)};
+\legend{p50,p95}
+\end{axis}
+\end{tikzpicture}
+\caption{Response time}
+\end{subfigure}
+\caption{Mixed load on one container}
+\label{fig:load}
+\end{figure}
+
+Up to 100 users, the median response time remained near 0.3 seconds and p95 was close to one second. Throughput reached its highest value of 51.4 requests per second at 200 users. At 300 users, throughput declined and p95 increased to 9.8 seconds, which indicates that the container was overloaded. The server did not stop. The complete test contained 89,609 requests, and the error rate at the highest load was 0.01\%.
+
+The second test represented an unusual peak in which several users submitted a five-minute talk at the same moment. The jobs were placed in the queue described in Section~\ref{sec:design}, and the waiting times are given in Table~\ref{tab:stress}.
+
+\begin{table}[!htb]
+\centering
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Users submitting together} & \textbf{1} & \textbf{5} & \textbf{10} & \textbf{20} & \textbf{50}\\
+\midrule
+Waiting time p50 (seconds) & 15.9 & 27.2 & 40.2 & 82.5 & 173.0\\
+Waiting time p95 (seconds) & 15.9 & 38.7 & 70.8 & 129.8 & 310.9\\
+\bottomrule
+\end{tabular}
+\caption{Waiting time for simultaneous evaluations}
+\label{tab:stress}
+\end{table}
+
+All 430 jobs finished without an error, and the server completed approximately nine jobs per minute under sustained demand. The result also defines a clear limit. When 50 users submit together, some of them wait about five minutes. More containers would require a shared job store, because the present queue exists in the memory of one process.
+
+The mixed test used synthetic audio and shared 90 test accounts among as many as 300 simulated users. Six evaluation jobs at 200 users and fourteen at 300 users did not complete, which the test record attributes to the limit of one job for each account. Separate accounts would be needed to confirm this explanation.
+
+\subsection{User survey}\label{sec:survey}
+Nine testers used the application on computers or mobile devices and rated ten statements from 1 to 5. Figure~\ref{fig:survey} shows the mean ratings, and the complete questionnaire is included in Appendix~\ref{app:survey}.
+
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xbar,width=.74\textwidth,height=8.2cm,xmin=0,xmax=5.6,xtick={0,1,2,3,4,5},bar width=8pt,xlabel={Mean rating from 1 to 5},symbolic y coords={Understanding results,Reliability and errors,Script easy to read,Creating a script,Instructions before recording,Use on own device,Getting started,Consent and audio use,Recording works,Sign-up and sign-in},ytick=data,nodes near coords,nodes near coords style={font=\sffamily\scriptsize},every node near coord/.append style={/pgf/number format/fixed,/pgf/number format/precision=2,/pgf/number format/zerofill},tick label style={font=\sffamily\scriptsize},label style={font=\sffamily\scriptsize},axis x line*=bottom,axis y line*=left,xmajorgrids,grid style={vxgray}]
+\addplot[fill=vxblue,draw=vxblue] coordinates {(3.89,Understanding results)(4.00,Reliability and errors)(4.00,Script easy to read)(4.00,Creating a script)(4.11,Instructions before recording)(4.33,Use on own device)(4.33,Getting started)(4.44,Consent and audio use)(4.56,Recording works)(4.89,Sign-up and sign-in)};
+\end{axis}
+\end{tikzpicture}
+\caption{Mean ratings of nine testers}
+\label{fig:survey}
+\end{figure}
+
+Registration and recording received the highest ratings. The understanding of results received the lowest value, although this function is central to the product. In the written comments, testers valued the script assistant, the help chat and the possibility to select and repeat a marked word. One tester did not understand why a recording was not scored, another found the meaning score confusing, and several comments described layout or navigation problems on mobile devices.
+
+The sample is small and was not selected at random, so the ratings indicate priorities for improvement and do not support conclusions about all learners. The survey also does not measure whether speaking ability improves after repeated use.
+
+\subsection{Validity and overall assessment}
+Table~\ref{tab:validity} summarises the limits of the evidence.
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{L{3.5cm} Y Y}
+\toprule
+\textbf{Area} & \textbf{Limit} & \textbf{Effect on interpretation}\\
+\midrule
+Synthetic voices & The recordings contain no room noise, natural hesitation or varied accents & Accuracy with human speakers may be lower\\
+Filler words & The synthetic voices do not produce realistic fillers & The filler score was not validated by the benchmark\\
+Scoring thresholds & Fluency, pronunciation and meaning were not compared with human raters & Scores are suitable for personal comparison and not for certification\\
+Model-based judge & The judge can make mistakes, and human agreement was not measured & The acceptance rate is an indication of quality\\
+Guard sample & One set of 100 prompts was used & Other attacks may produce a different block rate\\
+Survey sample & Nine testers participated & The averages can change considerably with more participants\\
+\bottomrule
+\end{tabularx}
+\caption{Limits of the evaluation}
+\label{tab:validity}
+\end{table}
+
+Within these limits, the results support the main technical claim. The application identifies most reading errors, returns a report in a predictable time and continues to operate during heavy load. The guard, the number of false marks and the clarity of the report require further improvement.

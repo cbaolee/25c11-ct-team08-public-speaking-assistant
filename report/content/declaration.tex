@@ -1,0 +1,21 @@
+\section{Declaration of AI Tool Use}\label{app:ai}
+The course permits the use of AI tools when it is declared. The group therefore kept an AI use log for each member in the \texttt{docs/ai\_use\_log} directory of the repository. Table~\ref{tab:aiuse} summarises these logs. The complete entries contain dates, related issues or pull requests and the affected functions.
+
+\begin{longtable}{L{3.7cm} L{4.1cm} L{7.6cm}}
+\caption{AI tools used during development}\label{tab:aiuse}\\
+\toprule \textbf{Member} & \textbf{Tools} & \textbf{Main declared use}\\ \midrule \endfirsthead
+\toprule \textbf{Member} & \textbf{Tools} & \textbf{Main declared use}\\ \midrule \endhead
+\bottomrule \endfoot
+Le Chi Bao & Claude Code and GPT-6.1 Terra through Codex CLI & Schedule interface and models, feedback service, tests, review and documentation\\
+Huynh Gia Dat & Gemini, Antigravity & First script pipeline, retrieval, citations, rate limiter, template engine, chat context and tests\\
+Trinh Tran Huong Mai & Antigravity & Script generator, background pipeline, file parsing, topic suggestions, moderation settings and corrections\\
+Nguyen Quoc Tuan & Gemini, Copilot & Debugging, data models, repositories, storage and schedule routes\\
+Cao Thanh Kim Hoa & Claude Code & Moderation, template checks, parser cases, input and category guards, tests and review\\
+Thai Mac Tuong Vi & Claude & Data access, accounts, shards, schedule data, client cache, help, periodic reports, tests and documentation\\
+\end{longtable}
+
+AI tools were also used in the preparation of script templates and in the creation of the voice benchmark. The benchmark recordings were produced by the Kokoro speech synthesis model and are identified as synthetic throughout the report.
+
+Claude was used to draft and edit this report, to prepare its diagrams, to run the automated tests again and to capture the interface figures. The text is based on the source code, decision records, benchmark files and presentation material of the group. AI tools were not used to invent interviews, survey answers or measurements.
+
+AI services are also part of the final product, and Section~\ref{sec:ai} describes their functions and controls. The members of the group remain responsible for the submitted code, the interpretation of the results and the content of this report.

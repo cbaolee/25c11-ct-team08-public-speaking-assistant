@@ -1,0 +1,22 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[ent] (au) at (0,0) {\textbf{auth.users}\nodepart{two}id PK\\email};
+\node[ent] (ac) at (0,-3) {\textbf{accounts}\nodepart{two}user\_id PK, FK\\shard\_ref};
+\node[ent] (pr) at (5,0) {\textbf{profiles}\nodepart{two}id PK, FK\\display\_name, target\_accent\\consent\_recording\\preferences, version};
+\node[ent] (ba) at (10.2,1.2) {\textbf{baselines}\nodepart{two}id PK, user\_id FK\\hesitation\_threshold\_s\\median\_f0\_hz, audio\_path};
+\node[ent] (sc) at (10.2,-1.8) {\textbf{scripts}\nodepart{two}id PK, user\_id FK\\title, body, content\_hash\\version};
+\node[ent,draw=vxblue] (se) at (15,-.3) {\textbf{sessions} (shard)\nodepart{two}id PK, user\_id\\script\_snapshot\\overall, components\\result, mistakes\\is\_compact, audio\_path};
+\node[ent] (ev) at (5,-4.4) {\textbf{schedule\_events}\nodepart{two}id PK, user\_id FK\\start\_date, start\_time\\timezone, repeat\_kind};
+\node[ent] (ci) at (10.2,-4.4) {\textbf{schedule\_checkins}\nodepart{two}event\_id FK, occ\_day\\session\_id, done\_at};
+\node[ent] (re) at (10.2,-6.5) {\textbf{schedule\_reminders}\nodepart{two}event\_id FK, occ\_day\\status, sent\_at};
+\node[ent] (we) at (0,-5.4) {\textbf{weekly\_reports}\nodepart{two}user\_id FK, week\_start\\stats, narrative, plan};
+\node[ent] (pe) at (0,-7.4) {\textbf{period\_reports}\nodepart{two}user\_id FK, kind\\period\_start, stats};
+\node[ent] (rl) at (15,-4.4) {\textbf{auth\_rate\_limits}\nodepart{two}bucket, hashed key\\hits, window start};
+\node[ent] (ik) at (15,-6.5) {\textbf{idempotency\_keys}\nodepart{two}user\_id, key PK\\request\_hash, response};
+\tikzset{r/.style={draw=vxnavy,line width=.5pt}}
+\draw[r] (au)--node[lab,above]{1 : 1}(pr); \draw[r] (au)--node[lab,right]{1 : 0..1}(ac);
+\draw[r] (pr.east)--++(.6,0)|-node[lab,pos=.75,above]{1 : 0..1}(ba.west); \draw[r] (pr.east)--++(.6,0)|-node[lab,pos=.75,above]{1 : n}(sc.west);
+\draw[r,dashed] (ba.east)--++(.5,0)|-node[lab,pos=.8,above]{0..1 : n}([yshift=4mm]se.west); \draw[r,dashed] (sc.east)--++(.5,0)|-node[lab,pos=.8,below]{0..1 : n}([yshift=-4mm]se.west);
+\draw[r] (ev)--node[lab,above]{1 : n}(ci); \draw[r] (ev.east)--++(.5,0)|-node[lab,pos=.8,above]{1 : n}(re.west);
+\draw[r] (au.east)--++(.7,0)|-node[lab,pos=.75,above]{1 : n}(ev.west);
+\draw[r] (au.west)--++(-1.0,0)|-(we.west); \draw[r] (au.west)--++(-1.0,0)|-node[lab,pos=.9,above]{}(pe.west); 
+\end{tikzpicture}

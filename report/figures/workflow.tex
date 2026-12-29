@@ -1,0 +1,17 @@
+\begin{tikzpicture}[node distance=7mm and 9mm]
+\node[plain,minimum width=26mm] (a) {Sign up and\\confirm the email};
+\node[box,minimum width=26mm,right=of a] (b) {Record a 30 second\\baseline once};
+\node[box,minimum width=26mm,right=of b] (c) {Choose or create\\a script};
+\node[box,minimum width=26mm,right=of c] (d) {Read aloud and\\record, or upload};
+\node[box,minimum width=26mm,below=11mm of d] (e) {Evaluate in the\\background};
+\node[dec,left=10mm of e] (q) {Can it be\\scored?};
+\node[box,minimum width=26mm,left=12mm of q] (f) {Read the report\\and coach note};
+\node[box,minimum width=26mm,left=of f] (g) {Retry marked words\\in Word Coach};
+\node[stop,minimum width=26mm,below=8mm of q] (n) {Not scored\\with the reason};
+\node[box,minimum width=26mm,below=8mm of f] (h) {Follow history and\\periodic reports};
+\node[box,minimum width=26mm,left=of h] (i) {Plan the next session\\in Schedule};
+\draw[flow] (a)--(b); \draw[flow] (b)--(c); \draw[flow] (c)--(d); \draw[flow] (d)--(e); \draw[flow] (e)--(q);
+\draw[flow] (q)--node[lab,above]{yes}(f); \draw[flow] (q)--node[lab,right]{no}(n); \draw[flow] (f)--(g); \draw[flow] (f)--(h); \draw[flow] (h)--(i);
+\draw[back] (n.east) -| node[lab,pos=.25,below]{record again} ([xshift=6mm]e.east) |- (d.east);
+\draw[back] (i.west) -- ++(-5mm,0) |- ($(a.south)!.45!(g.north)$) -| node[lab,pos=.2,above]{next session} (c.south);
+\end{tikzpicture}

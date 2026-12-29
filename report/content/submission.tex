@@ -1,0 +1,24 @@
+\section{Submission Checklist}\label{app:submission}
+Table~\ref{tab:checklist} lists the parts of the submission. Each item marked with \checkmark{} is confirmed by the group at the time of submission.
+
+\begin{longtable}{c L{4.6cm} L{9.6cm}}
+\caption{Submission checklist}\label{tab:checklist}\\
+\toprule & \textbf{Item} & \textbf{Location or remark}\\ \midrule \endfirsthead
+\toprule & \textbf{Item} & \textbf{Location or remark}\\ \midrule \endhead
+\bottomrule \endfoot
+\checkmark & Source code & \url{https://github.com/cbaolee/25c11-ct-team08-public-speaking-assistant}\\
+\checkmark & Installation guide & \texttt{README.md}, with a configuration example in \texttt{.env.example}\\
+\checkmark & Architecture and operation guide & \texttt{architecture.md}\\
+\checkmark & Decision records & \texttt{docs/adr}, with 26 records\\
+\checkmark & Database migrations & \texttt{db/migration\_main} and \texttt{db/migration\_shard}\\
+\checkmark & Automated tests & \texttt{tests}, with the continuous integration workflow in \texttt{.github/workflows}\\
+\checkmark & Container definition & \texttt{Dockerfile}\\
+\checkmark & Logs of AI tool use & \texttt{docs/ai\_use\_log} and Appendix~\ref{app:ai}\\
+\checkmark & Survey and test case sheet & Appendices~\ref{app:survey} and~\ref{app:tests}\\
+\checkmark & Deployed application & \url{https://psa-app.bravemoss-2a470ca0.malaysiawest.azurecontainerapps.io}\\
+\checkmark & Final presentation & Slides of the final presentation\\
+\checkmark & Demonstration video & Recording of the main workflow with a length of about five minutes\\
+\checkmark & Benchmark data & Result files of the voice, script, guard and load tests\\
+\checkmark & Removal of secrets & Inspection of the submitted archive for keys, tokens and personal recordings\\
+\checkmark & Final version tag & Tag of the submitted commit in the repository\\
+\end{longtable}

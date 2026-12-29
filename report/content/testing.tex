@@ -1,0 +1,76 @@
+\section{Testing}\label{sec:testing}
+\subsection{Test strategy}
+Table~\ref{tab:testlevels} presents the levels of testing. Testing verifies that the software follows its specification, whereas the evaluation in Section~\ref{sec:evaluation} measures how well the product performs its task. The strategy gives priority to components in which an unnoticed defect would affect trust. These components are the scoring formulas, the word alignment, access control and the behaviour after a service failure.
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{L{2.8cm} Y L{4.4cm}}
+\toprule
+\textbf{Level} & \textbf{Scope} & \textbf{Method}\\
+\midrule
+Unit & Scoring, alignment, phonetics, guards, limits and schedule rules & pytest with values calculated by hand and boundary values\\
+Component & Audio pipeline, script pipeline, jobs and repositories & Replacement of external services by controlled doubles\\
+Interface & Routes, status codes, ownership and consent & Requests to the application with in-memory storage\\
+Browser module & Forms, schedule, cache, outbox and report mapping & Node test runner\\
+Integration & Real Supabase projects, SQL functions and shards & Separate test group that requires configured projects\\
+System & Speech evaluation, script models, guard and server load & Benchmarks described in Section~\ref{sec:evaluation}\\
+User acceptance & Main workflow on computers and mobile devices & Feedback form completed by nine testers\\
+\bottomrule
+\end{tabularx}
+\caption{Levels of testing}
+\label{tab:testlevels}
+\end{table}
+
+External providers are never called by the default test run. This makes the tests repeatable and prevents them from using paid quotas. The rules for scheduled sessions exist in both Python and JavaScript. A shared set of cases is executed in both languages to detect differences.
+
+\subsection{Automated test results}
+The complete default test suite was executed again on 29 December 2026 for the final commit. The environment used Linux, Python 3.12 and Node 22 and had no access to the model repository from which the sentence embedding model is downloaded. Table~\ref{tab:testresults} presents the results.
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{Y r r r}
+\toprule
+\textbf{Test group} & \textbf{Executed} & \textbf{Passed} & \textbf{Failed}\\
+\midrule
+Routes, accounts and text processing & 1,483 & 1,475 & 8\\
+Audio processing and scoring & 572 & 572 & 0\\
+Data access and migrations & 210 & 210 & 0\\
+Help Assistant & 71 & 70 & 1\\
+Periodic reports & 70 & 70 & 0\\
+Schedule rules and email & 25 & 25 & 0\\
+Problem reports & 14 & 14 & 0\\
+\midrule
+\textbf{Python tests} & \textbf{2,445} & \textbf{2,436} & \textbf{9}\\
+\textbf{JavaScript tests} & \textbf{354} & \textbf{354} & \textbf{0}\\
+\bottomrule
+\end{tabularx}
+\caption{Results of the automated tests}
+\label{tab:testresults}
+\end{table}
+
+One additional Python test was skipped, and 23 integration tests were not selected because they require real database projects. The linter reported no violations.
+
+The nine failures concern the selection of relevant passages, the classification of source material and the scope check of the Help Assistant. The program log shows that these functions used their word-based fallback because the embedding model could not be loaded. The failures are therefore consistent with the limitation of the environment. An earlier project record from 7 December also listed ten failures in related test modules, so the affected tests should be repeated with the model available before the next release.
+
+\subsection{Defects found during testing and development}
+Table~\ref{tab:defects} lists representative defects and the changes that followed. Each correction changed the design or behaviour of the final version.
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{L{4.4cm} L{4.7cm} Y}
+\toprule
+\textbf{Observation} & \textbf{Cause} & \textbf{Correction}\\
+\midrule
+The deployed server stopped during simultaneous baseline recordings & Two tasks used one voice detection model & A pool lends one model to one task at a time\\
+A template script grew to about 4,500 words & Every short fact slot was expanded into a passage & Slot types, duplicate removal and a word budget\\
+A filler word lowered two components & Fillers were also counted as extra words & Fillers are removed before the alignment\\
+A recording of unrelated speech received a score & Only the amount of speech was checked & Accuracy and meaning are also checked\\
+A repeated request could create a second record & The server could not recognise a retry & Idempotency keys and stored first answers\\
+\bottomrule
+\end{tabularx}
+\caption{Representative defects and corrections}
+\label{tab:defects}
+\end{table}
+
+\subsection{Coverage and limits}
+The automated tests cover all acceptance criteria in Table~\ref{tab:ac}, and Appendix~\ref{app:tests} relates each selected case to an executable test. Code coverage was not measured as a percentage. The browser modules are tested mainly without a real page, so visual behaviour, microphone access and different mobile browsers still depend on manual testing. The tests with simulated providers verify the reaction of the application but cannot detect a change in the service of a provider.

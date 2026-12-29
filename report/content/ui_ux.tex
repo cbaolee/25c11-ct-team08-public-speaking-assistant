@@ -1,0 +1,109 @@
+\section{UI/UX Design}\label{sec:uiux}
+\subsection{Design principles}
+The interface was designed for a learner who wants to begin quickly and understand the next step. Table~\ref{tab:uiprinciples} relates the main decisions to principles that are common in usability heuristics \cite{nielsen1994heuristics} and in guidelines for interaction between people and AI \cite{amershi2019guidelines}.
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{L{4.2cm} Y}
+\toprule
+\textbf{Principle} & \textbf{Decision in Voxora}\\
+\midrule
+Visibility of system status & The evaluation shows its stage, percentage and position in the queue, and continues when the learner opens another screen.\\
+Familiar language & The report uses the terms pace, pauses and words to repeat, while technical terms remain in the detailed view.\\
+Control and recovery & Recording can be paused or discarded, evaluation can be cancelled, and an unsent recording is kept after a reload.\\
+Prevention of errors & Invalid actions are disabled with an explanation, and important deletions require confirmation.\\
+Progressive disclosure & The overview presents one priority first. Tables and charts open when a component is selected.\\
+Honest presentation of AI & Generated scripts carry a reminder to check facts. The coach note states its basis, and unscored recordings show no substitute number.\\
+\bottomrule
+\end{tabularx}
+\caption{Interface principles and their application}
+\label{tab:uiprinciples}
+\end{table}
+
+The visual language uses a dark blue background, light content surfaces and one blue colour for the main action. Red, yellow and green indicate evaluation states and are combined with text, underlines or icons, so that colour is not the only signal. The main navigation contains four destinations, which are Home, Script, Practice and Schedule.
+
+The figures in this section show the final version running in a local environment with a demonstration account. The scores belong to synthetic benchmark recordings and do not represent a real learner.
+
+\subsection{Entry and home screens}
+The landing page in Figure~\ref{fig:ui-entry} states the purpose of the application and offers two actions. After signing in, the learner sees the latest score and can start practising or create a script. History and progress are located below the main area.
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}{.49\textwidth}\includegraphics[width=\linewidth]{img/ui/landing.png}\caption{Landing page}\end{subfigure}\hfill
+\begin{subfigure}{.49\textwidth}\includegraphics[width=\linewidth]{img/ui/home.png}\caption{Home screen}\end{subfigure}
+\caption{Entry screens}
+\label{fig:ui-entry}
+\end{figure}
+
+\subsection{Script preparation and practice}
+Script Studio, shown in Figure~\ref{fig:ui-script}, uses a conversation because the required details depend on the event. The category and duration remain visible above the message field. Generated versions stay in the conversation, where the learner can request changes, open the text or start practising.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=.8\textwidth]{img/ui/script_studio.png}
+\caption{Script Studio at the beginning of a conversation}
+\label{fig:ui-script}
+\end{figure}
+
+Practice has two steps, which are shown in Figure~\ref{fig:ui-practice}. The learner first selects a saved script or writes a text, and then records or uploads audio. During recording, the current sentence is highlighted at an adjustable speed. The interface states that this speed does not influence the score.
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}{.49\textwidth}\includegraphics[width=\linewidth]{img/ui/practice_prepare.png}\caption{Selection of a script}\end{subfigure}\hfill
+\begin{subfigure}{.49\textwidth}\includegraphics[width=\linewidth]{img/ui/practice_record.png}\caption{Recording step}\end{subfigure}
+\caption{Two steps of Practice}
+\label{fig:ui-practice}
+\end{figure}
+
+\subsection{Report and targeted retry}
+The report is the most important screen. Its upper part, shown in Figure~\ref{fig:ui-report}, contains the coach note, the strongest and weakest components, the next focus and five key values. The score panel shows the four components with their weights. Selecting a component opens an assessment, the measured values with their targets and the relevant chart, as in Figure~\ref{fig:ui-fluency}.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=.86\textwidth]{img/ui/report_overview.png}
+\caption{Report overview with the component scores}
+\label{fig:ui-report}
+\end{figure}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=.86\textwidth]{img/ui/report_fluency.png}
+\caption{Detailed view of fluency and pacing}
+\label{fig:ui-fluency}
+\end{figure}
+
+The transcript in Figure~\ref{fig:ui-transcript} marks wrong, near and skipped words, pauses and fillers, and each category can be filtered. Selecting a word moves the player to the corresponding position and opens Word Coach. The learner can compare the original recording with a new attempt. The interface explains that a retry does not change the score.
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}{.49\textwidth}\includegraphics[width=\linewidth]{img/ui/report_transcript.png}\caption{Marked transcript}\end{subfigure}\hfill
+\begin{subfigure}{.49\textwidth}\includegraphics[width=\linewidth]{img/ui/word_coach.png}\caption{Word Coach}\end{subfigure}
+\caption{Transcript and targeted retry}
+\label{fig:ui-transcript}
+\end{figure}
+
+\subsection{Continued practice and assistance}
+Figure~\ref{fig:ui-schedule} shows Schedule and the Help Assistant. Schedule offers month and week views, repeated sessions and check-in. A session is marked as done after a matching practice has been scored. The Help Assistant can be opened from the button at the edge of the screen. It suggests questions and displays the number of messages available for the day.
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}{.49\textwidth}\includegraphics[width=\linewidth]{img/ui/schedule.png}\caption{Monthly schedule}\end{subfigure}\hfill
+\begin{subfigure}{.49\textwidth}\includegraphics[width=\linewidth]{img/ui/help_assistant.png}\caption{Help Assistant}\end{subfigure}
+\caption{Schedule and assistance}
+\label{fig:ui-schedule}
+\end{figure}
+
+\subsection{Mobile layout}
+Screens with a width of at most 720 pixels receive a separate arrangement, which is illustrated in Figure~\ref{fig:ui-mobile}. The navigation moves into a drawer, panels are placed in one column and the Back button follows the path inside the application. The application can also be installed on the home screen of a supported device.
+
+\begin{figure}[!htb]
+\centering
+\begin{subfigure}{.27\textwidth}\includegraphics[width=\linewidth]{img/ui/mobile_home.png}\caption{Home}\end{subfigure}\hspace{.04\textwidth}
+\begin{subfigure}{.27\textwidth}\includegraphics[width=\linewidth]{img/ui/mobile_report.png}\caption{Report}\end{subfigure}\hspace{.04\textwidth}
+\begin{subfigure}{.27\textwidth}\includegraphics[width=\linewidth]{img/ui/mobile_schedule.png}\caption{Schedule}\end{subfigure}
+\caption{Mobile layout}
+\label{fig:ui-mobile}
+\end{figure}
+
+\subsection{Interface states}
+Each main screen defines its behaviour for empty, loading, successful and failed states. An empty history leads to the first practice, and skeleton elements indicate which part is still loading. Error messages describe what happened and what the learner can do next. A failed background save returns the changed item to its earlier state and informs the learner. User testing nevertheless showed that the message for an unscored recording needs more detail, as discussed in Section~\ref{sec:survey}.

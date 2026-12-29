@@ -1,0 +1,80 @@
+\section{Full Test Case Sheet}\label{app:tests}
+The default suite contains 2,446 Python test cases and 354 JavaScript test cases. Table~\ref{tab:testsheet} presents 57 representative tests that cover the main requirements and all acceptance criteria. Each row corresponds to an executable test function. A function can contain several parameterised cases, and a pass means that every case succeeded. The results were taken from the execution on 29 December 2026 described in Section~\ref{sec:testing}. The files are located in the \texttt{tests} directory and its subdirectories.
+
+\begin{longtable}{L{1.0cm} L{3.9cm} L{3.9cm} L{4.6cm} L{1.25cm}}
+\caption{Representative test cases and results}\label{tab:testsheet}\\
+\toprule \textbf{ID} & \textbf{Condition or action} & \textbf{Expected result} & \textbf{Test function} & \textbf{Result}\\ \midrule \endfirsthead
+\toprule \textbf{ID} & \textbf{Condition or action} & \textbf{Expected result} & \textbf{Test function} & \textbf{Result}\\ \midrule \endhead
+\bottomrule \endfoot
+\multicolumn{5}{l}{\textbf{Scoring and alignment}}\\*
+T01 & The worked example of the scoring specification is calculated (AC2) & The overall score equals the value computed by hand & \path{test_scoring.py} \path{test_s12_overall} & Pass\\
+T02 & Scores at the limits of each grade are labelled & Every limit receives the specified label & \path{test_scoring.py} \path{test_get_label_boundaries} & Pass\\
+T03 & \textit{their} is compared with \textit{there} (AC5) & The pair is recognised as a homophone & \path{test_phonetic.py} \path{test_cmudict_their_there} & Pass\\
+T04 & A homophone occurs in a transcript (AC5) & The word is correct and is counted as a homophone & \path{test_alignment.py} \path{test_homophone_counted} & Pass\\
+T05 & \textit{think} is compared with \textit{sink} & The pair is classified as a near match & \path{test_phonetic.py} \path{test_near_miss_think_sink} & Pass\\
+T06 & A filler occurs in the transcript & The filler is not counted as an extra word & \path{test_alignment.py} \path{test_filler_not_ins} & Pass\\
+T07 & A contraction expands into two words & The original word receives at most one error & \path{test_alignment.py} \path{test_contraction_one_ref_index} & Pass\\
+T08 & A baseline contains fewer than five pauses & The threshold of 0.7 seconds is used and flagged & \path{test_baseline.py} \path{test_fewer_than_5_pauses_uses_fixed_threshold} & Pass\\
+T09 & A baseline has a long median pause & The threshold does not exceed 1.2 seconds & \path{test_baseline.py} \path{test_threshold_capped_at_1_2s} & Pass\\
+\addlinespace
+\multicolumn{5}{l}{\textbf{Evaluation pipeline and jobs}}\\*
+T10 & A complete evaluation uses controlled input (AC2) & All scores equal the values computed by hand & \path{test_pipeline_evaluate.py} \path{test_ok_full_hand_calculation} & Pass\\
+T11 & The recording contains too little speech (AC3) & The status is insufficient and no score is returned & \path{test_pipeline_evaluate.py} \path{test_insufficient_low_voiced_ratio} & Pass\\
+T12 & Fewer than two words are recognised & Fluency and the overall score are empty and not zero & \path{test_pipeline_evaluate.py} \path{test_under_two_words_gives_null_fluency_and_overall} & Pass\\
+T13 & Deepgram fails (AC4) & Gladia supplies the transcript & \path{test_stt.py} \path{test_fallback_to_gladia_when_deepgram_fails} & Pass\\
+T14 & Deepgram returns an empty transcript & The second service is not called & \path{test_stt.py} \path{test_empty_deepgram_transcript_does_not_call_gladia} & Pass\\
+T15 & Both speech services fail & A defined unavailable error is raised & \path{test_stt.py} \path{test_both_providers_fail_raises_stt_unavailable} & Pass\\
+T16 & Several jobs wait & The order of arrival and the positions are preserved & \path{test_evaluate_jobs.py} \path{test_line_keeps_arrival_order_and_positions} & Pass\\
+T17 & A waiting job is cancelled & The job leaves the queue & \path{test_evaluate_jobs.py} \path{test_cancel_waiting_job_leaves_the_line} & Pass\\
+T18 & Two tasks request a voice detection model & One model is never used by both tasks & \path{test_vad_model.py} \path{test_pool_never_lends_one_model_to_two_threads} & Pass\\
+T19 & A job waits for the network & Its processor slot is lent and older jobs have priority & \path{test_cpu_gate.py} \path{test_network_wait_lends_the_slot_and_the_older_job_gets_it_back_first} & Pass\\
+T20 & A learner without a baseline requests an evaluation (AC1) & The request is refused & \path{test_api_evaluate.py} \path{test_evaluate_without_baseline_returns_409} & Pass\\
+T21 & The client sends its own baseline values & The stored baseline is used & \path{test_api_evaluate.py} \path{test_evaluate_ignores_client_baseline_profile} & Pass\\
+T22 & Saving fails after scoring & The result is returned and the script is absent from the log & \path{test_api_evaluate.py} \path{test_evaluate_save_failure_keeps_result_and_logs_without_script} & Pass\\
+\addlinespace
+\multicolumn{5}{l}{\textbf{AI output checks}}\\*
+T23 & A coach note contains an unsupported number (AC6) & The number is detected & \path{test_coach_note.py} \path{test_payload_and_numbers} & Pass\\
+T24 & The model returns an invalid note (AC6) & A rule-based note is returned & \path{test_coach_note.py} \path{test_invalid_falls_back} & Pass\\
+T25 & The note service fails & A rule-based note is returned & \path{test_coach_note.py} \path{test_endpoint_cerebras_failure_uses_rule} & Pass\\
+T26 & An unrelated question is sent to the assistant & The question is declined without a model request & \path{test_help_route.py} \path{test_out_of_scope_question_never_reaches_the_llm} & Pass\\
+T27 & A reply contains prohibited content & The fixed reply is returned & \path{test_help_check.py} \path{test_banned_words_and_web_addresses_give_the_out_of_scope_reply} & Pass\\
+T28 & A report text violates a rule & The text is refused & \path{test_weekly_narrative.py} \path{test_bad_replies_are_refused} & Pass\\
+\addlinespace
+\multicolumn{5}{l}{\textbf{Script preparation}}\\*
+T29 & Text contains blocked or injection phrases (AC7) & The text is rejected by the rule layer & \path{test_moderation.py} \path{test_default_blocklist_rejects} & Pass\\
+T30 & Ordinary text is submitted & The text is accepted & \path{test_moderation.py} \path{test_default_blocklist_allows_normal_text} & Pass\\
+T31 & A guard model is unavailable & The next model is used, and the request continues if all fail & \path{test_priority1_priority2_fixes.py} \path{test_prompt_guard_2_fallback_86m_to_22m_and_fail_open} & Pass\\
+T32 & Meaningful and meaningless inputs are classified & Every shared case has the expected result & \path{test_input_guard.py} \path{test_shared_vector} & Pass\\
+T33 & Material clearly belongs to another category & The request is refused & \path{test_category_guard.py} \path{test_clear_mismatch_is_blocked_without_the_llm} & Pass\\
+T34 & A binary file has a text extension & The file is refused & \path{test_parser_documents.py} \path{test_rejects_binary_file_renamed_as_txt} & Pass\\
+T35 & The main script model fails & A backup model continues the work & \path{test_template_engine.py} \path{test_fallback_chain_on_model_failure} & Pass\\
+T36 & The model cites a passage that does not exist & The citation is removed & \path{test_retrieval.py} \path{test_invalid_citation_hallucinated_chunk_id} & Pass\\
+T37 & Eleven requests are made in one period & The eleventh request is refused & \path{test_regenerate_rate_limit.py} \path{test_generate_total_blocks_the_eleventh_request} & Pass\\
+T38 & A learner saves more than ten scripts & The additional script is refused & \path{test_script_api.py} \path{test_save_script_cap_returns_409} & Pass\\
+\addlinespace
+\multicolumn{5}{l}{\textbf{Accounts, ownership and privacy}}\\*
+T39 & Registration lacks recording consent (AC8) & The account is not created & \path{test_api_auth.py} \path{test_signup_without_recording_consent_is_rejected} & Pass\\
+T40 & A recording is sent without consent (AC8) & The request is refused & \path{test_recording_consent.py} \path{test_recording_routes_return_403_while_consent_is_off} & Pass\\
+T41 & Earlier results are opened without consent (AC8) & The results remain available & \path{test_recording_consent.py} \path{test_past_results_stay_readable_while_consent_is_off} & Pass\\
+T42 & A learner requests the session of another person (AC9) & The session is reported as not found & \path{test_api_sessions.py} \path{test_session_of_another_user_returns_404} & Pass\\
+T43 & A learner signs in & The refresh token is present only in the protected cookie & \path{test_api_auth_cookie.py} \path{test_login_sets_an_httponly_strict_cookie_and_no_refresh_token_in_the_body} & Pass\\
+T44 & Recovery is requested for any address & The answer does not reveal whether the address exists & \path{test_api_password_reset.py} \path{test_forgot_password_always_answers_sent} & Pass\\
+T45 & A valid recovery code is used & The password changes and all sessions end & \path{test_api_password_reset.py} \path{test_code_sets_new_password_and_ends_every_session} & Pass\\
+T46 & An account is deleted & Files, records and sign-in data are removed & \path{test_api_delete_account.py} \path{test_delete_account_removes_files_rows_and_login} & Pass\\
+T47 & File deletion fails & The account and records remain for another attempt & \path{test_api_delete_account.py} \path{test_storage_error_keeps_account_and_rows} & Pass\\
+\addlinespace
+\multicolumn{5}{l}{\textbf{Storage, schedule and reliability}}\\*
+T48 & More than ten sessions are stored & Older sessions are reduced to compact form & \path{test_api_sessions.py} \path{test_retention_compacts_sessions_beyond_ten} & Pass\\
+T49 & A session is saved & The record and files are placed in the same shard & \path{test_sharding.py} \path{test_session_and_its_files_live_in_the_users_shard} & Pass\\
+T50 & One write is sent twice with the same key & Only one script is created & \path{test_write_safety.py} \path{test_save_script_twice_with_one_key_creates_one_script} & Pass\\
+T51 & An edit uses an old version & A conflict is returned and no data are overwritten & \path{test_write_safety.py} \path{test_script_edit_with_old_version_is_a_conflict} & Pass\\
+T52 & A key fails and is recorded & The log contains the position and not the key & \path{test_key_pool.py} \path{test_logs_show_position_not_key} & Pass\\
+T53 & The reminder job runs repeatedly (AC10) & Only one email is sent & \path{test_schedule_routes.py} \path{test_schedule_reminder_claims_once_and_sends_once} & Pass\\
+T54 & A job request has an incorrect secret & The request is refused & \path{test_schedule_routes.py} \path{test_schedule_reminder_endpoint_rejects_wrong_secret} & Pass\\
+T55 & A practice matches several events & No event is completed automatically & \path{test_schedule_routes.py} \path{test_auto_complete_does_not_choose_between_multiple_matches} & Pass\\
+T56 & The report job runs repeatedly & One report exists for each week & \path{test_weekly_routes.py} \path{test_run_builds_one_report_per_week} & Pass\\
+T57 & A problem report is sent repeatedly & Duplicates and rapid submissions are controlled & \path{test_api_feedback.py} \path{test_delivery_idempotency_and_cooldown} & Pass\\
+\addlinespace
+\end{longtable}
+
+The nine failed cases of the complete run belong to four files. They are \path{test_generator_multi_section.py} with four cases, \path{test_source_classifier.py} with three cases, and \path{test_template_engine.py} and \path{help/test_help_route.py} with one case each. The probable reason and the required repetition are described in Section~\ref{sec:testing}.

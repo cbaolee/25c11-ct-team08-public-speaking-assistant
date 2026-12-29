@@ -1,0 +1,30 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[cls,anchor=north west] (store) at (0,0) {\textbf{EvaluateJobStore}\nodepart{two}limit, global\_limit, ttl\\create\_job()\\acquire\_slot(), release\_slot()};
+\node[cls,anchor=north west] (job) at (0,-3.0) {\textbf{EvaluateJob}\nodepart{two}job\_id, user\_id, status\\stage, progress, result\\cancel\_requested};
+\node[cls,anchor=north west] (gate) at (4.6,0) {\textbf{CpuGate}\nodepart{two}cpu slots, oldest job first\\lends a slot while waiting};
+\node[cls,anchor=north west] (res) at (4.6,-3.0) {\textbf{EvaluationResultV2}\nodepart{two}status, overall, components\\subscores, alignment, pauses\\fillers, sentences, flags};
+\node[cls,anchor=north west] (items) at (4.6,-6.2) {\textbf{AlignmentItem, PauseItem,}\\\textbf{FillerItem, SentenceItem}\nodepart{two}word status and time stamps};
+\node[cls,anchor=north west] (pipe) at (9.2,0) {\textbf{ScriptGenerationPipeline}\nodepart{two}run(), background jobs\\LRU cache of results};
+\node[cls,anchor=north west] (te) at (8.6,-2.7) {\textbf{TemplateEngine}\nodepart{two}fill slots, assemble};
+\node[cls,anchor=north west] (gen) at (12.0,-2.7) {\textbf{ScriptGenerator}\nodepart{two}section plans\\model chain};
+\node[cls,anchor=north west] (mod) at (13.9,0) {\textbf{ContentModerator}\nodepart{two}assert\_safe()\\rules and guard models};
+\node[cls,anchor=north west] (ret) at (8.6,-5.1) {\textbf{SemanticRetriever}\nodepart{two}top chunks, citations};
+\node[cls,anchor=north west] (kp) at (12.0,-5.1) {\textbf{KeyPool}\nodepart{two}cooldown per key\\and per model};
+\node[cls,anchor=north west] (repos) at (0,-6.2) {\textbf{Repos}\nodepart{two}profiles, baselines, scripts\\sessions, files, schedule};
+\node[cls,anchor=north west] (proto) at (0,-8.6) {\textbf{SessionRepo} (Protocol)\nodepart{two}create, get, list, compact};
+\node[cls,anchor=north west] (sh) at (4.6,-8.6) {\textbf{ShardedSessionRepo}\nodepart{two}uses ShardRouter};
+\node[cls,anchor=north west] (su) at (8.6,-8.0) {\textbf{SupabaseSessionRepo}\nodepart{two}production};
+\node[cls,anchor=north west] (me) at (8.6,-9.4) {\textbf{MemorySessionRepo}\nodepart{two}tests and local use};
+\draw[flow,{Diamond[open,length=2.5mm]}-] (store.south) -- node[lab,right]{1 to many} (store.south |- job.north);
+\draw[flow] (store.east |- gate.west) -- (gate.west);
+\draw[flow] (job.east) -- node[lab,above]{result} (job.east -| res.west);
+\draw[flow,{Diamond[length=2.5mm]}-] (res.south) -- (res.south |- items.north);
+\draw[flow] ([xshift=-5mm]pipe.south) -- ([xshift=-5mm]pipe.south |- te.north);
+\draw[flow] ([xshift=10mm]pipe.south) -- ++(0,-4mm) -| (gen.north);
+\draw[flow] (pipe.east) -- (pipe.east -| mod.west);
+\draw[flow] (te.south) -- (te.south |- ret.north);
+\draw[flow] (gen.south) -- (gen.south |- kp.north);
+\draw[flow,{Diamond[open,length=2.5mm]}-] (repos.south) -- (repos.south |- proto.north);
+\draw[back,-{Triangle[open,length=2.5mm]}] (sh.west) -- (sh.west -| proto.east);
+\draw[flow] (sh.east) -- ++(5mm,0) |- (su.west); \draw[flow] (sh.east) -- ++(5mm,0) |- (me.west);
+\end{tikzpicture}

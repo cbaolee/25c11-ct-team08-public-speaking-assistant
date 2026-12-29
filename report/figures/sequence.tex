@@ -1,0 +1,27 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\foreach \x/\n/\t in {0/u/Learner,2.9/b/Browser,6/a/FastAPI,9/j/Evaluate job,12.1/s/Speech to text,15/d/Repositories}{
+ \node[box,minimum width=22mm] (\n) at (\x,0) {\t}; \draw[vxgrayline,densely dashed] (\x,-.45)--(\x,-12.4);}
+\newcommand{\m}[5][flow]{\draw[#1] (#2,#4)--node[lab,above,text=black]{#5}(#3,#4);}
+\m{0}{2.9}{-1}{press Evaluate}
+\m{2.9}{6}{-1.6}{POST audio and script}
+\m{6}{15}{-2.2}{read consent, baseline}
+\m[back]{15}{6}{-2.8}{current baseline}
+\m{6}{9}{-3.4}{create job}
+\m[back]{6}{2.9}{-3.9}{202, job\_id}
+\draw[vxblue] (9,-4.4)--(9.7,-4.4)--(9.7,-4.8); \draw[flow,vxblue] (9.7,-4.8)--(9,-4.8); \node[lab,right,text=black,align=left,fill=white,inner sep=1pt] at (9.75,-4.6) {wait in line, decode, VAD};
+\m{9}{12.1}{-5.5}{Opus copy}
+\m[back]{12.1}{9}{-6.1}{words and time stamps}
+\draw[vxblue] (9,-6.6)--(9.7,-6.6)--(9.7,-7.0); \draw[flow,vxblue] (9.7,-7.0)--(9,-7.0); \node[lab,right,text=black,align=left,fill=white,inner sep=1pt] at (9.75,-6.8) {align, score};
+\m{9}{15}{-7.7}{save audio, series and session}
+\begin{scope}[on background layer]\draw[vxgrayline,fill=vxgray] (1.7,-4.3) rectangle (7.0,-8.6);\end{scope}
+\node[lab,anchor=north west,text=vxnavy,font=\sffamily\tiny\bfseries] at (1.75,-4.35) {repeat every 0.7 s};
+\m{2.9}{6}{-5.4}{GET job status}
+\m[back]{6}{2.9}{-6.2}{stage and percent}
+\m[back]{6}{2.9}{-8.2}{done, result, session\_id}
+\m{2.9}{6}{-9.4}{POST coach note}
+\m{6}{15}{-9.4}{}
+\node[lab,above,text=black] at (10.5,-9.4) {read own session};
+\draw[vxblue] (6,-10)--(6.7,-10)--(6.7,-10.4); \draw[flow,vxblue] (6.7,-10.4)--(6,-10.4); \node[lab,right,text=black,align=left,fill=white,inner sep=1pt] at (6.75,-10.2) {call Cerebras, check numbers and words, or use rules};
+\m[back]{6}{2.9}{-11}{note and source}
+\m[back]{2.9}{0}{-11.8}{report}
+\end{tikzpicture}

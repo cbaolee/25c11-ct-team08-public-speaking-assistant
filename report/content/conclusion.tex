@@ -1,0 +1,25 @@
+\section{Conclusion}\label{sec:conclusion}
+\subsection{Summary}
+This project developed Voxora, a web application for learners who practise English talks alone. The application connects script preparation, recording, evaluation, targeted repetition and continued practice in one workflow. Its scores are calculated by documented formulas and refer to the personal baseline of the learner where pauses and pitch are concerned. Language models provide scripts and explanations, while code retains control of scores, permissions and stored data.
+
+The evaluation shows that the approach is technically feasible. The application marked 97.6\% of the planted word errors in the median synthetic speech and required 6.1 seconds per minute of audio. The deployed container processed the mixed load without stopping, and the testers found registration and recording easy to use. At the same time, about one in five marks was false in the median speech, the guard missed its target, and the presentation of results received the lowest rating.
+
+\subsection{Limitations}
+\begin{enumerate}
+\item Compound words, hyphens, numbers and symbols can be written differently in the script and transcript and may create false marks.
+\item The thresholds have not been calibrated with recordings and ratings from human speakers.
+\item Scores cannot be related to IELTS, TOEIC or CEFR levels, and the application offers no path for developing vocabulary.
+\item An unscored recording does not show how much of the script was matched or whether the microphone captured a usable signal.
+\item The job queue is held in one server process, so unfinished evaluations are lost after a restart and additional containers cannot share the work.
+\item A guard outage reduces protection to the rule layer, because the system gives priority to availability.
+\end{enumerate}
+
+\subsection{Future work}
+The first priority is the quality of the existing feedback. The group plans to improve text normalisation, provide a microphone check and explain unscored recordings with a match percentage. A study with consenting speakers and trained raters should then be conducted to calibrate the thresholds and measure the filler and pronunciation components.
+
+The second priority is learning support. Possible additions include scripts for CEFR levels, vocabulary practice, a model reading of the script and short talks on random topics. An estimate of IELTS or TOEIC bands should be introduced only after a validated relation between the scores and these scales has been established.
+
+The third priority is operation at a larger scale. A shared job store would allow several containers to process evaluations and preserve the queue after a restart. Regular backup tests, a systematic review of provider terms and a larger security test set are also necessary.
+
+\subsection{Lessons learned}
+The project demonstrated the value of decomposing a broad need into parts with clear inputs and outputs. It also showed that an AI model should be used where flexibility is necessary and should be surrounded by rules that can be tested. Several important findings became visible only through measurement. The benchmark led to a realistic latency target, the load test revealed a failure in concurrent voice detection, and the survey identified a weakness in the screen that the group considered most important. These results confirm that a working feature is only the beginning of a reliable product.

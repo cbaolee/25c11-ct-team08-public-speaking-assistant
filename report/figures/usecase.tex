@@ -1,0 +1,37 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\newcommand{\actor}[3]{\begin{scope}[shift={(#1)}]
+\draw[vxnavy,line width=.7pt] (0,.55) circle (.16) (0,.39)--(0,-.05) (-.25,.25)--(.25,.25) (0,-.05)--(-.2,-.42) (0,-.05)--(.2,-.42);
+\node[align=center,font=\sffamily\scriptsize] at (0,-.75) {#3};\end{scope}\coordinate (#2) at (#1);}
+\actor{-0.3,-5.0}{L}{Learner}
+\actor{15.6,-0.6}{G}{Moderation\\service}
+\actor{15.6,-3.0}{M}{LLM\\service}
+\actor{15.6,-5.6}{S}{Speech to text\\service}
+\actor{15.6,-8.4}{E}{Email\\service}
+\actor{15.6,-10.8}{D}{Team chat}
+\draw[vxgrayline,rounded corners=3pt] (1.5,.9) rectangle (13.6,-11.6);
+\node[font=\sffamily\small\bfseries,text=vxnavy] at (7.5,.55) {Voxora};
+\node[usecase] (prep) at (3.7,-1.5) {Prepare a speech};
+\node[usecase] (prac) at (3.7,-5.0) {Practise a speech\\and read the report};
+\node[usecase] (prog) at (3.7,-7.6) {Track progress};
+\node[usecase] (hab) at (3.7,-9.4) {Keep a practice habit};
+\node[usecase] (rep) at (3.7,-11.0) {Ask for help or\\report a problem};
+\node[usecase] (mod) at (11.2,-0.3) {Check the request};
+\node[usecase] (gen) at (11.2,-1.9) {Generate a script};
+\node[usecase] (note) at (11.2,-3.4) {Write the coach note};
+\node[usecase] (score) at (11.2,-5.0) {Score the speech};
+\node[usecase] (base) at (11.2,-6.4) {Record a baseline};
+\node[usecase] (word) at (7.5,-6.9) {Retry a word\\or a sentence};
+\node[usecase] (rem) at (11.2,-8.6) {Send a reminder};
+\node[usecase] (chk) at (11.2,-10.0) {Check in to a session};
+\foreach \u in {prep,prac,prog,hab,rep} \draw[vxnavy] ($(L)+(.4,.1)$) -- (\u.west);
+\draw[back] (prep) -- node[lab,above,sloped]{include} (mod.west);
+\draw[back] (prep) -- node[lab,above,sloped]{include} (gen.west);
+\draw[back] (prac) -- node[lab,above,sloped]{include} (note.west);
+\draw[back] (prac) -- node[lab,above]{include} (score.west);
+\draw[back] (prac.south east) -- node[lab,above,sloped,pos=.7]{include} (base.west);
+\draw[back] (word.north west) -- node[lab,left]{extend} (prac.south);
+\draw[back] (hab) -- node[lab,above,sloped]{include} (rem.west);
+\draw[back] (hab) -- node[lab,below,sloped]{include} (chk.west);
+\draw[vxnavy] (mod.east) -- ($(G)+(-.4,.1)$) (gen.east) -- ($(M)+(-.4,.2)$) (note.east) -- ($(M)+(-.4,0)$) (score.east) -- ($(S)+(-.4,.1)$) (rem.east) -- ($(E)+(-.4,.1)$);
+\draw[vxnavy] (rep.east) -- ($(D)+(-.4,-.1)$);
+\end{tikzpicture}

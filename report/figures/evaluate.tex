@@ -1,0 +1,22 @@
+\begin{tikzpicture}[node distance=9mm and 8mm]
+\tikzset{b/.style={box,minimum width=27mm}}
+\node[plain,minimum width=27mm] (a) {Recording and script};
+\node[b,right=of a] (b) {Queue\\one job per learner};
+\node[b,right=of b] (c) {FFmpeg decode\\16 kHz mono WAV};
+\node[b,right=of c] (d) {Silero VAD\\speech and pauses};
+\node[dec,below=of d] (q) {Speech at\\least 30\%?};
+\node[ext,minimum width=27mm,below=of q] (s) {Deepgram Nova-2\\every key in turn};
+\node[ext,minimum width=27mm,below=6mm of s] (g) {Gladia Solaria-1\\when Deepgram fails};
+\node[b,left=of s] (al) {Two level alignment\\with CMUdict};
+\node[dec,left=of al] (o) {Off\\script?};
+\node[b,left=of o] (sc) {Fluency, pitch and\\meaning scores};
+\node[stop,minimum width=27mm] (n) at (q -| o) {Not scored\\no number is invented};
+\node[store,minimum width=27mm] (bl) at (q -| sc) {Voice baseline};
+\node[b,below=6mm of sc] (cn) {Save, then coach note\\by Cerebras or rules};
+\node[plain,minimum width=27mm] (r) at (cn -| o) {Report};
+\draw[flow] (a)--(b); \draw[flow] (b)--(c); \draw[flow] (c)--(d); \draw[flow] (d)--(q);
+\draw[flow] (q)--node[lab,above]{no}(n); \draw[flow] (q)--node[lab,right]{yes, Opus copy}(s); \draw[back] (s)--(g);
+\draw[flow] (s)--(al); \draw[flow] (al)--(o); \draw[flow] (o)--node[lab,above]{no}(sc); \draw[flow] (o)--node[lab,right]{yes}(n);
+\draw[flow] (bl)--(sc); \draw[flow] (sc)--(cn); \draw[flow] (cn)--(r);
+\draw[flow] (g.west) -| (al.south);
+\end{tikzpicture}

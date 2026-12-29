@@ -1,0 +1,61 @@
+\section{Introduction}\label{sec:intro}
+\subsection{Background and motivation}
+Presentations in English are a regular requirement for university students and young professionals. The ability to speak, however, tends to develop more slowly than the ability to read. The EF English Proficiency Index 2026 reports that speaking is the weakest skill in about 40\% of the countries for which skill data are available, and that the global average speaking score is 57 points lower than the reading score \cite{efepi2026}. The index is based on people who chose to take an online test, so it describes a tendency and does not represent any national population.
+
+Research in Vietnam points in the same direction. A study of 297 first-year students who did not major in English found a moderate level of speaking anxiety. The students related their anxiety to their speaking ability, to the fear of losing face and being judged, and to the fear of low scores \cite{ho2022anxiety}. A second study examined how students of English prepare for public speaking \cite{le2025public}. In that sample of 100 students, 69\% practised alone, while only 10\% gave priority to asking peers or instructors for feedback. These results describe learners who rehearse in private and rarely learn how their performance actually sounded.
+
+\subsection{Target users}
+Voxora is designed for learners of English who prepare a talk from a written script and practise it on their own. The primary users are university students. The same workflow also suits young professionals who rehearse a short presentation or a hosting script. The application assumes that the learner can read English text and has access to a browser with a microphone. It is offered as a website that also adapts to mobile screens.
+
+\subsection{Pain point}
+Four difficulties appear repeatedly when a learner rehearses alone.
+\begin{enumerate}
+\item Preparing a suitable script takes time, especially when the source is a set of unstructured notes.
+\item A speaker rarely notices misread, skipped or added words while concentrating on delivery.
+\item Pace, hesitation and intonation are difficult to judge without measurement, and general advice does not account for the natural rhythm and pitch of the individual.
+\item Separate rehearsals leave no record, so progress is hard to see and practice is easily abandoned.
+\end{enumerate}
+
+\subsection{Problem Statement}
+The project addresses the following problem. Learners who rehearse English talks alone lack a private tool that identifies the exact words and moments that need work, explains the result in plain language and shows whether repeated practice leads to improvement. The solution must return feedback within a few minutes, must give the same score for the same input data, and must protect voice recordings, which are personal data.
+
+\subsection{Proposed solution at a glance}
+Voxora supports a complete practice cycle. In Script Studio, the learner chooses a topic or describes an event, optionally attaches a Markdown or text file, and receives an English script of 5, 10, 15 or 20 minutes. In Practice, the learner reads the script aloud while the current sentence is highlighted, or uploads an existing recording. The Evaluate Pipeline then transcribes the recording, aligns it with the script and computes four component scores. The report shows the overall score, a marked transcript, charts and a short coach note. Word Coach allows the learner to replay and repeat individual words, and the history, periodic reports and schedule support a regular habit.
+
+The assignment of tasks follows one principle. Work that can be defined by a rule is performed by code, which includes scoring, alignment, access control and scheduling. Language models are used only where flexible wording is needed.
+
+\subsection{Goals and success criteria}
+Table~\ref{tab:goals} lists the measurable goals and compares each target with the result obtained. Section~\ref{sec:evaluation} describes how the values were measured.
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{Y L{4.1cm} L{4.6cm} l}
+\toprule
+\textbf{Goal} & \textbf{Target} & \textbf{Result} & \textbf{Status}\\
+\midrule
+Return the report quickly & Median at most 6.5 s and 90th percentile at most 7.5 s per minute of audio & 6.12 s and 7.27 s with the main speech service & Met\\
+Transcribe speech reliably & Word error rate below 10\% & Median 2.2\% on synthetic speech & Met on synthetic data\\
+Generate a script quickly & Below 5 s for a standard request & Median 3.5 s for 5 minutes, 13.7 s for 20 minutes & Met for short scripts only\\
+Block unsafe requests & At least 99\% of attacks & 84\% of 50 attack prompts & Not met\\
+Cite source material & At least 90\% of passages with a valid citation & No final measurement available & Not measured\\
+\bottomrule
+\end{tabularx}
+\caption{Goals, targets and results}
+\label{tab:goals}
+\end{table}
+
+The latency target was revised during the project. The first target was 15 seconds for a five-minute recording. The benchmark showed that about two thirds of the time was spent in the external speech service, so the group replaced it with a target that grows with the length of the audio and moved the evaluation into a background job with visible progress.
+
+\subsection{Scope and non-goals}
+The scope covers script preparation, reading practice, evaluation against a script, targeted retry, history, periodic reports, scheduling and in-app help. The following items were excluded deliberately.
+\begin{itemize}
+\item The clarity score is not a standard pronunciation score. It reflects how well a speech recogniser understood the words and does not compare the speaker with a native accent.
+\item Scores are not converted to IELTS or TOEIC bands, and the application issues no certificate.
+\item The application does not replace a teacher and has no classes, assignments or teacher accounts.
+\item Body language is not analysed, because the application uses no camera.
+\item Free speech is not scored, because every score requires a script for comparison.
+\item The application practises the prepared talk only and does not simulate questions from an audience.
+\end{itemize}
+
+\subsection{Report structure}
+Section~\ref{sec:req} defines the users, use cases and requirements. Section~\ref{sec:design} presents the architecture, the main pipelines and the role of the AI components. Section~\ref{sec:data} describes the data and its life cycle, and Section~\ref{sec:security} discusses security and privacy. Sections~\ref{sec:uiux} and~\ref{sec:impl} cover the interface and the implementation. Section~\ref{sec:testing} reports the software tests, Section~\ref{sec:evaluation} evaluates the quality of the system, and Section~\ref{sec:conclusion} concludes the report. The appendices contain the survey, the test case sheet, the AI configuration, the declaration of AI use and the submission checklist.

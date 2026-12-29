@@ -1,0 +1,28 @@
+\begin{tikzpicture}[node distance=5mm]
+\node[plain,minimum width=30mm,minimum height=14mm] (br) {Browser client\\HTML, CSS, ES modules\\IndexedDB cache and outbox};
+\node[box,minimum width=44mm,right=24mm of br,yshift=30mm] (help) {Help Assistant};
+\node[box,minimum width=44mm,below=of help] (acc) {Accounts and profile};
+\node[box,minimum width=44mm,below=of acc] (scr) {Script Pipeline};
+\node[box,minimum width=44mm,below=of scr] (ev) {Evaluate Pipeline};
+\node[box,minimum width=44mm,below=of ev] (dat) {Data access (repositories)};
+\node[box,minimum width=44mm,below=of dat] (sch) {Schedule, reports, feedback};
+\begin{scope}[on background layer]\node[draw=vxnavy,dashed,rounded corners=4pt,fit=(help)(sch),inner sep=7pt,label={[font=\sffamily\scriptsize\bfseries,text=vxnavy]above:FastAPI server}] (srv) {};\end{scope}
+\node[ext,minimum width=40mm,right=28mm of help] (groq) {Groq\\language models, Prompt Guard 2};
+\node[ext,minimum width=40mm,below=4mm of groq] (guard) {Llama Guard 3 (Ollama)};
+\node[ext,minimum width=40mm,below=4mm of guard] (stt) {Deepgram, then Gladia};
+\node[ext,minimum width=40mm,below=4mm of stt] (cer) {Cerebras};
+\node[store,minimum width=40mm,below=4mm of cer] (sup) {Supabase\\Auth, PostgreSQL, Storage};
+\node[ext,minimum width=40mm,below=4mm of sup] (smtp) {SMTP server and Discord};
+\node[plain,minimum width=30mm,below=22mm of br] (cron) {Supabase scheduler\\pg\_cron and pg\_net};
+\draw[flow] (br) -- node[lab,above]{HTTPS, JSON} (br -| srv.west);
+\draw[flow] (cron) -- node[lab,above]{secret header} (cron -| srv.west);
+\draw[flow] (help.east) -- (groq.west);
+\draw[flow] (scr.east) -- ++(10mm,0) |- ([yshift=-2mm]groq.west);
+\draw[flow] (scr.east) -- ++(10mm,0) |- (guard.west);
+\draw[flow] (ev.east) -- ++(14mm,0) |- (stt.west);
+\draw[flow] (ev.east) -- ++(14mm,0) |- (cer.west);
+\draw[flow] (dat.east) -- ++(10mm,0) |- ([yshift=-2mm]sup.west);
+\draw[flow] (acc.east) -- ++(6mm,0) |- ([yshift=2mm]sup.west);
+\draw[flow] (sch.east) -- (sch.east -| smtp.west);
+\draw[flow] (sch.east) -- ++(19mm,0) |- ([yshift=-2mm]cer.west);
+\end{tikzpicture}

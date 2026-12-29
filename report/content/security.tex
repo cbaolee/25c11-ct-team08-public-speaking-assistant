@@ -1,0 +1,85 @@
+\section{Security and Privacy}\label{sec:security}
+\subsection{Threats and misuse cases}
+The group considered threats to accounts, recordings, external services and language models. Table~\ref{tab:threats} lists the main cases together with the implemented controls and the risk that remains.
+
+\begin{longtable}{L{3.4cm} L{7.1cm} L{4.9cm}}
+\caption{Main threats and controls}\label{tab:threats}\\
+\toprule \textbf{Threat} & \textbf{Control} & \textbf{Remaining risk}\\ \midrule \endfirsthead
+\toprule \textbf{Threat} & \textbf{Control} & \textbf{Remaining risk}\\ \midrule \endhead
+\bottomrule \endfoot
+Access to data of another learner & Identity from the token, owner filter in every query, private buckets and equal answers for missing and foreign records & The service key bypasses database policies, so a missing filter in the code would be serious\\
+Stolen session & Access token only in memory, refresh token in an HttpOnly cookie with a strict same-site rule, content security policy & A compromised device can still use an open session\\
+Password or code guessing & Limited attempts for each hashed email or user, codes with an expiry time & Attackers may distribute attempts over many accounts\\
+Prompt injection & Rules, guard models, separation of untrusted text and output checks & Some attacks passed the guard in the evaluation\\
+Harmful or unsuitable scripts & Moderation of requests and saved text, handling of model refusals & The guard models allow a request when they are unavailable\\
+Excessive use of paid services & Quotas for scripts, help messages and reports, one evaluation job for each learner & Quotas are provisional values\\
+Malicious files & Type, content, size and duration checks, new encoding of images & Decoders remain part of the attack surface\\
+False system requests & Secret header for scheduled jobs, compared in constant time & The secret must be changed if it is exposed\\
+Leaked keys & Secrets only in environment variables, logs that name a key by position & Keys must be revoked manually after an incident\\
+Loss of service & Queue, processor slots and larger thread pool & One container is a single point of failure\\
+\end{longtable}
+
+\subsection{Security level}
+Data are divided into four levels according to the harm that disclosure could cause. The levels are shown in Table~\ref{tab:levels}. The level determines where the data may be stored and which control applies.
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{L{2.4cm} Y Y}
+\toprule
+\textbf{Level} & \textbf{Data} & \textbf{Required handling}\\
+\midrule
+Public & Interface files, templates, help pages & May be delivered without an account\\
+Internal & Job identifiers, technical logs without content, aggregated benchmark results & Available to the group only when needed for operation\\
+Confidential & Profile, scripts, scores, schedule and reports & Accessible to the owner through an authenticated request\\
+Restricted & Voice recordings, passwords, tokens and service keys & Private storage, short access periods and no exposure in logs or client code\\
+\bottomrule
+\end{tabularx}
+\caption{Classification of data}
+\label{tab:levels}
+\end{table}
+
+\subsection{Authentication and authorisation}
+Supabase Auth manages passwords. A new account requires recording consent and a six-digit code sent by email. The access token is returned in the response and kept in the memory of the page. The refresh token is placed in a cookie that scripts cannot read. Requests to renew or end a session are accepted only from the same origin.
+
+A password can be recovered with a code sent by email. The answer does not reveal whether an address is registered, and a successful reset ends all existing sessions. Changing the password or deleting the account requires the current password.
+
+Authorisation follows ownership because the application has only one user role. The server obtains the user identifier from the verified token and never accepts it from the request body. Row level security is enabled in the core project as an additional layer. Shard tables have no public policy and are available only to the server. Recordings and avatars reach the browser through signed links that expire after ten minutes.
+
+\subsection{LLM-specific risks}
+The OWASP Top 10 for Large Language Model Applications \cite{owasp2025llm} describes common risks of such systems. Four of them are especially relevant to Voxora.
+
+\textbf{Prompt injection.} Text from a learner or a file may contain instructions directed at the model. A rule layer blocks known phrases, and Prompt Guard 2 and Llama Guard 3 \cite{inan2023llamaguard} examine further cases. The remaining text is placed between delimiters and described to the model as untrusted data. The Help Assistant adds a gate before the model, since a question must be similar to an existing help page to continue.
+
+\textbf{Unsupported content.} A generated script may contain incorrect statements. The interface reminds the learner to verify names, facts and figures. Citations indicate only that a sentence is supported by the material supplied by the learner and do not confirm that the material is true.
+
+\textbf{Unreliable output.} The coach note must match a fixed structure and must not contain a number that is absent from the result. Periodic reports and help answers have similar checks. Text that fails a check is replaced by rule-based content.
+
+\textbf{Uncontrolled consumption.} Limits on input length, output length, request frequency and processing time protect the quotas. The models have no tools and cannot modify the database, so a manipulated answer cannot perform an action.
+
+The guard configuration continues when its models do not respond. This choice protects availability but reduces protection during an outage. The rule layer remains active in this situation.
+
+\subsection{Privacy}
+A voice recording can identify a person and is treated as personal data. The design considers the principles of consent, purpose limitation, minimisation and deletion that appear in Vietnamese personal data protection law \cite{vn2025pdpl}. The group has not carried out a formal legal assessment.
+
+Recording consent is requested during registration and can be withdrawn in the settings. When consent is absent, the server refuses every new recording but still permits access to earlier results. Table~\ref{tab:sharing} shows the data received by external services.
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{L{3.4cm} Y Y}
+\toprule
+\textbf{Service} & \textbf{Data sent} & \textbf{Data not sent}\\
+\midrule
+Deepgram or Gladia & Audio of a practice session or a repeated word & Script, name and email address\\
+Groq for scripts & Topic, notes, relevant file passages and edit requests & Recordings and scores\\
+Groq for help & Question, recent chat and, when needed, recent scores & Recordings and script text\\
+Guard models & Text submitted for checking & Recordings\\
+Cerebras & Scores, warnings and at most 15 marked words for a coach note, and statistics for reports & Recording, complete script and email address\\
+Email service & Address and the content of the requested reminder or report & Recording\\
+Discord & Problem description, technical context, a hashed reference and optional session details & Email address and direct user identifier\\
+\bottomrule
+\end{tabularx}
+\caption{Data shared with external services}
+\label{tab:sharing}
+\end{table}
+
+The learner can delete individual scripts and sessions or the entire account. Several matters still require attention. The terms of the external providers regarding storage and training were not reviewed systematically, the consent text does not list every provider, and a baseline is required for scoring. A learner who does not wish to record a voice sample can therefore not use the evaluation function.

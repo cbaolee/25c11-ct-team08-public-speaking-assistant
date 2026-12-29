@@ -1,0 +1,19 @@
+\begin{tikzpicture}[node distance=8mm and 7mm]
+\tikzset{b/.style={box,minimum width=28mm}}
+\node[plain,minimum width=28mm] (a) {Topic, chat notes,\\optional text file};
+\node[b,right=of a] (b) {Input guards\\junk, category, limits};
+\node[b,right=of b] (c) {Parse and sanitise\\heading chunks};
+\node[b,right=of c] (d) {Safety check\\rules, then models};
+\node[stop,minimum width=28mm] (x) at ($(b)+(0,-19mm)$) {Refused with\\the reason};
+\node[dec,below=of d] (q) {Template for\\topic and length?};
+\node[b,below left=11mm and -6mm of q] (t) {Fill the slots of\\the template};
+\node[b,right=5mm of t] (f) {Write freely,\\section by section};
+\node[ext,minimum width=28mm,below=7mm of f] (m) {Next key, then\\next model};
+\node[b,left=of t] (v) {Validate the length\\and clean the output};
+\node[b,left=of v] (ci) {Citation check\\embedding and NLI};
+\node[plain,minimum width=28mm,below=7mm of ci] (r) {Script with\\sentence citations};
+\draw[flow] (a)--(b); \draw[flow] (b)--(c); \draw[flow] (c)--(d); \draw[flow] (d)--(q);
+\draw[back] (b)--(x); \draw[back] (d.south west) |- (x.east);
+\draw[flow] (q.south) -- ++(0,-3mm) -| node[lab,pos=.25,above]{yes} (t.north); \draw[flow] (q.south) -- ++(0,-3mm) -| node[lab,pos=.25,above]{no} (f.north);
+\draw[flow] (f.south west) -- ++(0,-3.4mm) -| ([xshift=6mm]v.south); \draw[flow] (t)--(v); \draw[flow] (v)--(ci); \draw[flow] (ci)--(r); \draw[back] (f)--(m);
+\end{tikzpicture}

@@ -1,0 +1,191 @@
+\section{System Design}\label{sec:design}
+\subsection{Architecture overview}
+Voxora is a web application with one FastAPI server and a browser client written in HTML, CSS and JavaScript modules. The server also delivers the client files, so one container is sufficient to run the application. Figure~\ref{fig:architecture} shows the six server parts and the services with which they communicate.
+
+\begin{figure}[!htb]
+\centering
+\resizebox{\textwidth}{!}{\input{figures/architecture}}
+\caption{Overall architecture}
+\label{fig:architecture}
+\end{figure}
+
+Three decisions shape the architecture. First, long operations run as background jobs. The server answers at once with a job identifier, and the client requests the progress at intervals. This keeps requests short and permits cancellation. Second, routes never access Supabase directly. They depend on repository interfaces that have one implementation for Supabase and one in memory, which allows the complete application to be tested without a network. Third, limits, thresholds and quotas that the group may wish to tune are stored in one configuration file, while secrets remain in environment variables.
+
+\subsection{User workflow pipeline}
+Figure~\ref{fig:workflow} presents the workflow from the first visit to the next planned session. The baseline is recorded once and can be replaced later. A recording that cannot be scored returns the learner to the recording step together with a reason.
+
+\begin{figure}[!htb]
+\centering
+\resizebox{\textwidth}{!}{\input{figures/workflow}}
+\caption{User workflow}
+\label{fig:workflow}
+\end{figure}
+
+\subsubsection{Evaluate Pipeline}
+The Evaluate Pipeline in Figure~\ref{fig:evaluate} converts a recording into a report. FFmpeg first creates a 16 kHz mono file, and Silero VAD \cite{silerovad} detects the speech segments. A recording in which less than 30\% of the duration contains speech is rejected at this point, before any transcription request is made. Otherwise, a compressed Opus copy is sent to Deepgram. If every Deepgram key fails, the same file is sent to Gladia. An empty transcript is treated as a property of the recording and therefore does not trigger the second service.
+
+\begin{figure}[!htb]
+\centering
+\resizebox{\textwidth}{!}{\input{figures/evaluate}}
+\caption{Evaluate Pipeline}
+\label{fig:evaluate}
+\end{figure}
+
+The transcript is aligned with the script once, and every later calculation uses this alignment. A recording is reported as unrelated to the script when accuracy is below 20, or when meaning is below 20 while accuracy is below 50. These two limits are provisional.
+
+At most three evaluation jobs run at the same time on the server, and at most two of them may perform work that is heavy on the processor. A job gives up its processor slot while it waits for the network. Other jobs wait in order of arrival, and the interface shows their position in the queue.
+
+\subsubsection{Script Pipeline}
+Figure~\ref{fig:script} shows how a script is produced. The guards refuse meaningless input, detect material that clearly belongs to another category and apply usage limits. The text is then cleaned, divided into chunks and checked for safety. When a template exists for the selected topic and duration, the language model fills its slots. In the other case, the model writes the script in sections with a planned number of words for each section.
+
+\begin{figure}[!htb]
+\centering
+\resizebox{\textwidth}{!}{\input{figures/script}}
+\caption{Script Pipeline}
+\label{fig:script}
+\end{figure}
+
+The template store holds 2,385 files for six categories and four durations. It reduces the amount of text that must be generated and gives common topics a dependable structure. At the end of the pipeline, each sentence that relies on material from the learner is linked to a passage. The check uses sentence embeddings to find candidate passages and a natural language inference model to decide whether a passage supports the sentence. A sentence without sufficient support is left without a citation.
+
+\subsection{Class diagram}
+Figure~\ref{fig:class} contains the main server classes. The upper left part manages evaluation jobs, the upper right part produces scripts, and the lower part shows the repository pattern. Small data classes and web request models are omitted for clarity.
+
+\begin{figure}[!htb]
+\centering
+\resizebox{\textwidth}{!}{\input{figures/class}}
+\caption{Simplified class diagram}
+\label{fig:class}
+\end{figure}
+
+\texttt{SessionRepo} is a protocol, so the sharded, Supabase and in-memory versions can replace one another without changes in the routes. \texttt{ShardedSessionRepo} selects the database that belongs to the learner and forwards the call to the corresponding repository.
+
+\subsection{Sequence diagram of the main use case}
+Figure~\ref{fig:sequence} follows a successful evaluation. The stored baseline is always read by the server, so the client cannot influence the reference used for scoring. The coach note is requested after the scores have been saved. A slow or unavailable language model therefore cannot prevent the learner from receiving the result.
+
+\begin{figure}[!htb]
+\centering
+\resizebox{\textwidth}{!}{\input{figures/sequence}}
+\caption{Sequence of a successful evaluation}
+\label{fig:sequence}
+\end{figure}
+
+\subsection{AI component design}\label{sec:ai}
+\subsubsection{Division between rules and models}
+Table~\ref{tab:aiornot} records where the system uses a rule, a specialised model or a language model. The guiding question was whether the correct output can be defined and tested. If it can, the task is implemented in code.
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{L{3.6cm} L{4.3cm} Y}
+\toprule
+\textbf{Task} & \textbf{Method} & \textbf{Reason}\\
+\midrule
+Transcription & Speech recognition service & Speech cannot be transcribed by simple rules\\
+Speech and pause detection & Silero VAD, run locally & Pauses must come from the audio and not only from the transcript\\
+Word comparison and scores & Dynamic programming and formulas & Results must be reproducible and testable\\
+Meaning similarity & MiniLM sentence embeddings & A paraphrase may use different words\\
+Script writing & Large language model with templates & The task needs flexible language\\
+Coach note and report text & Large language model with code checks & The explanation should be readable, while the numbers must stay unchanged\\
+Safety check & Rules, then guard models & Fixed phrases are detected quickly, and models cover other wording\\
+Schedules, quotas and access & Code & Errors would affect trust and security\\
+\bottomrule
+\end{tabularx}
+\caption{Methods selected for each task}
+\label{tab:aiornot}
+\end{table}
+
+\subsubsection{Scoring model}
+The overall score combines accuracy $A$, fluency $F$, pronunciation and intonation $P$, and meaning $S$. Each component lies between 0 and 100.
+\begin{equation}
+\mathrm{Overall} = 0.40A + 0.30F + 0.20P + 0.10S
+\end{equation}
+If one component cannot be measured, the overall score is not displayed. A missing value is never replaced by zero.
+
+\textbf{Accuracy.} Let $n_{\mathrm{sub}}$, $n_{\mathrm{del}}$ and $n_{\mathrm{ins}}$ be the numbers of substituted, skipped and extra words, and let $n_{\mathrm{ref}}$ be the number of script words. With $\mathrm{clamp}$ limiting a value to the range from 0 to 100, accuracy is
+\begin{equation}
+A = \mathrm{clamp}\left(100\left(1-\frac{n_{\mathrm{sub}}+n_{\mathrm{del}}+n_{\mathrm{ins}}}{n_{\mathrm{ref}}}\right)\right).
+\end{equation}
+The words are aligned with an edit distance algorithm \cite{levenshtein1966}. Pairs that differ in spelling are compared through their phoneme sequences $p$ and $q$ in the CMU Pronouncing Dictionary \cite{cmudict}.
+\begin{equation}
+\mathrm{sim}(p,q)=1-\frac{\mathrm{Lev}(p,q)}{\max(|p|,|q|)}
+\end{equation}
+The highest similarity over all listed pronunciations is used. Homophones have a similarity of 1 and are correct. A similarity above 0.90 is also accepted. Values from 0.65 to 0.90 are marked as near matches, which affect pronunciation but not accuracy, and lower values are substitutions. As a result, one mistake is not penalised in two components.
+
+\textbf{Fluency.} Fluency is the mean of three scores for pace, pauses and filler words. A pace between 130 and 160 words per minute receives 100 points, and 2.5 points are removed for each word per minute outside this range. For pauses, a personal threshold is derived from the median pause $m$ of the baseline.
+\begin{equation}
+\theta = \min(1.2,\ 2m)\ \text{seconds}, \qquad F_{\mathrm{pause}}=\mathrm{clamp}\left(100-20\max(0,H-1)\right)
+\end{equation}
+Here $H$ is the number of hesitations per minute, where a hesitation is a pause of at least $\theta$ that does not occur at punctuation. Since only pauses of at least 0.35 seconds are counted, $\theta$ lies between 0.7 and 1.2 seconds. If the baseline has fewer than five pauses, the value 0.7 seconds is used and the result is flagged. The filler score decreases linearly from 100 at 2\% fillers to 0 at 10\%.
+
+\textbf{Pronunciation and intonation.} The component is the mean of a clarity score and a pitch score. If $r$ is the share of near matches among the script words, clarity equals $\mathrm{clamp}(100(1-5r))$. Pitch is extracted with Praat through Parselmouth \cite{jadoul2018parselmouth} and expressed in semitones relative to the median pitch of the baseline. The pitch range $R$ is the distance between the 10th and 90th percentiles. Its score is 0 at two semitones or less, 100 at six semitones or more, and linear between these values.
+
+\textbf{Meaning.} The component is the percentage of script sentences whose embedding has a cosine similarity of at least 0.82 with the words spoken for that sentence. The embeddings are produced by a compact Sentence Transformers model \cite{reimers2019sbert,wang2020minilm}.
+
+The weights and thresholds are design choices recorded in an architecture decision record. They have not yet been calibrated against the judgement of human raters.
+
+\subsubsection{Fallback behaviour}
+Table~\ref{tab:fallback} summarises the behaviour when a service is unavailable. A shared key pool first moves to the next key of the same provider. A key that has reached its quota is skipped for ten minutes, and a rejected key is skipped until the server restarts.
+
+\begin{table}[!htb]
+\centering
+\begin{tabularx}{\textwidth}{L{3.2cm} L{5.2cm} Y}
+\toprule
+\textbf{Function} & \textbf{Order of attempts} & \textbf{Final behaviour}\\
+\midrule
+Speech to text & Deepgram Nova-2, Gladia Solaria-1 & A message asks the learner to try later\\
+Script generation & GPT-OSS-120B, followed by two backup models & A message explains that generation is unavailable\\
+Safety models & Prompt Guard 2 (86M, then 22M), Llama Guard 3 & The rule layer remains active and the request continues\\
+Coach note & Primary and backup Cerebras models & Sentences created by rules\\
+Periodic reports & Cerebras model & Sentences created by rules\\
+Help Assistant & Groq GPT-OSS-20B & The stored answer of the matching help page\\
+\bottomrule
+\end{tabularx}
+\caption{Fallback behaviour of external AI functions}
+\label{tab:fallback}
+\end{table}
+
+The backup script models are GPT-OSS-20B and Qwen3.8-27B. Their order is a deployment setting. The evaluation in Section~\ref{sec:evalscript} supports the use of GPT-OSS-20B before Qwen, whereas the default in the repository lists Qwen first.
+
+\subsection{Technology stack}
+Table~\ref{tab:stack} lists the technologies of the final version. Established components were preferred, and services with a free plan were selected where they met the requirements.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{L{3cm} L{5.6cm} Y}
+\toprule
+\textbf{Layer} & \textbf{Technology} & \textbf{Reason for selection}\\
+\midrule
+Server & Python 3.12, FastAPI, Pydantic, Uvicorn & Typed interfaces and direct access to audio and language libraries\\
+Client & HTML, CSS, JavaScript modules & No build step and simple deployment with the server\\
+Audio & FFmpeg, Silero VAD, Parselmouth & Local processing of format, pauses, pitch and loudness\\
+Speech to text & Deepgram, Gladia & Word time stamps and two independent providers\\
+Text comparison & CMUdict, MiniLM & Phonetic and semantic comparison without a paid service\\
+Language models & Groq, Cerebras & Low waiting time and separate quotas for scripts and notes\\
+Safety & Prompt Guard 2, Llama Guard 3 & Separate models for injection and harmful content\\
+Data & Supabase Auth, PostgreSQL, Storage & One platform for accounts, records, files and scheduled jobs\\
+Deployment & Docker, Azure Container Apps & Reproducible environment with one small container\\
+Quality & uv, Ruff, pytest, Node test runner, GitHub Actions & Locked dependencies and automated checks\\
+\bottomrule
+\end{tabularx}
+\caption{Technology stack}
+\label{tab:stack}
+\end{table}
+
+\subsection{Design changes since the midterm}
+The midterm version demonstrated the two central flows as a proof of concept. Measurements, deployment and user feedback then led to the changes in Table~\ref{tab:changes}.
+
+\begin{longtable}{L{3.1cm} L{4.3cm} L{8cm}}
+\caption{Main design changes since the midterm}\label{tab:changes}\\
+\toprule \textbf{Area} & \textbf{Midterm version} & \textbf{Final design and reason}\\ \midrule \endfirsthead
+\toprule \textbf{Area} & \textbf{Midterm version} & \textbf{Final design and reason}\\ \midrule \endhead
+\bottomrule \endfoot
+Evaluation request & One synchronous request & A background job with progress, cancellation and a queue, because long recordings require minutes of processing\\
+Word comparison & Plain word error rate & Alignment with homophones and near matches, because spelling alone produced unfair errors\\
+Baseline & Optional reference & Required reference stored on the server, so that every score uses the learner's own pause and pitch profile\\
+Script length & About one minute & Talks of 5, 10, 15 and 20 minutes with section plans and templates\\
+File input & PDF, Markdown and text & Markdown and text only, which removes the unreliable handling of complex PDF files\\
+Citations & Check that a page number exists & Check that a passage supports the sentence\\
+Interface & Demonstration page with simulated results & Client modules connected to the server, with layouts for desktop and mobile screens\\
+Storage & No persistent storage & One core project and nine shards, selected according to a storage estimate for 100 users\\
+Accounts & Simulated sign-in & Supabase accounts with an email code, password recovery, consent and a protected refresh cookie\\
+New functions & Not available & Word Coach, Schedule, periodic reports, Help Assistant, Guide and problem reports\\
+\end{longtable}
